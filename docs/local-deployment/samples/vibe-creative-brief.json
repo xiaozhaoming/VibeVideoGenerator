@@ -1,0 +1,20 @@
+{
+  "kind": "creative-brief",
+  "topic": "把一生画成一条线",
+  "targetDurationSec": 60,
+  "aspectRatio": null,
+  "aspectRatioPolicy": "创意预览前不锁定画幅；预览阶段选择，成片后仍可重新输出其他受支持比例。",
+  "requestedPreviewOptions": 3,
+  "previewRequirements": [
+    "提供 2–3 个真正不同的内容方向，而不是只更换配色。",
+    "每个方向说明核心观点、观众价值、叙事方式、情绪落点和视觉方案。",
+    "每个方向提供一个可由当前 VibeFrame Renderer 执行的 sampleScene drawCode。",
+    "给出适合的音乐风格建议与 AudioStyle ID；音乐 Demo 由工作台提供约 8 秒试听。",
+    "输出 creative-preview JSON，供本地工作台导入。"
+  ],
+  "finalProjectRequirements": [
+    "待创作者确认方向和音乐后，再生成完整 VibeProject JSON。",
+    "内容内核优先，效果服务于内核；不得为了固定镜头数或叙事模板牺牲内容。",
+    "先完成 Research Pack 与 Conceptual Architecture，再制定 Storyboard 和 Master Visual System。"
+  ]
+}
