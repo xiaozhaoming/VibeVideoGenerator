@@ -1,42 +1,36 @@
 # Hermes Agent Runtime Bridge
 
-**VibeFrame release:** 0.3.0  
+**VibeFrame release:** 0.4.0  
 **Bridge protocol:** 1.0.0  
-**Status:** Contract introduced; transport adapter and end-to-end wiring pending.
+**Status:** File-IPC adapter implemented; production gatekeeper round-trip remains to be verified locally.
 
 ## Boundary
 
-VibeFrame backend is task infrastructure, not a second creative agent. It validates requests, assigns task/correlation IDs, tracks lifecycle, persists artifacts, and dispatches through a configured Hermes runtime bridge. Hermes Agent owns LLM reasoning, Skill/MCP/tool selection, multi-step planning, and creative decisions. Rendering remains deterministic.
+VibeFrame backend is task infrastructure, not a second creative agent. Hermes Agent owns LLM reasoning, Skill/MCP/tool selection, multi-step planning, and creative decisions. Rendering remains deterministic. An OpenAI-compatible model endpoint is not Hermes Agent Runtime.
 
-An OpenAI-compatible model endpoint is not Hermes Agent Runtime. The existing HermesGeminiCompatClient is a compatibility/model-provider path, not Agent Runtime integration.
+## v0.4.0 adapter
 
-## Contract
+`server/hermesFileIpcBridge.ts` implements the file bridge convention `inbound/请求-NNN.md` → `outbound/响应-NNN.md`:
+- allocates numbered requests with exclusive-create collision protection;
+- writes a Markdown envelope containing task/correlation metadata and structured JSON;
+- treats a paired response file as completion evidence;
+- supports best-effort cancellation by deleting a still-pending request;
+- does not invoke a shell, guess a Hermes CLI, or silently route to a model provider.
 
-The TypeScript contract in `server/hermesRuntimeBridge.ts` defines protocolVersion, taskId, idempotency key, task kind, opaque structured input, expected artifacts, event sequence, artifact references, and queued/accepted/running/awaiting_input/succeeded/failed/cancelled states.
+A resident gatekeeper must already consume this envelope and write the paired response. The adapter itself does not verify live watcher wake semantics.
 
-Transport must implement submit, status, and cancel. Event streaming can be added compatibly; consumers should ignore unknown optional fields.
+## Explicit limitations
 
-## Transport selection
+- Task state is derived from file presence; no durable DB, cross-process idempotency registry, event stream, or retry orchestration.
+- Concurrent allocators may leave harmless numbering gaps.
+- Response file is a completion marker; structured CreativeSpec validation and artifact hash verification are not wired.
+- The existing five creative routes still use the compatibility provider path. This is not complete Hermes Agent integration.
+- GitHub-only work cannot verify a live local round-trip.
 
-No undocumented Hermes HTTP API or CLI invocation is assumed. The known local inbound/outbound file IPC convention is a candidate, but its active schema, wake semantics, locking, completion marker, and artifact layout must be verified against the running Hermes installation before adapter implementation.
+## Next
 
-Until configured, UnconfiguredHermesRuntimeBridge fails closed; there is no silent fallback to a model endpoint.
-
-## Next implementation
-
-1. Verify the active Hermes IPC contract and watcher invocation.
-2. Implement a transport adapter behind HermesRuntimeBridge.
-3. Persist task state and sequence; deduplicate idempotency keys.
-4. Add watcher-driven completion or bounded polling, cancellation and retry policy.
-5. Validate CreativeSpec / VisualSpec / VibeProject and artifact hashes.
-6. Route all five creative endpoints through task kinds in local Agent Runtime mode.
-7. Keep hosted Gemini compatibility behind explicit opt-in.
-8. Run lint, tests, build, and a real local round-trip; report each separately.
-
-## Failure semantics
-
-- Runtime unavailable: actionable unavailable status, no hidden fallback.
-- Unsupported protocol major: reject.
-- Duplicate idempotency key: return existing task.
-- Invalid artifact/schema: mark validation failure and preserve raw artifact for diagnosis.
-- Cancellation is best-effort; do not claim cancelled before acknowledgement.
+1. Wire adapter behind a runtime selector and task/status endpoints.
+2. Confirm actual gatekeeper envelope and wake/lock semantics locally.
+3. Validate responses against CreativeSpec / VisualSpec / VibeProject.
+4. Migrate five creative endpoints through task kinds.
+5. Run lint, tests, build, and a real local IPC round-trip separately.
