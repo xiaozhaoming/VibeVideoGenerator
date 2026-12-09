@@ -43,13 +43,47 @@ export class HermesFileIpcBridge implements HermesRuntimeBridge {
     try { await handle.writeFile(envelope, "utf8"); } finally { await handle.close(); }
     return { taskId, state: "queued" };
   }
+  private parseResponse(raw: string, taskId: string): HermesTaskEvent {
+    let value: Record<string, unknown>;
+    try { value = JSON.parse(raw.trim()) as Record<string, unknown>; }
+    catch { throw new Error("Hermes response must be a complete JSON envelope."); }
+    if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("Hermes response envelope must be an object.");
+    const allowed = new Set(["accepted", "running", "awaiting_input", "succeeded", "failed", "cancelled"]);
+    if (value.protocolVersion !== "1.0.0") throw new Error("Hermes response protocolVersion mismatch.");
+    if (value.taskId !== taskId) throw new Error("Hermes response taskId mismatch.");
+    if (typeof value.state !== "string" || !allowed.has(value.state)) throw new Error("Hermes response state is unsupported.");
+    if (!Number.isInteger(value.sequence) || Number(value.sequence) < 1) throw new Error("Hermes response sequence must be a positive integer.");
+    if (typeof value.timestamp !== "string" || Number.isNaN(Date.parse(value.timestamp))) throw new Error("Hermes response timestamp is invalid.");
+    if (value.message !== undefined && typeof value.message !== "string") throw new Error("Hermes response message must be a string.");
+    if (value.artifactRefs !== undefined && (!Array.isArray(value.artifactRefs) || value.artifactRefs.some((item) => {
+      if (!item || typeof item !== "object") return true;
+      const a = item as Record<string, unknown>;
+      return typeof a.name !== "string" || typeof a.mediaType !== "string" || typeof a.location !== "string";
+    }))) throw new Error("Hermes artifactRefs shape is invalid.");
+    if (value.error !== undefined && (!value.error || typeof value.error !== "object" ||
+      typeof (value.error as Record<string, unknown>).code !== "string" ||
+      typeof (value.error as Record<string, unknown>).message !== "string" ||
+      typeof (value.error as Record<string, unknown>).retryable !== "boolean")) throw new Error("Hermes error envelope is invalid.");
+    return {
+      protocolVersion: "1.0.0", taskId, sequence: Number(value.sequence), timestamp: value.timestamp,
+      state: value.state as HermesTaskEvent["state"],
+      ...(typeof value.message === "string" ? { message: value.message } : {}),
+      ...(Array.isArray(value.artifactRefs) ? { artifactRefs: value.artifactRefs as HermesTaskEvent["artifactRefs"] } : {}),
+      ...(value.result !== undefined ? { result: value.result } : {}),
+      ...(value.error !== undefined ? { error: value.error as HermesTaskEvent["error"] } : {}),
+    };
+  }
+
   async getStatus(taskId: string): Promise<HermesTaskEvent> {
     const n = this.parseTaskId(taskId), timestamp = new Date().toISOString(), responsePath = this.responseFile(n);
     try {
-      await readFile(responsePath, "utf8");
-      return { protocolVersion: "1.0.0", taskId, sequence: 2, timestamp, state: "succeeded",
-        message: "Hermes gatekeeper response file received.",
-        artifactRefs: [{ name: path.basename(responsePath), mediaType: "text/markdown", location: responsePath }] };
+      const raw = await readFile(responsePath, "utf8");
+      try { return this.parseResponse(raw, taskId); }
+      catch (err) {
+        return { protocolVersion: "1.0.0", taskId, sequence: 2, timestamp, state: "failed",
+          error: { code: "IPC_RESPONSE_INVALID", message: err instanceof Error ? err.message : "Invalid Hermes response envelope.", retryable: false },
+          artifactRefs: [{ name: path.basename(responsePath), mediaType: "application/json", location: responsePath }] };
+      }
     } catch (err) { if ((err as NodeJS.ErrnoException).code !== "ENOENT") throw err; }
     try {
       await readFile(this.requestFile(n), "utf8");
