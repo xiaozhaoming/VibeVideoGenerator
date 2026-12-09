@@ -1,6 +1,6 @@
 /**
  * VibeFrame ↔ Hermes Agent Runtime boundary.
- * VibeFrame release: 0.5.0 | Bridge protocol: 1.0.0
+ * VibeFrame release: 0.6.0 | Bridge protocol: 1.0.0
  * Contract only: no undocumented Hermes endpoint or CLI is assumed.
  */
 /** Pinned to a literal type so request/event payloads cannot drift from the contract. */
@@ -31,6 +31,7 @@ export interface HermesTaskEvent {
   timestamp: string;
   state: HermesTaskState;
   message?: string;
+  result?: unknown;
   artifactRefs?: Array<{ name: string; mediaType: string; location: string; sha256?: string }>;
   error?: { code: string; message: string; retryable: boolean };
 }
