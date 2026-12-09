@@ -87,7 +87,7 @@ export function MockStyleGallery({
             {seatDrivenMode ? `为「${topic || '当前选题'}」比较创作方向` : `为「${topic || '当前选题'}」选择视觉风格与配乐`}
           </h1>
           <p className="text-xs text-slate-400">
-            {seatDrivenMode ? '比较不同核心观点、叙事方式和代表性画面；音乐可试听短 Demo。画幅可在此选择，也可成片后调整。' : '比较视觉方向和配乐 Demo（目标 ' + targetDurationSec + 's）。'}
+            {seatDrivenMode ? '比较不同核心观点、叙事方式和短动态样片；音乐可试听短 Demo。画幅可在此选择，也可成片后调整。' : '比较视觉方向和配乐 Demo（目标 ' + targetDurationSec + 's）。'}
           </p>
         </div>
 
@@ -276,7 +276,26 @@ function MockCanvasThumb({
     canvas.height = Math.round(dims.height * scale);
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
-    renderMockPreview(ctx, mock, aspectRatio, canvas.width, canvas.height, 2.3);
+
+    // Render a lightweight looping motion sample for each creative direction.
+    // 20fps keeps multiple previews responsive without asking an AI model for a clip.
+    const frameIntervalMs = 50;
+    let animationFrameId = 0;
+    let lastPaintAt = 0;
+    const startedAt = performance.now();
+
+    const paint = (now: number) => {
+      if (now - lastPaintAt >= frameIntervalMs) {
+        const localTimeSec = ((now - startedAt) / 1000) % 6;
+        renderMockPreview(ctx, mock, aspectRatio, canvas.width, canvas.height, localTimeSec);
+        lastPaintAt = now;
+      }
+      animationFrameId = requestAnimationFrame(paint);
+    };
+
+    renderMockPreview(ctx, mock, aspectRatio, canvas.width, canvas.height, 0.02);
+    animationFrameId = requestAnimationFrame(paint);
+    return () => cancelAnimationFrame(animationFrameId);
   }, [mock, aspectRatio]);
 
   const ratioClass =
