@@ -81,9 +81,10 @@ function normalizeScene(value: unknown, index: number, count: number): VibeScene
 
 function parseProject(parsed: Obj, fallback: VibeProject, now: number): VibeProject {
   const p = isObj(parsed.project) ? parsed.project : isObj(parsed.data) && isObj(parsed.data.project) ? parsed.data.project : parsed;
-  if (!Array.isArray(p.scenes) || p.scenes.length === 0) throw new Error('工程缺少非空 scenes 数组。');
-  if (p.scenes.length > 80) throw new Error('单个工程最多支持 80 个镜头。');
-  const scenes = p.scenes.map((scene, i) => normalizeScene(scene, i, p.scenes!.length));
+  const rawScenes = p.scenes;
+  if (!Array.isArray(rawScenes) || rawScenes.length === 0) throw new Error('工程缺少非空 scenes 数组。');
+  if (rawScenes.length > 80) throw new Error('单个工程最多支持 80 个镜头。');
+  const scenes = rawScenes.map((scene, i) => normalizeScene(scene, i, rawScenes.length));
   const duration = scenes.reduce((sum, scene) => sum + scene.durationSec, 0);
   const ratio = text(p.aspectRatio) as AspectRatio;
   const theme = text(p.themeId) as StyleThemeId;
@@ -115,10 +116,11 @@ function parseProject(parsed: Obj, fallback: VibeProject, now: number): VibeProj
 function parsePreview(parsed: Obj): SeatCreativePreview {
   const topic = text(parsed.topic);
   if (!topic) throw new Error('创作方案缺少 topic。');
-  if (!Array.isArray(parsed.options) || parsed.options.length < 2 || parsed.options.length > 4) {
+  const rawOptions = parsed.options;
+  if (!Array.isArray(rawOptions) || rawOptions.length < 2 || rawOptions.length > 4) {
     throw new Error('创作方案必须包含 2–4 个可比较的方向。');
   }
-  const options: MockStyleOption[] = parsed.options.map((entry, i) => {
+  const options: MockStyleOption[] = rawOptions.map((entry, i) => {
     if (!isObj(entry)) throw new Error('第 ' + (i + 1) + ' 个方向不是有效对象。');
     const rawTheme = text(entry.themeId) as StyleThemeId;
     const rawAudio = text(entry.recommendedAudioStyleId) as AudioStyleId;

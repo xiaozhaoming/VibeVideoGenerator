@@ -10,6 +10,7 @@ interface AudioStyleSelectorProps {
   onToggleAudition: (styleId: AudioStyleId) => void;
   onToggleEtherealVocal: () => void;
   variant?: 'gallery' | 'compact';
+  seatDrivenMode?: boolean;
 }
 
 export function AudioStyleSelector({
@@ -20,6 +21,7 @@ export function AudioStyleSelector({
   onToggleAudition,
   onToggleEtherealVocal,
   variant = 'gallery',
+  seatDrivenMode = false,
 }: AudioStyleSelectorProps) {
   const activePreset =
     AUDIO_STYLE_PRESETS[selectedAudioStyleId] ?? AUDIO_STYLE_PRESETS['monument-valley'];
@@ -108,7 +110,7 @@ export function AudioStyleSelector({
           </p>
         </div>
         <div className="flex items-center gap-2.5">
-          <button
+          {!seatDrivenMode && <button
             type="button"
             onClick={onToggleEtherealVocal}
             aria-pressed={etherealVocal}
@@ -120,7 +122,7 @@ export function AudioStyleSelector({
           >
             <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
             <span>空灵人声吟唱：{etherealVocal ? '开启' : '关闭'}</span>
-          </button>
+          </button>}
           <span className="text-xs font-mono-tabular text-slate-400 hidden sm:inline">
             已选：{activePreset.name}
           </span>
@@ -157,7 +159,7 @@ export function AudioStyleSelector({
                   )}
                 </div>
                 <div className="text-[11px] font-mono-tabular text-slate-400 truncate">
-                  {preset.recommendedBpm} BPM · {preset.foleyStyle}
+                  {seatDrivenMode ? preset.foleyStyle : `${preset.recommendedBpm} BPM · ${preset.foleyStyle}`}
                 </div>
                 <p className="text-[11px] text-slate-300 leading-relaxed line-clamp-2">
                   {preset.subtitle}
@@ -166,7 +168,7 @@ export function AudioStyleSelector({
 
               <div className="pt-1 border-t border-white/8 flex items-center justify-between gap-2">
                 <span className="text-[11px] font-mono-tabular text-slate-500 truncate">
-                  {preset.instruments}
+                  {seatDrivenMode ? preset.subtitle : preset.instruments}
                 </span>
                 <button
                   type="button"

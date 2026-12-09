@@ -181,6 +181,7 @@ export function MockStyleGallery({
         onToggleAudition={onToggleAudition}
         onToggleEtherealVocal={onToggleEtherealVocal}
         variant="gallery"
+        seatDrivenMode={seatDrivenMode}
       />
 
       {/* Bottom Action Bar */}
