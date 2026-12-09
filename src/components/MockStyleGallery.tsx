@@ -4,6 +4,7 @@ import { getDurationToleranceSec, recommendSceneCountForDuration } from '../engi
 import { renderMockPreview } from '../engine/renderer';
 import { getResolutionDimensions } from '../engine/layout';
 import { AudioStyleSelector } from './AudioStyleSelector';
+import { AUDIO_STYLE_PRESETS } from '../engine/audioStyles';
 import type { AspectRatio, AudioStyleId, MockStyleOption, PacingArc } from '../types/vibe';
 
 interface MockStyleGalleryProps {
@@ -83,7 +84,7 @@ export function MockStyleGallery({
             {seatDrivenMode ? '创作方案预览 · 先选内容方向，再试听音乐' : '步骤 2 · 视觉方向与配乐预览'}
           </div>
           <h1 className="font-display text-xl lg:text-2xl font-bold text-slate-100">
-            为「{topic || '当前选题'}」选择视觉风格与配乐
+            {seatDrivenMode ? `为「${topic || '当前选题'}」比较创作方向` : `为「${topic || '当前选题'}」选择视觉风格与配乐`}
           </h1>
           <p className="text-xs text-slate-400">
             {seatDrivenMode ? '比较不同核心观点、叙事方式和代表性画面；音乐可试听短 Demo。画幅可在此选择，也可成片后调整。' : '比较视觉方向和配乐 Demo（目标 ' + targetDurationSec + 's）。'}
@@ -163,7 +164,9 @@ export function MockStyleGallery({
                   </div>
 
                   {mock.editorialThesis && <p className="text-xs text-slate-200 leading-relaxed line-clamp-2">核心观点：{mock.editorialThesis}</p>}
+                  {mock.audienceOutcome && <p className="text-xs text-slate-400 leading-relaxed line-clamp-2">观众收获：{mock.audienceOutcome}</p>}
                   {mock.narrativeApproach && <p className="text-xs text-slate-400 leading-relaxed line-clamp-2">叙事方式：{mock.narrativeApproach}</p>}
+                  {seatDrivenMode && mock.recommendedAudioStyleId && <p className="text-xs text-slate-400 leading-relaxed line-clamp-2">音乐建议：{AUDIO_STYLE_PRESETS[mock.recommendedAudioStyleId].name}{mock.musicRationale ? ` · ${mock.musicRationale}` : ''}</p>}
                   <p className="text-xs text-slate-300 leading-relaxed line-clamp-2">{mock.visualDirection}</p>
                 </div>
               </button>

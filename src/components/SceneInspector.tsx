@@ -137,7 +137,7 @@ export function SceneInspector({
         <div className="flex-1 overflow-y-auto p-4 space-y-5">
           {/* Global Theme & BPM */}
           <div className="space-y-3 pb-4 border-b border-white/10">
-            <div className="text-xs font-semibold text-slate-300">全局视觉主题与节奏</div>
+            <div className="text-xs font-semibold text-slate-300">{seatDrivenMode ? '配乐' : '全局视觉主题与节奏'}</div>
             {!seatDrivenMode && (
             <div>
               <label htmlFor="global-theme-select" className="block text-[11px] text-slate-400 mb-1">

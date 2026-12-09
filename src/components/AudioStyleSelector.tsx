@@ -31,7 +31,7 @@ export function AudioStyleSelector({
     return (
       <div className="space-y-2">
         <label htmlFor="global-audio-select" className="block text-[11px] text-slate-400">
-          配乐器乐编制与拟音
+          {seatDrivenMode ? '配乐风格' : '配乐器乐编制与拟音'}
         </label>
         <div className="flex items-center gap-2">
           <select

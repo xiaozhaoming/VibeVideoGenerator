@@ -33,6 +33,9 @@ export function TopBar({ stage, onChangeStage, onOpenExport, onImportJson, hasMo
         </nav>
       )}
       <div className="flex items-center gap-2 shrink-0">
+        {seatDrivenMode && stage !== 'discuss' && (
+          <button type="button" onClick={() => onChangeStage('discuss')} className="px-2.5 py-2 rounded-lg text-xs text-slate-400 hover:text-slate-100 hover:bg-white/[0.06]">更改主题</button>
+        )}
         <input ref={fileInputRef} type="file" accept=".json,application/json" className="hidden" onChange={handleFileChange} aria-label="导入 AI 席位返回的方案或视频工程" />
         <button type="button" onClick={() => fileInputRef.current && fileInputRef.current.click()} className="inline-flex items-center gap-2 px-3 py-2 rounded-lg bg-white/[0.07] hover:bg-white/[0.12] border border-white/10 text-slate-200 text-xs font-medium whitespace-nowrap" title="导入创作方向预览 JSON 或完整视频工程 JSON">
           <Upload className="w-3.5 h-3.5" aria-hidden="true" /><span>{seatDrivenMode ? '导入 AI 方案 / 成片' : '导入工程 JSON'}</span>
