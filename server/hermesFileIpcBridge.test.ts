@@ -17,8 +17,14 @@ test("file IPC submits a paired request and observes response completion", async
     assert.match(await readFile(path.join(inboundDir, "请求-001.md"), "utf8"), /idempotencyKey/);
     assert.equal((await bridge.getStatus(submitted.taskId)).state, "queued");
     await mkdir(outboundDir, { recursive: true });
-    await writeFile(path.join(outboundDir, "响应-001.md"), "# response");
-    assert.equal((await bridge.getStatus(submitted.taskId)).state, "succeeded");
+    await writeFile(path.join(outboundDir, "响应-001.md"), JSON.stringify({
+      protocolVersion: "1.0.0", taskId: submitted.taskId, sequence: 2,
+      timestamp: new Date().toISOString(), state: "succeeded",
+      result: { plan: "validated" }, artifactRefs: []
+    }));
+    const completed = await bridge.getStatus(submitted.taskId);
+    assert.equal(completed.state, "succeeded");
+    assert.deepEqual(completed.result, { plan: "validated" });
   } finally { await rm(root, { recursive: true, force: true }); }
 });
 
