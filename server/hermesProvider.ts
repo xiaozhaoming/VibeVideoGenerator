@@ -1,7 +1,14 @@
 import type { GenerateContentParameters, GenerateContentResponse } from '@google/genai';
 
 /**
- * Hermes-backed LLM provider.
+ * Hermes-managed model-provider adapter for the local workbench.
+ *
+ * IMPORTANT EXECUTION BOUNDARY:
+ * This adapter sends requests to the OpenAI-compatible model endpoint configured
+ * for Hermes (HERMES_LLM_BASE_URL). It does NOT launch the Hermes CLI/Agent, use
+ * its local tools, or enter its multi-agent orchestration runtime. If the product
+ * requires Hermes Agent itself to plan/execute each task, replace this transport
+ * with a Hermes runtime bridge rather than describing this HTTP adapter as that.
  *
  * The workbench's five AI endpoints were written against the Gemini SDK and
  * rely on `responseSchema` to force structured JSON. Rather than fork every
@@ -326,7 +333,27 @@ export class HermesGeminiCompatClient {
   };
 }
 
-/** True when the server should route LLM calls through Hermes instead of Gemini. */
+export type AiExecutionMode = 'hermes' | 'gemini' | 'seat';
+
+/**
+ * Resolve the single application-wide LLM execution mode.
+ *
+ * Local/default mode is Hermes. Gemini is a legacy/hosted compatibility
+ * option and must be selected explicitly with AI_MODE=gemini. "seat" is
+ * manual JSON handoff only and intentionally performs no in-workbench LLM call.
+ * AI_MODE takes precedence over VITE_AI_MODE so the server has one authority.
+ */
+export function resolveAiExecutionMode(env: NodeJS.ProcessEnv = process.env): AiExecutionMode {
+  const configured = (env.AI_MODE || env.VITE_AI_MODE || 'hermes').trim().toLowerCase();
+  if (configured === 'hermes' || configured === 'gemini' || configured === 'seat') {
+    return configured;
+  }
+  throw new Error(
+    `Unsupported AI_MODE "${configured}". Use "hermes" for local workbench, "gemini" only for explicit legacy hosting, or "seat" for manual JSON handoff.`
+  );
+}
+
+/** True when the server should route every LLM request through Hermes' configured model provider. */
 export function isHermesMode(env: NodeJS.ProcessEnv = process.env): boolean {
-  return env.AI_MODE === 'hermes' || env.VITE_AI_MODE === 'hermes';
+  return resolveAiExecutionMode(env) === 'hermes';
 }

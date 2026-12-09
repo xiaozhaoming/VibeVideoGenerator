@@ -6,7 +6,7 @@ import { createServer as createViteServer } from 'vite';
 import { GoogleGenAI, ThinkingLevel, Type } from '@google/genai';
 import { SkillRegistry, type SkillTarget } from './server/skillRegistry.js';
 import { formatGeminiApiError, generateContentWithRetry } from './server/geminiResilience.js';
-import { HermesGeminiCompatClient, isHermesMode, resolveHermesConfig } from './server/hermesProvider.js';
+import { HermesGeminiCompatClient, resolveAiExecutionMode, resolveHermesConfig } from './server/hermesProvider.js';
 import {
   clampTargetDurationSec,
   getDurationToleranceSec,
@@ -22,15 +22,26 @@ const PORT = Number(process.env.PORT) || 3000;
 const MODEL_NAME = 'gemini-4-hydrogen';
 const skillRegistry = new SkillRegistry(path.resolve(__dirname, 'skills'));
 
+/**
+ * SINGLE LLM PROVIDER GATEWAY — LOCAL WORKBENCH POLICY:
+ *
+ * All five LLM-backed routes (/chat, /generate-mocks, /generate-project,
+ * /patch-scene, /publish-pack) MUST obtain their client through this factory.
+ * Do not instantiate GoogleGenAI or another provider inside individual routes.
+ *
+ * Local/default mode resolves to Hermes. Gemini is available only as an
+ * explicit legacy/hosted opt-in (AI_MODE=gemini). AI_MODE=seat is a separate
+ * manual JSON handoff mode and intentionally disables in-workbench LLM calls.
+ */
 function getAiClient() {
-  if (isHermesMode()) {
-    // Hermes drives the local LLM through an OpenAI-compatible gateway.
-    // Contract matches the Gemini SDK surface, so endpoints stay unchanged.
+  const executionMode = resolveAiExecutionMode();
+  if (executionMode === 'hermes') {
     return new HermesGeminiCompatClient(resolveHermesConfig()) as unknown as GoogleGenAI;
   }
-  if (process.env.AI_MODE === 'seat' || process.env.VITE_AI_MODE === 'seat') {
-    throw new Error('当前为外部 AI 席位模式：工作台只接收创作预览或工程 JSON，不会调用 Gemini API。');
+  if (executionMode === 'seat') {
+    throw new Error('当前为手动外部 AI 席位交接模式：工作台不执行任何 LLM 请求，请导入 Hermes 返回的 JSON。');
   }
+  // Gemini compatibility path. Never reached unless AI_MODE=gemini is explicit.
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey) {
     throw new Error('未检测到 GEMINI_API_KEY，请在 Secrets 面板配置后重试。');

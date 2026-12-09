@@ -35,3 +35,10 @@ bun run lint
 bun run test
 bun run build
 ```
+
+
+## 本地 LLM 执行原则
+
+本地正常运行使用 `AI_MODE=hermes` 与 `VITE_AI_MODE=hermes`。五个 LLM 业务 API 必须统一通过 `server.ts:getAiClient()` 路由到 Hermes Provider；未设置模式时默认 Hermes。Gemini 只允许通过显式 `AI_MODE=gemini` 进入旧版兼容路径。`AI_MODE=seat` 是不在工作台内部执行模型调用的手动 JSON 交接模式，不是 Hermes 集成模式。
+
+注意：当前 Hermes Provider 调用的是 Hermes 配置的 OpenAI-compatible 模型接口，并未启动 Hermes CLI/Agent runtime。若要求 Hermes Agent 自身接收任务并通过本地工具链执行，需要单独实现 runtime bridge。

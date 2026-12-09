@@ -6,6 +6,8 @@ import {
   buildJsonContract,
   extractJsonObject,
   resolveHermesConfig,
+  resolveAiExecutionMode,
+  isHermesMode,
 } from './hermesProvider.js';
 
 const schema = {
@@ -203,4 +205,29 @@ test('array length bounds are enforced and mentioned in the contract', () => {
   assert.throws(() => assertShape({ mocks: ['a', 'b'] }, bounded), /至少需要 3 项/);
   assert.throws(() => assertShape({ mocks: ['a', 'b', 'c', 'd'] }, bounded), /最多允许 3 项/);
   assert.match(buildJsonContract(bounded, 'application/json'), /恰好 3 项/);
+});
+
+
+test('local workbench defaults to Hermes when no provider mode is configured', () => {
+  assert.equal(resolveAiExecutionMode({} as NodeJS.ProcessEnv), 'hermes');
+  assert.equal(isHermesMode({} as NodeJS.ProcessEnv), true);
+});
+
+test('Hermes is the local default and Gemini requires an explicit opt-in', () => {
+  assert.equal(resolveAiExecutionMode({ AI_MODE: 'hermes' } as NodeJS.ProcessEnv), 'hermes');
+  assert.equal(resolveAiExecutionMode({ AI_MODE: 'gemini' } as NodeJS.ProcessEnv), 'gemini');
+  assert.equal(resolveAiExecutionMode({ VITE_AI_MODE: 'gemini' } as NodeJS.ProcessEnv), 'gemini');
+  assert.equal(resolveAiExecutionMode({ AI_MODE: 'hermes', VITE_AI_MODE: 'gemini' } as NodeJS.ProcessEnv), 'hermes');
+});
+
+test('manual seat mode is explicit file handoff and does not masquerade as Hermes mode', () => {
+  assert.equal(resolveAiExecutionMode({ AI_MODE: 'seat', VITE_AI_MODE: 'seat' } as NodeJS.ProcessEnv), 'seat');
+  assert.equal(isHermesMode({ AI_MODE: 'seat' } as NodeJS.ProcessEnv), false);
+});
+
+test('unknown provider modes fail closed instead of silently falling back', () => {
+  assert.throws(
+    () => resolveAiExecutionMode({ AI_MODE: 'auto' } as NodeJS.ProcessEnv),
+    /Unsupported AI_MODE/
+  );
 });

@@ -116,3 +116,34 @@ bun run build
 5. Stepper 按钮启用状态与实际路由权限一致，不能出现按钮可点但逻辑拦截，或按钮禁用但可通过其他入口跳转。
 6. 右上角显示准确的 app version 和 git short SHA，部署新提交后 build SHA 应变化。
 7. bun run lint、bun run test、bun run build 全部本地执行并记录真实结果。
+
+
+## 9. 本地版 LLM 执行路由（硬性架构约束）
+
+本地版的所有 LLM 业务请求统一由 Hermes Provider 执行，不允许某个页面、组件或 API route 私自调用 Gemini / 其他模型供应商。
+
+唯一入口：`server.ts:getAiClient()`。
+当前五个 LLM 路由都必须经过该工厂：
+- `/api/ai/chat`
+- `/api/ai/generate-mocks`
+- `/api/ai/generate-project`
+- `/api/ai/patch-scene`
+- `/api/ai/publish-pack`
+
+模式约定：
+- `AI_MODE=hermes`：本地正常模式；所有上述 LLM 请求统一进入 Hermes Provider。
+- 未设置 AI_MODE 时默认 `hermes`；本地不能静默回落到 Gemini。
+- `AI_MODE=gemini`：只有明确选择的旧版/托管兼容模式才能启用 Gemini。
+- `AI_MODE=seat`：手动 JSON 文件交接模式，不执行工作台内部 LLM 请求；它不是 Hermes 集成模式。
+- `AI_MODE` 优先于 `VITE_AI_MODE`，两者在本地部署时仍应设置为相同值。
+
+重要实现边界：
+当前 `HermesGeminiCompatClient` 是通过 `HERMES_LLM_BASE_URL` 调用 Hermes 配置的 OpenAI-compatible 模型 endpoint；它复用 Gemini SDK 的接口形状，但不会启动 Hermes CLI / Agent，也不会调用 Hermes 的本地工具或多 Agent 编排。如果产品要求的是“让 Hermes Agent 自己接收任务并通过它的工具/角色去执行”，当前 Provider 仍需替换为 Hermes runtime bridge，不能把现有 HTTP 模型转发描述成 Hermes Agent 运行时。
+
+验收要求：
+1. 不配置 AI_MODE 时，provider resolver 返回 hermes。
+2. 显式 `AI_MODE=gemini` 才能进入 GoogleGenAI 分支。
+3. `AI_MODE=seat` 明确拒绝所有内部 LLM 请求。
+4. 搜索所有运行时模型调用，任何新路由必须通过 `getAiClient()`。
+5. 本地实际 `.env` 使用 Hermes 路由；不要只修改 .env.example 而不核对运行中的进程环境。
+6. 修改后运行 `bun run lint`、`bun run test`、`bun run build`。

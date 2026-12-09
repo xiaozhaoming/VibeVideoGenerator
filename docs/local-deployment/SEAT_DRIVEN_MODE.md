@@ -1,17 +1,19 @@
-# 本地外部 AI 席位工作流
+# 手动 JSON 外部席位交接模式（非本地 Hermes 正常运行模式）
+
+> 重要：`AI_MODE=seat` 是手动文件交接模式，会关闭工作台内部的 LLM 调用。它不代表“由 Hermes 负责执行模型请求”。本地正常工作台应使用 `AI_MODE=hermes`、`VITE_AI_MODE=hermes`，所有 AI 导演、方案、工程、局部修改和发布物料请求统一通过 Hermes Provider。
 
 ## 用户流程
 
 1. 本地工作台填写主题和时长，下载创作需求单。
-2. 将需求单交给张三，让它产出 2–3 套 creative-preview JSON。
+2. 将需求单交给 Hermes，让它产出 2–3 套 creative-preview JSON。
 3. 在工作台导入预览包，逐个查看方向观点、叙事方式和约 6 秒循环动态样片；对音乐试听约 8 秒 Demo。动态样片由现有 Canvas 渲染器执行，不额外调用模型。
 4. 在预览页选择画幅（支持 9:16、16:9、3:4、1:1），选择方向和音乐，然后点击确认导出制作单。
-5. 将 production-approval JSON 交给张三，要求其按确认方案生成完整 VibeProject JSON。
+5. 将 production-approval JSON 交给 Hermes，要求其按确认方案生成完整 VibeProject JSON。
 6. 导入完整工程，预览、局部编辑、导出视频。后续仍可改变画幅重新导出。
 
 ## 启用
 
-在项目根目录创建 .env：
+只有确实需要手动下载/导入 JSON，而不希望工作台内执行 LLM 时，才在项目根目录创建 .env：
 
 ```env
 AI_MODE=seat
@@ -28,7 +30,7 @@ bun run test
 bun run build
 ```
 
-seat 模式下隐藏 Gemini 聊天、AI 生成文案、AI 快速改镜和 AI 发布物料。后端 Gemini 客户端拒绝执行。创意预览和完整工程通过 JSON 文件交接。
+seat 模式下隐藏 AI 导演聊天、AI 生成方案、AI 快速改镜和 AI 发布物料。该模式不调用 Gemini，也不调用 Hermes Provider；创意预览和完整工程完全通过 JSON 文件交接。不要把 seat 模式作为正常本地工作台的默认运行模式。
 
 ## 创意预览 JSON
 
