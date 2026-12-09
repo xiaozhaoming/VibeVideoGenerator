@@ -4,6 +4,7 @@ import { getDurationToleranceSec, recommendSceneCountForDuration } from '../engi
 import { renderMockPreview } from '../engine/renderer';
 import { getResolutionDimensions } from '../engine/layout';
 import { AudioStyleSelector } from './AudioStyleSelector';
+import { AUDIO_STYLE_PRESETS } from '../engine/audioStyles';
 import type { AspectRatio, AudioStyleId, MockStyleOption, PacingArc } from '../types/vibe';
 
 interface MockStyleGalleryProps {
@@ -26,6 +27,7 @@ interface MockStyleGalleryProps {
   onConfirmAndBuild: (mock: MockStyleOption) => Promise<void>;
   onRefineMocks: (feedback: string) => Promise<void>;
   isBusy: boolean;
+  seatDrivenMode?: boolean;
 }
 
 const ASPECT_OPTIONS: Array<{ value: AspectRatio; label: string }> = [
@@ -55,6 +57,7 @@ export function MockStyleGallery({
   onConfirmAndBuild,
   onRefineMocks,
   isBusy,
+  seatDrivenMode = false,
 }: MockStyleGalleryProps) {
   const [refineText, setRefineText] = useState('');
   const selectedMock = mocks.find((m) => m.id === selectedMockId) ?? mocks[0];
@@ -78,13 +81,13 @@ export function MockStyleGallery({
       <div className="flex flex-wrap items-end justify-between gap-4 border-b border-white/10 pb-3.5">
         <div className="space-y-1">
           <div className="text-xs font-medium text-amber-400">
-            步骤 2 · 固定风格即时切换（零等待）
+            {seatDrivenMode ? '创作方案预览 · 先选内容方向，再试听音乐' : '步骤 2 · 视觉方向与配乐预览'}
           </div>
           <h1 className="font-display text-xl lg:text-2xl font-bold text-slate-100">
-            为「{topic || '当前选题'}」选择视觉风格与配乐
+            {seatDrivenMode ? `为「${topic || '当前选题'}」比较创作方向` : `为「${topic || '当前选题'}」选择视觉风格与配乐`}
           </h1>
           <p className="text-xs text-slate-400">
-            5 套固定视觉母版即时切换（当前规格：目标 {targetDurationSec}s ±{toleranceSec}s · 约 {plannedScenes} 镜 · 先定骨架与拍点再对齐分镜）。
+            {seatDrivenMode ? '比较不同核心观点、叙事方式和短动态样片；音乐可试听短 Demo。画幅可在此选择，也可成片后调整。' : '比较视觉方向和配乐 Demo（目标 ' + targetDurationSec + 's）。'}
           </p>
         </div>
 
@@ -160,9 +163,11 @@ export function MockStyleGallery({
                     </span>
                   </div>
 
-                  <p className="text-xs text-slate-300 leading-relaxed line-clamp-2">
-                    {mock.visualDirection}
-                  </p>
+                  {mock.editorialThesis && <p className="text-xs text-slate-200 leading-relaxed line-clamp-2">核心观点：{mock.editorialThesis}</p>}
+                  {mock.audienceOutcome && <p className="text-xs text-slate-400 leading-relaxed line-clamp-2">观众收获：{mock.audienceOutcome}</p>}
+                  {mock.narrativeApproach && <p className="text-xs text-slate-400 leading-relaxed line-clamp-2">叙事方式：{mock.narrativeApproach}</p>}
+                  {seatDrivenMode && mock.recommendedAudioStyleId && <p className="text-xs text-slate-400 leading-relaxed line-clamp-2">音乐建议：{AUDIO_STYLE_PRESETS[mock.recommendedAudioStyleId].name}{mock.musicRationale ? ` · ${mock.musicRationale}` : ''}</p>}
+                  <p className="text-xs text-slate-300 leading-relaxed line-clamp-2">{mock.visualDirection}</p>
                 </div>
               </button>
             </div>
@@ -179,10 +184,12 @@ export function MockStyleGallery({
         onToggleAudition={onToggleAudition}
         onToggleEtherealVocal={onToggleEtherealVocal}
         variant="gallery"
+        seatDrivenMode={seatDrivenMode}
       />
 
       {/* Bottom Action Bar */}
       <div className="mt-auto pt-4 border-t border-white/10 flex flex-col xl:flex-row items-stretch xl:items-center justify-between gap-3">
+        {!seatDrivenMode && (
         <form onSubmit={handleRefine} className="flex-1 flex flex-wrap sm:flex-nowrap gap-2 max-w-2xl">
           <input
             type="text"
@@ -215,8 +222,11 @@ export function MockStyleGallery({
           </button>
         </form>
 
+        )}
+
         {selectedMock && (
           <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+            {!seatDrivenMode && (
             <button
               type="button"
               onClick={() => onApplyStyleToStudio(selectedMock)}
@@ -225,6 +235,7 @@ export function MockStyleGallery({
               <span>应用风格返回精修（免等待）</span>
               <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
             </button>
+            )}
             <button
               type="button"
               disabled={isBusy}
@@ -237,9 +248,7 @@ export function MockStyleGallery({
                 <Sparkles className="w-4 h-4" aria-hidden="true" />
               )}
               <span>
-                {isBusy
-                  ? activeTaskLabel || `正在按 Beat Map 生成 ${plannedScenes} 镜...`
-                  : `生成约 ${targetDurationSec}s 成片（${plannedScenes} 镜卡点对齐）`}
+                {isBusy ? activeTaskLabel || '正在处理中...' : seatDrivenMode ? '确认方向并导出制作单' : `生成约 ${targetDurationSec}s 成片（${plannedScenes} 镜卡点对齐）`}
               </span>
             </button>
           </div>
@@ -267,7 +276,26 @@ function MockCanvasThumb({
     canvas.height = Math.round(dims.height * scale);
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
-    renderMockPreview(ctx, mock, aspectRatio, canvas.width, canvas.height, 2.3);
+
+    // Render a lightweight looping motion sample for each creative direction.
+    // 20fps keeps multiple previews responsive without asking an AI model for a clip.
+    const frameIntervalMs = 50;
+    let animationFrameId = 0;
+    let lastPaintAt = 0;
+    const startedAt = performance.now();
+
+    const paint = (now: number) => {
+      if (now - lastPaintAt >= frameIntervalMs) {
+        const localTimeSec = ((now - startedAt) / 1000) % 6;
+        renderMockPreview(ctx, mock, aspectRatio, canvas.width, canvas.height, localTimeSec);
+        lastPaintAt = now;
+      }
+      animationFrameId = requestAnimationFrame(paint);
+    };
+
+    renderMockPreview(ctx, mock, aspectRatio, canvas.width, canvas.height, 0.02);
+    animationFrameId = requestAnimationFrame(paint);
+    return () => cancelAnimationFrame(animationFrameId);
   }, [mock, aspectRatio]);
 
   const ratioClass =

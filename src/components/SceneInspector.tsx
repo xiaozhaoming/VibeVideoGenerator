@@ -22,6 +22,7 @@ interface SceneInspectorProps {
   canRedo: boolean;
   publishPack: PublishPackage | null;
   isBusy: boolean;
+  seatDrivenMode?: boolean;
   onUndo: () => void;
   onRedo: () => void;
   onChangeTheme: (themeId: StyleThemeId) => void;
@@ -60,6 +61,7 @@ export function SceneInspector({
   canRedo,
   publishPack,
   isBusy,
+  seatDrivenMode = false,
   onUndo,
   onRedo,
   onChangeTheme,
@@ -96,6 +98,7 @@ export function SceneInspector({
           >
             参数微调
           </button>
+          {!seatDrivenMode && (
           <button
             type="button"
             onClick={() => setTab('publish')}
@@ -105,6 +108,7 @@ export function SceneInspector({
           >
             发布物料
           </button>
+          )}
         </div>
 
         <div className="flex items-center gap-1">
@@ -133,7 +137,8 @@ export function SceneInspector({
         <div className="flex-1 overflow-y-auto p-4 space-y-5">
           {/* Global Theme & BPM */}
           <div className="space-y-3 pb-4 border-b border-white/10">
-            <div className="text-xs font-semibold text-slate-300">全局视觉主题与节奏</div>
+            <div className="text-xs font-semibold text-slate-300">{seatDrivenMode ? '配乐' : '全局视觉主题与节奏'}</div>
+            {!seatDrivenMode && (
             <div>
               <label htmlFor="global-theme-select" className="block text-[11px] text-slate-400 mb-1">
                 视觉风格预设
@@ -151,7 +156,9 @@ export function SceneInspector({
                 ))}
               </select>
             </div>
+            )}
 
+            {!seatDrivenMode && (
             <div>
               <div className="flex items-center justify-between text-[11px] text-slate-400 mb-1">
                 <label htmlFor="global-bpm-range">卡点节奏速度</label>
@@ -168,6 +175,7 @@ export function SceneInspector({
                 className="w-full accent-amber-500 h-1.5 bg-white/10 rounded-lg cursor-pointer"
               />
             </div>
+            )}
 
             <AudioStyleSelector
               selectedAudioStyleId={project.audioStyleId ?? 'monument-valley'}
@@ -177,6 +185,7 @@ export function SceneInspector({
               onToggleAudition={onToggleAudition}
               onToggleEtherealVocal={onToggleEtherealVocal}
               variant="compact"
+              seatDrivenMode={seatDrivenMode}
             />
           </div>
 
@@ -187,13 +196,11 @@ export function SceneInspector({
                 <span className="text-xs font-semibold text-amber-300">
                   第 {selectedSceneIndex + 1} 镜属性
                 </span>
-                <span className="text-[11px] font-mono-tabular text-slate-500">
-                  {selectedScene.id}
-                </span>
+                {!seatDrivenMode && <span className="text-[11px] font-mono-tabular text-slate-500">{selectedScene.id}</span>}
               </div>
 
-              <div className="grid grid-cols-2 gap-2.5">
-                <div>
+              <div className={seatDrivenMode ? 'grid grid-cols-1 gap-2.5' : 'grid grid-cols-2 gap-2.5'}>
+                {!seatDrivenMode && <div>
                   <label htmlFor="scene-role" className="block text-[11px] text-slate-400 mb-1">
                     叙事角色
                   </label>
@@ -214,7 +221,7 @@ export function SceneInspector({
                       </option>
                     ))}
                   </select>
-                </div>
+                </div>}
 
                 <div>
                   <label htmlFor="scene-duration" className="block text-[11px] text-slate-400 mb-1">
@@ -317,6 +324,8 @@ export function SceneInspector({
                 />
               </div>
 
+              <details open={false} className="space-y-2.5 pt-2 border-t border-white/10">
+                <summary className="cursor-pointer text-[11px] font-semibold text-slate-300">高级视觉参数（通常无需修改）</summary>
               {/* Continuous Camera Zoom & HUD Metric */}
               <div className="space-y-2.5 pt-2 border-t border-white/10">
                 <div className="text-[11px] font-semibold text-slate-300">镜头推拉 &amp; 演化指数 HUD</div>
@@ -476,6 +485,7 @@ export function SceneInspector({
                   }))
                 }
               />
+              </details>
             </div>
           ) : (
             <div className="text-xs text-slate-500">请在时间轴中选择一个分镜进行编辑。</div>

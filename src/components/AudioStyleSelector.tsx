@@ -10,6 +10,7 @@ interface AudioStyleSelectorProps {
   onToggleAudition: (styleId: AudioStyleId) => void;
   onToggleEtherealVocal: () => void;
   variant?: 'gallery' | 'compact';
+  seatDrivenMode?: boolean;
 }
 
 export function AudioStyleSelector({
@@ -20,6 +21,7 @@ export function AudioStyleSelector({
   onToggleAudition,
   onToggleEtherealVocal,
   variant = 'gallery',
+  seatDrivenMode = false,
 }: AudioStyleSelectorProps) {
   const activePreset =
     AUDIO_STYLE_PRESETS[selectedAudioStyleId] ?? AUDIO_STYLE_PRESETS['monument-valley'];
@@ -29,7 +31,7 @@ export function AudioStyleSelector({
     return (
       <div className="space-y-2">
         <label htmlFor="global-audio-select" className="block text-[11px] text-slate-400">
-          配乐器乐编制与拟音
+          {seatDrivenMode ? '配乐风格' : '配乐器乐编制与拟音'}
         </label>
         <div className="flex items-center gap-2">
           <select
@@ -69,9 +71,9 @@ export function AudioStyleSelector({
           </button>
         </div>
         <div className="text-[11px] text-slate-400 truncate">
-          {activePreset.instruments}
+          {seatDrivenMode ? activePreset.subtitle : activePreset.instruments}
         </div>
-        <button
+        {!seatDrivenMode && <button
           type="button"
           onClick={onToggleEtherealVocal}
           aria-pressed={etherealVocal}
@@ -88,7 +90,7 @@ export function AudioStyleSelector({
           <span className="text-[11px] font-mono-tabular font-semibold shrink-0">
             {etherealVocal ? '已开启' : '已关闭'}
           </span>
-        </button>
+        </button>}
       </div>
     );
   }
@@ -101,14 +103,14 @@ export function AudioStyleSelector({
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h2 className="text-xs font-semibold text-amber-300">
-            步骤 2B · 多乐器合奏 &amp; 空灵无字人声（生成前可试听 · 自动同步 Beat Map）
+            {seatDrivenMode ? '试听音乐方案' : '步骤 2B · 多乐器合奏 &amp; 空灵无字人声（生成前可试听 · 自动同步 Beat Map）'}
           </h2>
           <p className="text-xs text-slate-400 mt-0.5">
-            融合弦乐、竖琴、手碟、铜管、定音鼓与共振峰合成空灵人声合唱（Ooh / Ah / Mm，无任何说话声），并反锁分镜切点。
+            {seatDrivenMode ? '每种风格都提供一段短 Demo。先听感受，再选择最适合这条内容的音乐。' : '融合弦乐、竖琴、手碟、铜管、定音鼓与共振峰合成空灵人声合唱（Ooh / Ah / Mm，无任何说话声），并反锁分镜切点。'}
           </p>
         </div>
         <div className="flex items-center gap-2.5">
-          <button
+          {!seatDrivenMode && <button
             type="button"
             onClick={onToggleEtherealVocal}
             aria-pressed={etherealVocal}
@@ -120,7 +122,7 @@ export function AudioStyleSelector({
           >
             <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
             <span>空灵人声吟唱：{etherealVocal ? '开启' : '关闭'}</span>
-          </button>
+          </button>}
           <span className="text-xs font-mono-tabular text-slate-400 hidden sm:inline">
             已选：{activePreset.name}
           </span>
@@ -157,7 +159,7 @@ export function AudioStyleSelector({
                   )}
                 </div>
                 <div className="text-[11px] font-mono-tabular text-slate-400 truncate">
-                  {preset.recommendedBpm} BPM · {preset.foleyStyle}
+                  {seatDrivenMode ? preset.foleyStyle : `${preset.recommendedBpm} BPM · ${preset.foleyStyle}`}
                 </div>
                 <p className="text-[11px] text-slate-300 leading-relaxed line-clamp-2">
                   {preset.subtitle}
@@ -166,7 +168,7 @@ export function AudioStyleSelector({
 
               <div className="pt-1 border-t border-white/8 flex items-center justify-between gap-2">
                 <span className="text-[11px] font-mono-tabular text-slate-500 truncate">
-                  {preset.instruments}
+                  {seatDrivenMode ? preset.subtitle : preset.instruments}
                 </span>
                 <button
                   type="button"

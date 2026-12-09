@@ -12,6 +12,8 @@ interface SceneTimelineProps {
   selectedSceneId: string;
   activeSceneId: string;
   isBusy: boolean;
+  enableAiPatch?: boolean;
+  seatDrivenMode?: boolean;
   onSelectScene: (sceneId: string) => void;
   onAddScene: () => void;
   onDuplicateScene: (sceneId: string) => void;
@@ -36,6 +38,8 @@ export function SceneTimeline({
   selectedSceneId,
   activeSceneId,
   isBusy,
+  enableAiPatch = true,
+  seatDrivenMode = false,
   onSelectScene,
   onAddScene,
   onDuplicateScene,
@@ -78,11 +82,12 @@ export function SceneTimeline({
             <span className={withinTarget ? 'text-emerald-300' : 'text-amber-300'}>
               {totalDur.toFixed(1)}s
             </span>{' '}
-            / 目标 {targetDurationSec}s ±{toleranceSec}s · {beatMap.totalBars} 小节
+            / 目标 {targetDurationSec}s ±{toleranceSec}s{!seatDrivenMode && ` · ${beatMap.totalBars} 小节`}
           </span>
         </div>
 
         <div className="flex items-center gap-1.5 flex-wrap">
+          {!seatDrivenMode && (
           <button
             type="button"
             onClick={onSnapScenesToBeat}
@@ -92,6 +97,7 @@ export function SceneTimeline({
             <Magnet className="w-3 h-3" aria-hidden="true" />
             <span>小节磁吸对齐</span>
           </button>
+          )}
           <button
             type="button"
             onClick={() => selectedSceneId && onMoveScene(selectedSceneId, -1)}
@@ -164,7 +170,7 @@ export function SceneTimeline({
             >
               <div className="flex items-center justify-between gap-1 text-[11px] font-mono-tabular mb-1">
                 <span className={isSelected ? 'text-amber-300 font-semibold' : 'text-slate-400'}>
-                  {String(idx + 1).padStart(2, '0')} · {ROLE_LABELS[scene.role] || scene.role}
+                  {seatDrivenMode ? String(idx + 1).padStart(2, '0') : `${String(idx + 1).padStart(2, '0')} · ${ROLE_LABELS[scene.role] || scene.role}`}
                 </span>
                 <span className="text-slate-500">{scene.durationSec}s</span>
               </div>
@@ -174,7 +180,7 @@ export function SceneTimeline({
         })}
       </div>
 
-      {/* Inline Fast Secondary Feedback Bar */}
+      {enableAiPatch && (
       <form onSubmit={handleQuickSubmit} className="flex items-center gap-2">
         <span className="text-xs text-slate-400 whitespace-nowrap shrink-0">
           快速改第 {Math.max(1, selectedIndex + 1)} 镜:
@@ -200,6 +206,7 @@ export function SceneTimeline({
           <span>{isBusy ? 'AI 改稿中...' : 'AI 即时改这镜'}</span>
         </button>
       </form>
+      )}
     </section>
   );
 }

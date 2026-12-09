@@ -31,6 +31,8 @@ import {
   recommendSceneCountForDuration,
 } from './engine/beatMap';
 import { getRecommendedAudioStyleForTheme } from './engine/audioStyles';
+import { parseSeatImport } from './engine/seatImport';
+import { SeatBriefPanel } from './components/SeatBriefPanel';
 import type {
   AspectRatio,
   AudioStyleId,
@@ -45,6 +47,7 @@ import type {
 } from './types/vibe';
 
 const STORAGE_KEY_PROJECT = 'vibeframe_project_v2';
+const SEAT_DRIVEN_MODE = import.meta.env.VITE_AI_MODE === 'seat';
 
 const INITIAL_MESSAGES: ChatMessage[] = [
   {
@@ -99,7 +102,7 @@ async function parseApiResponse<T = Record<string, unknown>>(
 }
 
 export default function App() {
-  const [stage, setStage] = useState<StudioStage>('studio');
+  const [stage, setStage] = useState<StudioStage>(SEAT_DRIVEN_MODE ? 'discuss' : 'studio');
   const [project, setProject] = useState<VibeProject>(() => loadSavedProject());
   const [undoStack, setUndoStack] = useState<VibeProject[]>([]);
   const [redoStack, setRedoStack] = useState<VibeProject[]>([]);
@@ -118,7 +121,7 @@ export default function App() {
     () => project.targetDurationSec ?? 30
   );
   const [pacingArc, setPacingArc] = useState<PacingArc>(
-    () => project.pacingArc ?? 'classic-arc'
+    () => project.pacingArc ?? 'auto'
   );
 
   const [selectedSceneId, setSelectedSceneId] = useState<string>(
@@ -381,6 +384,7 @@ export default function App() {
   const handleSelectMockCard = useCallback(
     (mock: MockStyleOption) => {
       setSelectedMockId(mock.id);
+      if (mock.recommendedAudioStyleId) setSelectedAudioStyleId(mock.recommendedAudioStyleId);
       if (STYLE_THEMES[mock.themeId] && project.themeId !== mock.themeId) {
         setProject((prev) => ({ ...prev, themeId: mock.themeId, updatedAt: Date.now() }));
       }
@@ -713,6 +717,118 @@ export default function App() {
     );
   };
 
+  const handleImportJsonFile = async (file: File) => {
+    try {
+      const result = parseSeatImport(await file.text(), project);
+      if (result.kind === 'creative-preview') {
+        const preview = result.preview;
+        setMocks(preview.options);
+        setSelectedMockId(preview.options[0].id);
+        setTopicInput(preview.topic);
+        setTargetDurationSec(preview.targetDurationSec);
+        if (preview.options[0].recommendedAudioStyleId) {
+          setSelectedAudioStyleId(preview.options[0].recommendedAudioStyleId);
+        }
+        setStage('mock_styles');
+        setIsPlaying(false);
+        showToast('success', '已载入 ' + preview.options.length + ' 套创作方向，可试听音乐并比较代表画面');
+        return;
+      }
+
+      const imported = result.project;
+      audioEngineRef.current?.stop();
+      setAuditioningStyleId(null);
+      commitProjectChange(imported);
+      setTopicInput(imported.topic);
+      setVerifiedFacts(imported.factsSummary);
+      setTargetDurationSec(imported.targetDurationSec ?? Math.round(getTotalDuration(imported.scenes)));
+      setPacingArc(imported.pacingArc ?? 'auto');
+      setSelectedAudioStyleId(imported.audioStyleId ?? 'monument-valley');
+      setSelectedSceneId(imported.scenes[0].id);
+      setCurrentTime(0);
+      setPublishPack(null);
+      setStage('studio');
+      setIsPlaying(false);
+      showToast('success', '已导入「' + imported.title + '」· ' + imported.scenes.length + ' 镜，可直接预览和导出');
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'JSON 导入失败。';
+      setErrorMessage(message);
+      showToast('error', message);
+    }
+  };
+
+  const handleDownloadCreativeBrief = () => {
+    const brief = {
+      kind: 'creative-brief',
+      topic: topicInput.trim(),
+      targetDurationSec,
+      aspectRatio: null,
+      aspectRatioPolicy: '创意预览前不锁定画幅；预览阶段选择，成片后仍可重新输出其他受支持比例。',
+      requestedPreviewOptions: 3,
+      previewRequirements: [
+        '提供 2–3 个真正不同的内容方向，而不是只更换配色。',
+        '每个方向说明核心观点、观众价值、叙事方式、情绪落点和视觉方案。',
+        '每个方向提供一个可由当前 VibeFrame Renderer 执行的 sampleScene drawCode。',
+        '给出适合的音乐风格建议与 AudioStyle ID；音乐 Demo 由工作台提供约 8 秒试听。',
+        '输出 creative-preview JSON，供本地工作台导入。'
+      ],
+      finalProjectRequirements: [
+        '待创作者确认方向和音乐后，再生成完整 VibeProject JSON。',
+        '内容内核优先，效果服务于内核；不得为了固定镜头数或叙事模板牺牲内容。',
+        '先完成 Research Pack 与 Conceptual Architecture，再制定 Storyboard 和 Master Visual System。'
+      ]
+    };
+    const blob = new Blob([JSON.stringify(brief, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'vibe-creative-brief.json';
+    link.click();
+    URL.revokeObjectURL(url);
+    showToast('success', '创作需求单已下载，可交给张三生成方向预览');
+  };
+
+  const handleExportProductionApproval = (mock: MockStyleOption) => {
+    const approval = {
+      kind: 'production-approval',
+      topic: topicInput || project.topic,
+      targetDurationSec,
+      aspectRatio: project.aspectRatio,
+      aspectRatioPolicy: '这是预览时的画幅选择，不是永久锁定；成片后仍应支持其他受支持比例重新输出。',
+      approvedDirection: {
+        id: mock.id,
+        name: mock.name,
+        editorialThesis: mock.editorialThesis || mock.hookConcept,
+        audienceOutcome: mock.audienceOutcome || '',
+        narrativeApproach: mock.narrativeApproach || '',
+        visualDirection: mock.visualDirection,
+        sampleScene: mock.sampleScene,
+        themeId: mock.themeId,
+        palettePreview: mock.palettePreview
+      },
+      approvedAudio: {
+        audioStyleId: selectedAudioStyleId,
+        recommendedBpm: mock.recommendedBpm,
+        rationale: mock.musicRationale || ''
+      },
+      instructions: [
+        '按已确认的内容方向和叙事方式生成完整项目工程 JSON。',
+        '不要改变已确认的核心观点；发现事实问题时先标注并修正。',
+        '先建立全片 Master Visual System，再生成镜头级 Scene Graph 和 drawCode。',
+        '镜头数量、节奏与转场由内容决定，不套用固定起承转合。',
+        '工程 JSON 使用 VibeProject 结构并包含非空 scenes。'
+      ]
+    };
+    const blob = new Blob([JSON.stringify(approval, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'vibe-production-approval.json';
+    link.click();
+    URL.revokeObjectURL(url);
+    showToast('success', '已导出制作确认单，请交给张三生成完整工程 JSON');
+  };
+
   // --- Instant Zero-LLM Timeline & Scene Operations ---
   const handleChangeAspectRatio = (ratio: AspectRatio) => {
     setProject((prev) => ({ ...prev, aspectRatio: ratio, updatedAt: Date.now() }));
@@ -736,11 +852,6 @@ export default function App() {
   const handleChangeTargetDuration = (sec: number) => {
     setTargetDurationSec(sec);
     setProject((prev) => ({ ...prev, targetDurationSec: sec, updatedAt: Date.now() }));
-  };
-
-  const handleChangePacingArc = (arc: PacingArc) => {
-    setPacingArc(arc);
-    setProject((prev) => ({ ...prev, pacingArc: arc, updatedAt: Date.now() }));
   };
 
   const handleSnapScenesToBeat = () => {
@@ -860,6 +971,8 @@ v.drawWireMesh(verts, edges, 0.45, v.t * 0.6, r * 0.92, p, v.accent, 1.8, 0.95);
           setIsPlaying(false);
           setExportOpen(true);
         }}
+        onImportJson={handleImportJsonFile}
+        seatDrivenMode={SEAT_DRIVEN_MODE}
         hasMocks={mocks.length > 0}
       />
 
@@ -870,7 +983,7 @@ v.drawWireMesh(verts, edges, 0.45, v.t * 0.6, r * 0.92, p, v.accent, 1.8, 0.95);
       />
 
       {/* Mobile Stage Switcher */}
-      <div className="md:hidden flex items-center justify-around border-b border-white/10 bg-[#0F1219] px-3 py-1.5 text-xs">
+      {!SEAT_DRIVEN_MODE && <div className="md:hidden flex items-center justify-around border-b border-white/10 bg-[#0F1219] px-3 py-1.5 text-xs">
         <button
           type="button"
           onClick={() => handleStageSwitch('discuss')}
@@ -892,19 +1005,17 @@ v.drawWireMesh(verts, edges, 0.45, v.t * 0.6, r * 0.92, p, v.accent, 1.8, 0.95);
         >
           3. 分镜成片
         </button>
-      </div>
+      </div>}
 
       <main className="flex-1 flex flex-col lg:flex-row min-h-0 overflow-y-auto lg:overflow-hidden">
-        {(!isCanvasExpanded || stage !== 'studio') && (
+        {!SEAT_DRIVEN_MODE && (!isCanvasExpanded || stage !== 'studio') && (
           <AiDirectorPanel
             stage={stage}
             messages={messages}
             topicInput={topicInput}
             targetDurationSec={targetDurationSec}
-            pacingArc={pacingArc}
             onChangeTopicInput={setTopicInput}
             onChangeTargetDuration={handleChangeTargetDuration}
-            onChangePacingArc={handleChangePacingArc}
             selectedScene={selectedScene}
             selectedSceneIndex={selectedSceneIndex}
             isBusy={isBusy}
@@ -918,7 +1029,15 @@ v.drawWireMesh(verts, edges, 0.45, v.t * 0.6, r * 0.92, p, v.accent, 1.8, 0.95);
           />
         )}
 
-        {stage === 'mock_styles' ? (
+        {SEAT_DRIVEN_MODE && stage === 'discuss' ? (
+          <SeatBriefPanel
+            topic={topicInput}
+            targetDurationSec={targetDurationSec}
+            onChangeTopic={setTopicInput}
+            onChangeDuration={handleChangeTargetDuration}
+            onDownloadBrief={handleDownloadCreativeBrief}
+          />
+        ) : stage === 'mock_styles' ? (
           <MockStyleGallery
             topic={topicInput || project.topic}
             mocks={mocks}
@@ -939,9 +1058,10 @@ v.drawWireMesh(verts, edges, 0.45, v.t * 0.6, r * 0.92, p, v.accent, 1.8, 0.95);
             onToggleAudition={handleToggleAudition}
             onToggleEtherealVocal={handleToggleEtherealVocal}
             onApplyStyleToStudio={handleApplyStyleToStudio}
-            onConfirmAndBuild={handleConfirmMockAndBuild}
+            onConfirmAndBuild={SEAT_DRIVEN_MODE ? async (mock) => handleExportProductionApproval(mock) : handleConfirmMockAndBuild}
             onRefineMocks={(fb) => handleGenerateMocks(fb)}
             isBusy={isBusy}
+            seatDrivenMode={SEAT_DRIVEN_MODE}
           />
         ) : (
           <>
@@ -990,6 +1110,8 @@ v.drawWireMesh(verts, edges, 0.45, v.t * 0.6, r * 0.92, p, v.accent, 1.8, 0.95);
                 selectedSceneId={selectedScene?.id || ''}
                 activeSceneId={activeMatch?.scene.id || ''}
                 isBusy={isBusy}
+                enableAiPatch={!SEAT_DRIVEN_MODE}
+                seatDrivenMode={SEAT_DRIVEN_MODE}
                 onSelectScene={handleSelectScene}
                 onAddScene={handleAddScene}
                 onDuplicateScene={handleDuplicateScene}
@@ -1010,6 +1132,7 @@ v.drawWireMesh(verts, edges, 0.45, v.t * 0.6, r * 0.92, p, v.accent, 1.8, 0.95);
                 canRedo={redoStack.length > 0}
                 publishPack={publishPack}
                 isBusy={isBusy}
+                seatDrivenMode={SEAT_DRIVEN_MODE}
                 onUndo={handleUndo}
                 onRedo={handleRedo}
                 onChangeTheme={handleChangeTheme}
