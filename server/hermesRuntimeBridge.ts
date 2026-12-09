@@ -1,6 +1,6 @@
 /**
  * VibeFrame ↔ Hermes Agent Runtime boundary.
- * VibeFrame release: 0.3.0 | Bridge protocol: 1.0.0
+ * VibeFrame release: 0.5.0 | Bridge protocol: 1.0.0
  * Contract only: no undocumented Hermes endpoint or CLI is assumed.
  */
 export const HERMES_BRIDGE_CONTRACT_VERSION = "1.0.0";
