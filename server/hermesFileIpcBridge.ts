@@ -16,7 +16,7 @@ export class HermesFileIpcBridge implements HermesRuntimeBridge {
   private requestFile(n: number) { return path.join(this.options.inboundDir, `请求-${String(n).padStart(3, "0")}.md`); }
   private responseFile(n: number) { return path.join(this.options.outboundDir, `响应-${String(n).padStart(3, "0")}.md`); }
   private parseTaskId(taskId: string): number {
-    const match = /^hermes-ipc-(\\d{3,})$/.exec(taskId);
+    const match = /^hermes-ipc-(\d{3,})$/.exec(taskId);
     if (!match) throw new Error("Invalid Hermes IPC taskId.");
     return Number(match[1]);
   }
@@ -24,7 +24,7 @@ export class HermesFileIpcBridge implements HermesRuntimeBridge {
     await mkdir(this.options.inboundDir, { recursive: true });
     await mkdir(this.options.outboundDir, { recursive: true });
     const names = [...await readdir(this.options.inboundDir), ...await readdir(this.options.outboundDir)];
-    const ids = names.map(name => /(?:请求|响应)-(\\d+)\\.md$/.exec(name)?.[1]).filter(Boolean).map(Number);
+    const ids = names.map(name => /(?:请求|响应)-(\d+)\\.md$/.exec(name)?.[1]).filter(Boolean).map(Number);
     let n = Math.max(0, ...ids) + 1;
     let handle: FileHandle;
     for (;;) {
@@ -39,7 +39,7 @@ export class HermesFileIpcBridge implements HermesRuntimeBridge {
       `- kind: ${request.kind}`, `- createdAt: ${request.createdAt}`,
       `- protocolVersion: ${request.protocolVersion}`, "", "## Request payload", "",
       "```json", JSON.stringify({ ...request, taskId }, null, 2), "```", ""
-    ].join("\\n");
+    ].join("\n");
     try { await handle.writeFile(envelope, "utf8"); } finally { await handle.close(); }
     return { taskId, state: "queued" };
   }
