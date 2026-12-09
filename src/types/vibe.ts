@@ -1,4 +1,4 @@
-import type { SceneVisualIntent, VisualGrammarSelection } from './creativeSystem';
+import type { CreativeSpecV2, SceneVisualIntent, VisualGrammarSelection } from './creativeSystem';
 import type { AspectRatio } from './common';
 export type { AspectRatio } from './common';
 
@@ -138,6 +138,8 @@ export interface VibeProject {
   factsSummary: string[];
   scenes: VibeScene[];
   updatedAt: number;
+  /** Durable creative intent metadata; absent in legacy VibeProject JSON. */
+  creativeSpec?: CreativeSpecV2;
 }
 
 export interface MockStyleOption {

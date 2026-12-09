@@ -2,7 +2,7 @@ import type {
   AspectRatio, AudioStyleId, MockStyleOption, PacingArc, SceneAudioMode,
   SceneRole, StyleThemeId, VibeProject, VibeScene, VisualModuleType
 } from '../types/vibe';
-import type { AspectRatioPolicy, SceneVisualIntent, VisualGrammarSelection } from '../types/creativeSystem';
+import type { AspectRatioPolicy, CreativeSpecV2, SceneVisualIntent, VisualGrammarSelection } from '../types/creativeSystem';
 import type { AspectRatioToken } from '../types/common';
 
 const THEMES: StyleThemeId[] = ['obsidian-gold', 'cyan-blueprint', 'editorial-paper', 'dark-math', 'kinetic-pulse'];
@@ -131,6 +131,71 @@ function normalizeVisualGrammar(
   };
 }
 
+
+function normalizeCreativeSpec(value: unknown): CreativeSpecV2 | undefined {
+  if (value === undefined || value === null) return undefined;
+  if (!isObj(value) || value.kind !== 'creative-spec' || Number(value.schemaVersion) !== 2) {
+    throw new Error('creativeSpec 必须是 schemaVersion 2 的 creative-spec 对象。');
+  }
+  const brief = isObj(value.brief) ? value.brief : {};
+  const direction = isObj(value.direction) ? value.direction : {};
+  const visual = isObj(value.visual) ? value.visual : {};
+  const production = isObj(value.production) ? value.production : {};
+
+  const topic = text(brief.topic);
+  const editorialThesis = text(direction.editorialThesis);
+  const audienceOutcome = text(direction.audienceOutcome);
+  if (!topic || !editorialThesis || !audienceOutcome) {
+    throw new Error('creativeSpec 缺少 brief.topic、direction.editorialThesis 或 direction.audienceOutcome。');
+  }
+
+  const rawSelections = Array.isArray(visual.grammarSelections) ? visual.grammarSelections : [];
+  if (rawSelections.length > 32) throw new Error('creativeSpec 最多支持 32 个视觉语言选择。');
+  const grammarSelections = rawSelections.map((selection, index) => {
+    const normalized = normalizeVisualGrammar(selection, 'creativeSpec grammarSelections[' + index + ']');
+    if (!normalized) throw new Error('creativeSpec grammarSelections[' + index + '] 无效。');
+    return normalized;
+  });
+
+  const preferredAspectRatio = production.preferredAspectRatio === undefined
+    ? undefined
+    : parseAspectRatioToken(production.preferredAspectRatio, 'creativeSpec production');
+  const outputAspectRatios = Array.isArray(production.outputAspectRatios)
+    ? stringList(production.outputAspectRatios, 16)?.map((ratio) =>
+        parseAspectRatioToken(ratio, 'creativeSpec production'))
+    : undefined;
+
+  return {
+    kind: 'creative-spec',
+    schemaVersion: 2,
+    brief: {
+      topic,
+      targetDurationSec: clamp(num(brief.targetDurationSec, 60), 5, 300),
+      audience: text(brief.audience) || undefined,
+      intendedOutcome: text(brief.intendedOutcome) || undefined,
+    },
+    direction: {
+      editorialThesis,
+      audienceOutcome,
+      narrativeApproach: text(direction.narrativeApproach) || undefined,
+      conceptualArchitecture: text(direction.conceptualArchitecture) || undefined,
+      emotionalArc: text(direction.emotionalArc) || undefined,
+      skillIds: stringList(direction.skillIds, 16),
+    },
+    visual: {
+      grammarSelections,
+      preferredRendererIds: stringList(visual.preferredRendererIds, 16),
+    },
+    production: {
+      preferredAspectRatio,
+      outputAspectRatios,
+      allowPostExportReframe: typeof production.allowPostExportReframe === 'boolean'
+        ? production.allowPostExportReframe
+        : undefined,
+    },
+  };
+}
+
 function normalizeScene(value: unknown, index: number, count: number): VibeScene {
   if (!isObj(value)) throw new Error('第 ' + (index + 1) + ' 镜不是有效对象。');
   const drawCode = text(value.drawCode);
@@ -203,6 +268,7 @@ function parseProject(parsed: Obj, fallback: VibeProject, now: number): VibeProj
     etherealVocal: typeof p.etherealVocal === 'boolean' ? p.etherealVocal : fallback.etherealVocal,
     customBeatTimesSec: beats,
     factsSummary: facts.filter((x): x is string => typeof x === 'string').slice(0, 100),
+    creativeSpec: normalizeCreativeSpec(p.creativeSpec),
     scenes,
     updatedAt: now
   };

@@ -69,3 +69,12 @@ bun run build
 - Skill / Visual Grammar 可以声明开放比例 token，例如 `4:5`、`2.35:1`，不得因为当前 UI 只开放四种画幅而在导入时丢弃这些局部约束。
 - 当前可执行 Renderer 仍只支持 `16:9`、`9:16`、`3:4`、`1:1`。如果用户选择的输出比例不满足所选 Skill 的 fixed / allowed / variants 规则，预览卡应显示约束原因。
 - 如果 Renderer 不支持所需比例或能力，预览卡必须显示缺失能力，不得把 Canvas 代表性样片包装成真实的 3D / 仿真效果。
+
+
+## 7. 完整项目元数据持久化
+
+完整 VibeProject 可以额外携带可选 `creativeSpec`（schemaVersion 2）。请验证：
+- 导入后仍保留 editorialThesis / audienceOutcome / skillIds / grammarSelections。
+- 视觉语言的自定义比例 token（例如 `2.35:1`）在 creativeSpec 中保留。
+- V1 项目没有 `creativeSpec` 时照常导入。
+- creativeSpec schema 或比例格式错误时显示可读错误，不静默丢弃。

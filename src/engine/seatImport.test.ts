@@ -121,3 +121,62 @@ test('rejects malformed aspect-ratio tokens', () => {
     ]
   }), DEMO_PROJECT), /有效的宽:高比例/);
 });
+
+test('preserves CreativeSpec V2 metadata when importing a complete project', () => {
+  const result = parseSeatImport(JSON.stringify({
+    title: 'Creative Spec project',
+    topic: 'A humanistic short film',
+    aspectRatio: '16:9',
+    scenes: [{
+      id: 's1', role: 'hook', durationSec: 5, headline: 'Opening', subline: '',
+      visualType: 'procedural', beatIntensity: 0.7, visualProps: {}
+    }],
+    creativeSpec: {
+      kind: 'creative-spec',
+      schemaVersion: 2,
+      brief: { topic: 'A humanistic short film', targetDurationSec: 60 },
+      direction: {
+        editorialThesis: 'Small actions accumulate into distance.',
+        audienceOutcome: 'Understand how trust changes.',
+        skillIds: ['studio/humanistic-storytelling']
+      },
+      visual: {
+        grammarSelections: [{
+          id: 'studio/cinematic-symbolism',
+          requiredCapabilities: ['camera-3d', 'volumetric-light'],
+          aspectRatioPolicy: { mode: 'adaptive', allowed: ['9:16', '16:9', '2.35:1'] }
+        }]
+      },
+      production: {
+        preferredAspectRatio: '2.35:1',
+        outputAspectRatios: ['16:9', '9:16', '2.35:1'],
+        allowPostExportReframe: true
+      }
+    }
+  }), DEMO_PROJECT);
+
+  assert.equal(result.kind, 'project');
+  if (result.kind !== 'project') throw new Error('Expected project');
+  assert.equal(result.project.creativeSpec?.kind, 'creative-spec');
+  assert.deepEqual(result.project.creativeSpec?.direction.skillIds, ['studio/humanistic-storytelling']);
+  assert.equal(result.project.creativeSpec?.visual.grammarSelections[0].id, 'studio/cinematic-symbolism');
+  assert.equal(result.project.creativeSpec?.production.preferredAspectRatio, '2.35:1');
+});
+
+test('rejects malformed CreativeSpec V2 metadata rather than silently dropping it', () => {
+  const source = {
+    title: 'Bad Creative Spec', topic: 'Example',
+    scenes: [{
+      id: 's1', role: 'hook', durationSec: 5, headline: 'Opening', subline: '',
+      visualType: 'procedural', beatIntensity: 0.7, visualProps: {}
+    }],
+    creativeSpec: {
+      kind: 'creative-spec', schemaVersion: 2,
+      brief: { topic: 'Example', targetDurationSec: 60 },
+      direction: { editorialThesis: 'Thesis', audienceOutcome: 'Outcome' },
+      visual: { grammarSelections: [] },
+      production: { preferredAspectRatio: 'portrait' }
+    }
+  };
+  assert.throws(() => parseSeatImport(JSON.stringify(source), DEMO_PROJECT), /有效的宽:高比例/);
+});

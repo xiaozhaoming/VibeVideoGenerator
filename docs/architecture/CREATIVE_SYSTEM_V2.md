@@ -78,7 +78,7 @@ Visual Grammar 不指定唯一 Renderer。相同 Grammar 可以有多个实现�
 - `src/engine/creativeSystem.test.ts`：验证开放风格 ID、后端与风格解耦、能力选择、回退和 Skill 局部约束。
 
 兼容性：
-- 现有 `VibeProject` 和 V1 JSON 保持可导入。
+- 现有 `VibeProject` 和 V1 JSON 保持可导入；完整项目可通过可选 `creativeSpec` 持久化 V2 创作意图、Skill ID、Grammar 选择和开放比例 token。
 - 新的 `visualGrammar` / `visualIntent` 元数据为可选字段。
 - 旧 `themeId` 与 `visualType` 继续服务当前 Canvas 预览；它们不再代表未来完整的视觉语言分类。
 - 注册表当前只登记真实存在的 `canvas-2d`。其他后端必须实现并验收之后才能注册。
