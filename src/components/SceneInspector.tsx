@@ -22,6 +22,7 @@ interface SceneInspectorProps {
   canRedo: boolean;
   publishPack: PublishPackage | null;
   isBusy: boolean;
+  seatDrivenMode?: boolean;
   onUndo: () => void;
   onRedo: () => void;
   onChangeTheme: (themeId: StyleThemeId) => void;
@@ -60,6 +61,7 @@ export function SceneInspector({
   canRedo,
   publishPack,
   isBusy,
+  seatDrivenMode = false,
   onUndo,
   onRedo,
   onChangeTheme,
@@ -96,6 +98,7 @@ export function SceneInspector({
           >
             参数微调
           </button>
+          {!seatDrivenMode && (
           <button
             type="button"
             onClick={() => setTab('publish')}
@@ -105,6 +108,7 @@ export function SceneInspector({
           >
             发布物料
           </button>
+          )}
         </div>
 
         <div className="flex items-center gap-1">
