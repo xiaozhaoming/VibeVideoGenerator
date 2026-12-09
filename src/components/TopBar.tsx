@@ -2,6 +2,7 @@ import { useRef } from 'react';
 import type { ChangeEvent } from 'react';
 import type { StudioStage } from '../types/vibe';
 import { Download, Upload } from 'lucide-react';
+import { canNavigateToStage, getWorkflowStepIndex } from '../engine/workflow';
 
 interface TopBarProps {
   stage: StudioStage;
@@ -9,43 +10,170 @@ interface TopBarProps {
   onOpenExport: () => void;
   onImportJson: (file: File) => void;
   hasMocks: boolean;
+  hasCompleteProject: boolean;
+  appVersion: string;
+  gitCommit: string;
   seatDrivenMode?: boolean;
 }
 
-export function TopBar({ stage, onChangeStage, onOpenExport, onImportJson, hasMocks, seatDrivenMode = false }: TopBarProps) {
+const WORKFLOW_STEPS: Array<{ value: StudioStage; title: string; compact: string }> = [
+  { value: 'discuss', title: '选题与内容策划', compact: '选题策划' },
+  { value: 'mock_styles', title: '方案预览与确认', compact: '方案确认' },
+  { value: 'studio', title: '工程编辑与成片', compact: '编辑成片' },
+];
+
+function getStageHint(
+  stage: StudioStage,
+  seatDrivenMode: boolean,
+  hasCompleteProject: boolean
+): string {
+  if (stage === 'discuss') {
+    return seatDrivenMode
+      ? '输入主题和时长，下载创作需求单交给 Hermes；收到方向预览 JSON 后，从右上角导入。'
+      : '在左侧与 AI 导演讨论主题、事实和讲述角度；准备好后点击「AI 定制 3 套方案」进入下一步。';
+  }
+  if (stage === 'mock_styles') {
+    if (seatDrivenMode && hasCompleteProject) {
+      return '完整工程已导入。先查看视觉能力与画幅提示，再进入第 3 步编辑和导出。';
+    }
+    return seatDrivenMode
+      ? '比较创作方向、画幅和音乐；确认后导出制作单交给 Hermes，生成完整工程后再从右上角导入。'
+      : '比较不同叙事与视觉方向，选择画幅并试听音乐；确认方案后生成完整工程。';
+  }
+  return '你现在在第 3 步：编辑分镜、画幅和音乐，检查成片效果后点击右上角「导出视频」。';
+}
+
+export function TopBar({
+  stage,
+  onChangeStage,
+  onOpenExport,
+  onImportJson,
+  hasMocks,
+  hasCompleteProject,
+  appVersion,
+  gitCommit,
+  seatDrivenMode = false,
+}: TopBarProps) {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const handleFileChange = (event: ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files && event.target.files[0];
     if (file) onImportJson(file);
     event.target.value = '';
   };
+
+  const safeIndex = getWorkflowStepIndex(stage);
+  const hint = getStageHint(stage, seatDrivenMode, hasCompleteProject);
+  const shortCommit = gitCommit === 'local' ? 'local' : gitCommit.slice(0, 7);
+
+  const canVisit = (target: StudioStage) =>
+    canNavigateToStage(target, {
+      manualSeatMode: seatDrivenMode,
+      hasCreativePreview: hasMocks,
+      hasCompleteProject,
+      currentStage: stage,
+    });
+
   return (
-    <header className="h-14 shrink-0 border-b border-white/10 bg-[#0F1219] px-5 flex items-center justify-between gap-4">
-      <div className="flex items-center gap-3 shrink-0">
-        <span className="font-display text-base font-bold tracking-tight text-slate-100 whitespace-nowrap">VibeFrame Studio</span>
-        {seatDrivenMode && <span className="hidden sm:inline text-[11px] text-slate-500">本地制作 · 外部 AI 席位驱动</span>}
-      </div>
-      {!seatDrivenMode && (
-        <nav aria-label="工作流阶段" className="hidden md:flex items-center gap-6 text-sm">
-          <button type="button" onClick={() => onChangeStage('discuss')} className={stage === 'discuss' ? 'py-1 font-medium border-b-2 border-amber-400 text-slate-100' : 'py-1 font-medium border-b-2 border-transparent text-slate-400'}>1. 需求讨论</button>
-          <button type="button" onClick={() => onChangeStage('mock_styles')} className={stage === 'mock_styles' ? 'py-1 font-medium border-b-2 border-amber-400 text-slate-100' : 'py-1 font-medium border-b-2 border-transparent text-slate-400'}>{hasMocks ? '2. 方案预览' : '2. 方案预览'}</button>
-          <button type="button" onClick={() => onChangeStage('studio')} className={stage === 'studio' ? 'py-1 font-medium border-b-2 border-amber-400 text-slate-100' : 'py-1 font-medium border-b-2 border-transparent text-slate-400'}>3. 分镜与成片</button>
+    <>
+      <header className="min-h-[62px] shrink-0 border-b border-white/10 bg-[#0F1219] px-3 sm:px-5 flex items-center justify-between gap-2 sm:gap-4">
+        <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+          <span className="font-display text-sm sm:text-base font-bold tracking-tight text-slate-100 whitespace-nowrap">VibeFrame Studio</span>
+          {seatDrivenMode && <span className="hidden 2xl:inline text-[11px] text-slate-500">Hermes 外部模型驱动</span>}
+        </div>
+
+        <nav aria-label="创作流程" className="flex items-center justify-center gap-1 sm:gap-2 min-w-0">
+          {WORKFLOW_STEPS.map((step, index) => {
+            const active = stage === step.value;
+            const complete = index < safeIndex;
+            const available = canVisit(step.value);
+            return (
+              <button
+                key={step.value}
+                type="button"
+                onClick={() => onChangeStage(step.value)}
+                disabled={!available}
+                aria-current={active ? 'step' : undefined}
+                aria-label={`第 ${index + 1} 步：${step.title}`}
+                className={`inline-flex items-center gap-1.5 sm:gap-2 rounded-lg px-1.5 sm:px-3 py-2 text-[10px] sm:text-xs font-semibold transition-colors whitespace-nowrap disabled:opacity-35 disabled:cursor-not-allowed ${
+                  active
+                    ? 'bg-amber-500/15 text-amber-200 border border-amber-400/45'
+                    : complete
+                      ? 'text-emerald-300 hover:bg-white/[0.06] border border-transparent'
+                      : 'text-slate-400 hover:text-slate-100 hover:bg-white/[0.05] border border-transparent'
+                }`}
+              >
+                <span className={`inline-flex items-center justify-center w-5 h-5 rounded-full text-[10px] font-bold ${
+                  active
+                    ? 'bg-amber-400 text-slate-950'
+                    : complete
+                      ? 'bg-emerald-500/20 text-emerald-300'
+                      : 'bg-white/[0.08] text-slate-400'
+                }`}>
+                  {complete ? '✓' : index + 1}
+                </span>
+                <span className="hidden lg:inline">{step.compact}</span>
+              </button>
+            );
+          })}
         </nav>
-      )}
-      <div className="flex items-center gap-2 shrink-0">
-        {seatDrivenMode && stage !== 'discuss' && (
-          <button type="button" onClick={() => onChangeStage('discuss')} className="px-2.5 py-2 rounded-lg text-xs text-slate-400 hover:text-slate-100 hover:bg-white/[0.06]">更改主题</button>
-        )}
-        <input ref={fileInputRef} type="file" accept=".json,application/json" className="hidden" onChange={handleFileChange} aria-label="导入 AI 席位返回的方案或视频工程" />
-        <button type="button" onClick={() => fileInputRef.current && fileInputRef.current.click()} className="inline-flex items-center gap-2 px-3 py-2 rounded-lg bg-white/[0.07] hover:bg-white/[0.12] border border-white/10 text-slate-200 text-xs font-medium whitespace-nowrap" title="导入创作方向预览 JSON 或完整视频工程 JSON">
-          <Upload className="w-3.5 h-3.5" aria-hidden="true" /><span>{seatDrivenMode ? '导入 AI 方案 / 成片' : '导入工程 JSON'}</span>
-        </button>
-        {(!seatDrivenMode || stage === 'studio') && (
-          <button type="button" onClick={onOpenExport} className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-semibold whitespace-nowrap">
-            <Download className="w-3.5 h-3.5" aria-hidden="true" /><span>导出视频</span>
+
+        <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+          <div
+            className="flex items-center gap-1 rounded-md border border-white/10 bg-white/[0.035] px-1.5 sm:px-2 py-1.5 text-[9px] sm:text-[10px] text-slate-400 font-mono-tabular"
+            title={`VibeFrame ${appVersion} · Git commit ${gitCommit}`}
+            aria-label={`版本 ${appVersion}，构建提交 ${gitCommit}`}
+          >
+            <span className="text-emerald-300">v{appVersion}</span>
+            <span className="hidden sm:inline text-slate-600">· {shortCommit}</span>
+          </div>
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept=".json,application/json"
+            className="hidden"
+            onChange={handleFileChange}
+            aria-label="导入 AI 席位返回的方案或视频工程"
+          />
+          <button
+            type="button"
+            onClick={() => fileInputRef.current && fileInputRef.current.click()}
+            className="inline-flex items-center gap-1.5 sm:gap-2 px-2.5 sm:px-3 py-2 rounded-lg bg-white/[0.07] hover:bg-white/[0.12] border border-white/10 text-slate-200 text-[10px] sm:text-xs font-medium whitespace-nowrap"
+            title="导入创作方向预览 JSON 或完整视频工程 JSON"
+          >
+            <Upload className="w-3.5 h-3.5" aria-hidden="true" />
+            <span>{seatDrivenMode ? '导入方案 / 工程' : '导入工程'}</span>
           </button>
-        )}
+          {(!seatDrivenMode || stage === 'studio') && (
+            <button
+              type="button"
+              onClick={onOpenExport}
+              className="inline-flex items-center gap-1.5 sm:gap-2 px-2.5 sm:px-4 py-2 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 text-[10px] sm:text-xs font-semibold whitespace-nowrap"
+            >
+              <Download className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>导出视频</span>
+            </button>
+          )}
+        </div>
+      </header>
+
+      <div className="shrink-0 border-b border-white/[0.07] bg-[#0C1018] px-4 sm:px-5 py-2">
+        <div className="flex items-center justify-between gap-3">
+          <div className="min-w-0 flex items-center gap-2 text-[11px] sm:text-xs">
+            <span className="font-bold text-amber-300 whitespace-nowrap">第 {safeIndex + 1} / 3 步</span>
+            <span className="text-slate-600">·</span>
+            <span className="font-semibold text-slate-200 whitespace-nowrap">{WORKFLOW_STEPS[safeIndex].title}</span>
+            <span className="hidden md:inline text-slate-500 truncate">{hint}</span>
+          </div>
+          <span className="text-[10px] text-slate-500 whitespace-nowrap">{Math.round(((safeIndex + 1) / 3) * 100)}%</span>
+        </div>
+        <div className="mt-1.5 h-1 rounded-full bg-white/[0.07] overflow-hidden">
+          <div
+            className="h-full rounded-full bg-amber-400 transition-all duration-300"
+            style={{ width: `${((safeIndex + 1) / 3) * 100}%` }}
+          />
+        </div>
+        <p className="md:hidden mt-1 text-[10px] leading-4 text-slate-500">{hint}</p>
       </div>
-    </header>
+    </>
   );
 }

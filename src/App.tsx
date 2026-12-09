@@ -33,6 +33,7 @@ import {
 } from './engine/beatMap';
 import { getRecommendedAudioStyleForTheme } from './engine/audioStyles';
 import { parseSeatImport } from './engine/seatImport';
+import { canNavigateToStage } from './engine/workflow';
 import { SeatBriefPanel } from './components/SeatBriefPanel';
 import type {
   AspectRatio,
@@ -103,8 +104,15 @@ async function parseApiResponse<T = Record<string, unknown>>(
 }
 
 export default function App() {
-  const [stage, setStage] = useState<StudioStage>(SEAT_DRIVEN_MODE ? 'discuss' : 'studio');
   const [project, setProject] = useState<VibeProject>(() => loadSavedProject());
+  const [hasCreativePreviewLoaded, setHasCreativePreviewLoaded] = useState(false);
+  const [hasCompleteProjectLoaded, setHasCompleteProjectLoaded] = useState(
+    () => SEAT_DRIVEN_MODE && project.id !== DEMO_PROJECT.id
+  );
+  // All AI transports start at the same first step; transport must not define workflow position.
+  const [stage, setStage] = useState<StudioStage>(() =>
+    SEAT_DRIVEN_MODE && project.id !== DEMO_PROJECT.id ? 'studio' : 'discuss'
+  );
   const [undoStack, setUndoStack] = useState<VibeProject[]>([]);
   const [redoStack, setRedoStack] = useState<VibeProject[]>([]);
 
@@ -364,6 +372,7 @@ export default function App() {
     setIsPlaying(false);
     setIsCanvasExpanded(false);
     const fixed = buildFixedStyleOptions(project, topicInput);
+    setHasCreativePreviewLoaded(true);
     setMocks(fixed);
     const matched = fixed.find((m) => m.themeId === project.themeId);
     if (matched) setSelectedMockId(matched.id);
@@ -373,13 +382,29 @@ export default function App() {
 
   const handleStageSwitch = useCallback(
     (nextStage: StudioStage) => {
-      if (nextStage === 'mock_styles') {
+      const allowed = canNavigateToStage(nextStage, {
+        manualSeatMode: SEAT_DRIVEN_MODE,
+        hasCreativePreview: hasCreativePreviewLoaded,
+        hasCompleteProject: hasCompleteProjectLoaded,
+        currentStage: stage,
+      });
+      if (!allowed) {
+        showToast(
+          'info',
+          nextStage === 'mock_styles'
+            ? '请先在第 1 步导出创作需求单，再导入 Hermes 返回的方案预览 JSON。'
+            : '请先完成方向确认，并导入 Hermes 返回的完整工程 JSON，再进入第 3 步。'
+        );
+        return;
+      }
+      if (nextStage === 'mock_styles' && !SEAT_DRIVEN_MODE) {
         handleOpenFixedStyles();
         return;
       }
       setStage(nextStage);
+      setIsPlaying(false);
     },
-    [handleOpenFixedStyles]
+    [handleOpenFixedStyles, hasCreativePreviewLoaded, hasCompleteProjectLoaded, showToast, stage]
   );
 
   const handleSelectMockCard = useCallback(
@@ -533,6 +558,7 @@ export default function App() {
 
         const merged = Array.from(byTheme.values());
         setMocks(merged);
+        setHasCreativePreviewLoaded(true);
         setSelectedMockId(merged[0].id);
         setStage('mock_styles');
 
@@ -624,6 +650,7 @@ export default function App() {
         audioEngineRef.current?.stop();
         setAuditioningStyleId(null);
         commitProjectChange(nextProject);
+        setHasCompleteProjectLoaded(true);
         setSelectedSceneId(nextProject.scenes[0].id);
         setCurrentTime(0.6);
         setPublishPack(null);
@@ -727,6 +754,8 @@ export default function App() {
         setSelectedMockId(preview.options[0].id);
         setTopicInput(preview.topic);
         setTargetDurationSec(preview.targetDurationSec);
+        setHasCreativePreviewLoaded(true);
+        setHasCompleteProjectLoaded(false);
         if (preview.options[0].recommendedAudioStyleId) {
           setSelectedAudioStyleId(preview.options[0].recommendedAudioStyleId);
         }
@@ -749,12 +778,15 @@ export default function App() {
       setCurrentTime(0);
       setPublishPack(null);
       const intentOption = buildCreativeSpecIntentOption(imported);
+      setHasCompleteProjectLoaded(true);
       if (intentOption) {
         // Surface declared capability needs instead of silently dropping them.
         setMocks([intentOption, ...buildFixedStyleOptions(imported, imported.topic)]);
         setSelectedMockId(intentOption.id);
+        setHasCreativePreviewLoaded(true);
         setStage('mock_styles');
       } else {
+        setHasCreativePreviewLoaded(false);
         setStage('studio');
       }
       setIsPlaying(false);
@@ -1005,7 +1037,10 @@ v.drawWireMesh(verts, edges, 0.45, v.t * 0.6, r * 0.92, p, v.accent, 1.8, 0.95);
         }}
         onImportJson={handleImportJsonFile}
         seatDrivenMode={SEAT_DRIVEN_MODE}
-        hasMocks={mocks.length > 0}
+        hasMocks={!SEAT_DRIVEN_MODE || hasCreativePreviewLoaded}
+        hasCompleteProject={!SEAT_DRIVEN_MODE || hasCompleteProjectLoaded}
+        appVersion={__APP_VERSION__}
+        gitCommit={__GIT_COMMIT__}
       />
 
       <ActivityFeedbackBanner
@@ -1094,6 +1129,11 @@ v.drawWireMesh(verts, edges, 0.45, v.t * 0.6, r * 0.92, p, v.accent, 1.8, 0.95);
             onRefineMocks={(fb) => handleGenerateMocks(fb)}
             isBusy={isBusy}
             seatDrivenMode={SEAT_DRIVEN_MODE}
+            projectReadyForStudio={SEAT_DRIVEN_MODE && hasCompleteProjectLoaded}
+            onContinueToStudio={() => {
+              setStage('studio');
+              showToast('success', '已进入第 3 步：工程编辑与成片');
+            }}
           />
         ) : (
           <>
@@ -1101,14 +1141,15 @@ v.drawWireMesh(verts, edges, 0.45, v.t * 0.6, r * 0.92, p, v.accent, 1.8, 0.95);
               {stage === 'discuss' && (
                 <div className="px-4 py-1.5 bg-amber-500/10 border-b border-amber-400/25 flex items-center justify-between gap-3 text-xs">
                   <span className="text-amber-200">
-                    正在策划讨论中：可秒开固定风格库挑选配色，或直接让 AI 定制钩子文案。
+                    第 1 步：先与 AI 导演确认主题、核心观点和事实。准备好后生成 3 套真正不同的创作方向。
                   </span>
                   <button
                     type="button"
-                    onClick={handleOpenFixedStyles}
-                    className="px-3 py-1 rounded bg-amber-500 hover:bg-amber-400 text-slate-950 font-semibold whitespace-nowrap shrink-0"
+                    disabled={isBusy || !topicInput.trim()}
+                    onClick={() => void handleGenerateMocks('')}
+                    className="px-3 py-1 rounded bg-amber-500 hover:bg-amber-400 text-slate-950 font-semibold whitespace-nowrap shrink-0 disabled:opacity-45"
                   >
-                    秒开对比 5 套固定风格
+                    下一步：生成 3 套方案
                   </button>
                 </div>
               )}

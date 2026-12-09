@@ -31,6 +31,8 @@ interface MockStyleGalleryProps {
   onRefineMocks: (feedback: string) => Promise<void>;
   isBusy: boolean;
   seatDrivenMode?: boolean;
+  projectReadyForStudio?: boolean;
+  onContinueToStudio?: () => void;
 }
 
 const ASPECT_OPTIONS: Array<{ value: AspectRatio; label: string }> = [
@@ -61,6 +63,8 @@ export function MockStyleGallery({
   onRefineMocks,
   isBusy,
   seatDrivenMode = false,
+  projectReadyForStudio = false,
+  onContinueToStudio,
 }: MockStyleGalleryProps) {
   const [refineText, setRefineText] = useState('');
   const selectedMock = mocks.find((m) => m.id === selectedMockId) ?? mocks[0];
@@ -92,6 +96,13 @@ export function MockStyleGallery({
           <p className="text-xs text-slate-400">
             {seatDrivenMode ? '比较不同核心观点、叙事方式和短动态样片；音乐可试听短 Demo。画幅可在此选择，也可成片后调整。' : '比较视觉方向和配乐 Demo（目标 ' + targetDurationSec + 's）。'}
           </p>
+          {seatDrivenMode && (
+            <p className="text-[11px] text-amber-200/90 leading-5">
+              {projectReadyForStudio
+                ? '完整工程已经导入。这里主要检查画幅和视觉能力提示，确认后进入第 3 步。'
+                : '选中最合适的创作方向并试听音乐，点击下方按钮导出制作确认单；交给 Hermes 生成完整工程后，再从右上角导入。'}
+            </p>
+          )}
         </div>
 
         <div className="flex items-center gap-1 p-1 rounded-lg bg-[#141822] border border-white/10">
@@ -307,21 +318,32 @@ export function MockStyleGallery({
               <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
             </button>
             )}
-            <button
-              type="button"
-              disabled={isBusy}
-              onClick={() => void onConfirmAndBuild(selectedMock)}
-              className="px-5 py-2.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 text-sm font-bold inline-flex items-center justify-center gap-2 whitespace-nowrap transition-colors disabled:opacity-50"
-            >
-              {isBusy ? (
-                <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
-              ) : (
-                <Sparkles className="w-4 h-4" aria-hidden="true" />
-              )}
-              <span>
-                {isBusy ? activeTaskLabel || '正在处理中...' : seatDrivenMode ? '确认方向并导出制作单' : `生成约 ${targetDurationSec}s 成片（${plannedScenes} 镜卡点对齐）`}
-              </span>
-            </button>
+            {seatDrivenMode && projectReadyForStudio ? (
+              <button
+                type="button"
+                onClick={onContinueToStudio}
+                className="px-5 py-2.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 text-sm font-bold inline-flex items-center justify-center gap-2 whitespace-nowrap"
+              >
+                <ArrowRight className="w-4 h-4" aria-hidden="true" />
+                <span>进入第 3 步：工程编辑与成片</span>
+              </button>
+            ) : (
+              <button
+                type="button"
+                disabled={isBusy}
+                onClick={() => void onConfirmAndBuild(selectedMock)}
+                className="px-5 py-2.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 text-sm font-bold inline-flex items-center justify-center gap-2 whitespace-nowrap transition-colors disabled:opacity-50"
+              >
+                {isBusy ? (
+                  <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
+                ) : (
+                  <Sparkles className="w-4 h-4" aria-hidden="true" />
+                )}
+                <span>
+                  {isBusy ? activeTaskLabel || '正在处理中...' : seatDrivenMode ? '确认方向并导出制作单' : `生成约 ${targetDurationSec}s 成片（${plannedScenes} 镜卡点对齐）`}
+                </span>
+              </button>
+            )}
           </div>
         )}
       </div>

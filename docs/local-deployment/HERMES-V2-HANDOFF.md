@@ -1,7 +1,7 @@
 # Hermes 接力单：Creative System V2
 
 目标分支：`feat/creative-system-v2`  
-基线：`feat/local-seat-workbench-v1` 的远端提交 `23f6f250acab002959786da5145d311d47a7909d`。  
+当前 V2 远端验收基线：`2512a238fcb8ce845db3d6ec2b08b28d3def4cb4`（此后还会叠加本轮 UX / 版本提交）。PR #2 继续以 `feat/local-seat-workbench-v1` 为 base。  
 请先比较本地工作树，不要覆盖张三/WorkBuddy 正在使用的本地目录。
 
 ## 1. 接管前检查
@@ -81,3 +81,36 @@ bun run build
 - 视觉语言的自定义比例 token（例如 `2.35:1`）在 creativeSpec 中保留。
 - V1 项目没有 `creativeSpec` 时照常导入。
 - creativeSpec schema 或比例格式错误时显示可读错误，不静默丢弃。
+
+
+## 8. 人机交互与版本信息验收（本轮新增）
+
+本轮目标是让用户无需猜测当前状态，所有 AI 接入模式使用同一套三阶段流程：
+
+1. 选题与内容策划
+2. 方案预览与确认
+3. 工程编辑与成片
+
+执行要点：
+- Gemini / Hermes 集成模式均从第 1 步开始；第 1 步通过左侧 AI 导演对话推进，生成 3 套创作方向后进入第 2 步。
+- 手动外部 AI 席位模式仍保留主题简报表单，但顶部步骤导航和进度说明必须显示。
+- 第 2 步只有在导入 creative-preview JSON 后才允许手动席位模式进入。
+- 第 3 步只有在导入完整 VibeProject JSON 后才允许手动席位模式进入。
+- 如果完整工程带 creativeSpec，需要先在第 2 步显示未匹配的视觉能力/画幅提示，并提供清晰的“进入第 3 步”按钮；不得让用户停留在第 2 步且没有出口。
+- src/engine/workflow.ts 是步骤可进入条件的唯一规则源；TopBar 禁用态和 App 阶段切换必须使用同一 helper。
+- TopBar 应始终显示第几步、阶段名称、下一步提示和进度；不同 AI transport 不得隐藏步骤导航。
+
+版本标识：
+- package.json 版本设为 0.2.0。
+- TopBar 右上角显示 v0.2.0 和 Git 短 SHA。
+- Vite 构建从 GIT_COMMIT / VERCEL_GIT_COMMIT_SHA / GITHUB_SHA 或本地 git rev-parse 取得实际提交；无法获取时显示 local。
+- src/app-meta.d.ts 声明构建常量。
+
+验收：
+1. Gemini/Hermes 集成模式冷启动应显示“第 1/3 步”，主导航高亮第 1 步，而不是显示第 3 步。
+2. 在第 1 步可与 AI 导演聊天；点击“下一步：生成 3 套方案”后进入第 2 步。
+3. 手动席位模式冷启动时，顶部步骤仍可见；第 2、3 步在前置 JSON 未导入时显示禁用状态。
+4. 导入 creative-preview JSON 后进入第 2 步，导入完整工程后进入第 3 步；带 creativeSpec 的工程先显示能力提示，并能点击进入第 3 步。
+5. Stepper 按钮启用状态与实际路由权限一致，不能出现按钮可点但逻辑拦截，或按钮禁用但可通过其他入口跳转。
+6. 右上角显示准确的 app version 和 git short SHA，部署新提交后 build SHA 应变化。
+7. bun run lint、bun run test、bun run build 全部本地执行并记录真实结果。

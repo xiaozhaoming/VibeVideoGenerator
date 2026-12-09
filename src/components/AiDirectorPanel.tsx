@@ -156,13 +156,13 @@ export function AiDirectorPanel({
             className="w-full inline-flex items-center justify-center gap-2 px-3.5 py-2 rounded-lg bg-white/[0.08] hover:bg-white/[0.14] border border-amber-400/35 text-amber-200 text-xs font-semibold transition-colors whitespace-nowrap"
           >
             <Layers className="w-3.5 h-3.5" aria-hidden="true" />
-            <span>秒开对比 5 套固定风格 &amp; 配乐</span>
+            <span>快速查看现有视觉参考（非最终创作方案）</span>
           </button>
           <button
             type="button"
             disabled={isBusy || !topicInput.trim()}
             onClick={() => void onGenerateMocks()}
-            className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg bg-white/[0.03] hover:bg-white/[0.08] border border-white/10 text-slate-300 text-[11px] font-medium transition-colors whitespace-nowrap disabled:opacity-45"
+            className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 border border-amber-400 text-slate-950 text-[11px] font-semibold transition-colors whitespace-nowrap disabled:opacity-45"
           >
             {isBusy ? (
               <Loader2 className="w-3 h-3 animate-spin text-amber-400" aria-hidden="true" />
@@ -174,7 +174,7 @@ export function AiDirectorPanel({
                 ? activeTaskLabel || '正在处理中...'
                 : stage === 'mock_styles'
                   ? '用 AI 刷新风格卡片钩子文案'
-                  : '或用 AI 定制 3 套钩子预览'}
+                  : '下一步：生成 3 套创作方向'}
             </span>
           </button>
         </div>
