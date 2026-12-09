@@ -64,3 +64,21 @@ test("sequence numbering advances past 999 and ignores unrelated filenames", asy
     await rm(root, { recursive: true, force: true });
   }
 });
+
+test("invalid or mismatched response envelope never reports success", async () => {
+  const root = await mkdtemp(path.join(os.tmpdir(), "hermes-ipc-invalid-"));
+  const inboundDir = path.join(root, "in"), outboundDir = path.join(root, "out");
+  try {
+    const bridge = new HermesFileIpcBridge({ inboundDir, outboundDir });
+    const request = { protocolVersion: HERMES_BRIDGE_CONTRACT_VERSION, taskId: "caller", createdAt: new Date().toISOString(), kind: "creative_plan" as const, input: {}, expectedArtifacts: [], correlation: { idempotencyKey: "bad-envelope" } };
+    const { taskId } = await bridge.submit(request);
+    await mkdir(outboundDir, { recursive: true });
+    await writeFile(path.join(outboundDir, "响应-001.md"), JSON.stringify({
+      protocolVersion: "1.0.0", taskId: "wrong-task", sequence: 2,
+      timestamp: new Date().toISOString(), state: "succeeded"
+    }));
+    const status = await bridge.getStatus(taskId);
+    assert.equal(status.state, "failed");
+    assert.equal(status.error?.code, "IPC_RESPONSE_INVALID");
+  } finally { await rm(root, { recursive: true, force: true }); }
+});
