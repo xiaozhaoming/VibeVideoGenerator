@@ -90,10 +90,15 @@ export function TopBar({
                 key={step.value}
                 type="button"
                 onClick={() => onChangeStage(step.value)}
-                disabled={!available}
+                aria-disabled={!available}
                 aria-current={active ? 'step' : undefined}
-                aria-label={`第 ${index + 1} 步：${step.title}`}
-                className={`inline-flex items-center gap-1.5 sm:gap-2 rounded-lg px-1.5 sm:px-3 py-2 text-[10px] sm:text-xs font-semibold transition-colors whitespace-nowrap disabled:opacity-35 disabled:cursor-not-allowed ${
+                title={available ? undefined : `第 ${index + 1} 步尚未解锁：需要先完成上一步的产物`}
+                aria-label={`第 ${index + 1} 步：${step.title}${available ? '' : '（未解锁）'}`}
+                className={`inline-flex items-center gap-1.5 sm:gap-2 rounded-lg px-1.5 sm:px-3 py-2 text-[10px] sm:text-xs font-semibold transition-colors whitespace-nowrap ${
+                  !available
+                    ? 'opacity-40 cursor-help'
+                    : ''
+                } ${
                   active
                     ? 'bg-amber-500/15 text-amber-200 border border-amber-400/45'
                     : complete

@@ -389,12 +389,18 @@ export default function App() {
         currentStage: stage,
       });
       if (!allowed) {
-        showToast(
-          'info',
+        // The guidance must match the mode the user is actually in: in seat mode
+        // artifacts arrive by importing Hermes JSON; otherwise the app generates
+        // them locally and the user just needs to run the previous step.
+        const unlockHint =
           nextStage === 'mock_styles'
-            ? '请先在第 1 步导出创作需求单，再导入 Hermes 返回的方案预览 JSON。'
-            : '请先完成方向确认，并导入 Hermes 返回的完整工程 JSON，再进入第 3 步。'
-        );
+            ? SEAT_DRIVEN_MODE
+              ? '第 2 步还需要方案预览：请先在第 1 步导出创作需求单，交给 Hermes 生成后从右上角导入 JSON。'
+              : '第 2 步还需要方案预览：请先点击左侧「AI 定制 3 套方案」，或「秒开对比 5 套固定风格」。'
+            : SEAT_DRIVEN_MODE
+              ? '第 3 步还需要完整工程：请先在第 2 步确认方向并导出制作单，交给 Hermes 生成后导入 JSON。'
+              : '第 3 步还需要完整工程：请先在第 2 步选定一个方案并确认生成成片。';
+        showToast('info', unlockHint);
         return;
       }
       if (nextStage === 'mock_styles' && !SEAT_DRIVEN_MODE) {
