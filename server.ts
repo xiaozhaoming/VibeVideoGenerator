@@ -397,7 +397,7 @@ async function startServer() {
         model: MODEL_NAME,
         contents: `选题：${topic}
 目标总时长：${safeDur} 秒（允许范围 ${safeDur - tolSec}s ~ ${safeDur + tolSec}s）
-规划分镜数：精确生成 ${sceneCount} 镜（平均每镜约 ${avgSceneSec} 秒）
+初步镜头估算：${sceneCount} 镜（仅供时长规划，镜头数量由内容结构决定，可自行调整）
 叙事节奏弧线：${pacingArc}（${arcInstruction}）
 已确认风格：${selectedMock.name} (themeId: ${selectedMock.themeId}, BPM: ${selectedMock.recommendedBpm})
 视觉方向：${selectedMock.visualDirection}
@@ -409,8 +409,8 @@ async function startServer() {
           thinkingConfig: { thinkingLevel: ThinkingLevel.MEDIUM },
           systemInstruction: skillRegistry.composeSystemPrompt(
             'generate-project',
-            `你是 VIBE 知识大赏总编导兼程序化视觉工程师。请严格遵循三步工作流生成【${sceneCount} 镜、总时长约 ${safeDur} 秒（±${tolSec}s）的无旁白纪录片级卡点视频工程】：
-Step 1（叙事骨架）：规划连续的 ${sceneCount} 个镜头（以 hook 开篇、多个 analogy 与 core 递进演化、outro 收束），每镜标注合理的 durationSec（约 ${Math.max(3.5, avgSceneSec - 1.5)} ~ ${Math.min(22, avgSceneSec + 2.5)} 秒，总和接近 ${safeDur} 秒）。
+            `你是 VIBE 知识大赏总编导兼程序化视觉工程师。请以内容内核为第一优先生成总时长约 ${safeDur} 秒（±${tolSec}s）的完整视频工程。不要把所有题材做成同一种纪录片卡点模板。
+Step 1（概念与叙事）：先确立核心问题、编辑观点、知识结构、叙事路径和情绪落点。再按内容需要决定镜头数量、角色和时长；hook/analogy/core/outro 只是可选标签，不是固定顺序或硬性结构。镜头时长总和接近 ${safeDur} 秒。
 Step 2（音乐与视觉协同）：${arcInstruction} 为各镜设置 \`tempoScale\`（0.82~1.32）与声学模式 \`audioMode\`（\`normal\` / \`accelerando\` / \`hush\` / \`sunrise-major\`），后端音乐引擎将依据这些标点生成多乐器弦乐+空灵无字人声配乐与节拍表。
 Step 3（视觉蓝图落地）：先建立全片共享的 Master Visual System，再为每一镜设计专属表达；仅在适合时使用 \`drawCode\`（3D 线框/天体轨/粒子/波函数/双螺旋/柱廊随 v.p 渐进生长）；设置连贯递增的 \`hudMetricLabel\` 与 \`hudMetricStart\` -> \`hudMetricEnd\`；配置 \`camera\` 持续推拉运镜。
 文案规范：headline <= 14字，subline <= 22字，提供 \`highlightKeyword\` 和真实 \`footnote\`。

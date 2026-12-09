@@ -156,6 +156,7 @@ export function SceneInspector({
               </select>
             </div>
 
+            {!seatDrivenMode && (
             <div>
               <div className="flex items-center justify-between text-[11px] text-slate-400 mb-1">
                 <label htmlFor="global-bpm-range">卡点节奏速度</label>
@@ -172,6 +173,7 @@ export function SceneInspector({
                 className="w-full accent-amber-500 h-1.5 bg-white/10 rounded-lg cursor-pointer"
               />
             </div>
+            )}
 
             <AudioStyleSelector
               selectedAudioStyleId={project.audioStyleId ?? 'monument-valley'}
@@ -196,8 +198,8 @@ export function SceneInspector({
                 </span>
               </div>
 
-              <div className="grid grid-cols-2 gap-2.5">
-                <div>
+              <div className={seatDrivenMode ? 'grid grid-cols-1 gap-2.5' : 'grid grid-cols-2 gap-2.5'}>
+                {!seatDrivenMode && <div>
                   <label htmlFor="scene-role" className="block text-[11px] text-slate-400 mb-1">
                     叙事角色
                   </label>
@@ -218,7 +220,7 @@ export function SceneInspector({
                       </option>
                     ))}
                   </select>
-                </div>
+                </div>}
 
                 <div>
                   <label htmlFor="scene-duration" className="block text-[11px] text-slate-400 mb-1">
@@ -321,6 +323,8 @@ export function SceneInspector({
                 />
               </div>
 
+              <details open={!seatDrivenMode} className="space-y-2.5 pt-2 border-t border-white/10">
+                <summary className="cursor-pointer text-[11px] font-semibold text-slate-300">高级视觉参数（通常无需修改）</summary>
               {/* Continuous Camera Zoom & HUD Metric */}
               <div className="space-y-2.5 pt-2 border-t border-white/10">
                 <div className="text-[11px] font-semibold text-slate-300">镜头推拉 &amp; 演化指数 HUD</div>
@@ -480,6 +484,7 @@ export function SceneInspector({
                   }))
                 }
               />
+              </details>
             </div>
           ) : (
             <div className="text-xs text-slate-500">请在时间轴中选择一个分镜进行编辑。</div>

@@ -177,7 +177,6 @@ export function SceneTimeline({
       </div>
 
       {enableAiPatch && (
-      {/* Inline Fast Secondary Feedback Bar */}
       <form onSubmit={handleQuickSubmit} className="flex items-center gap-2">
         <span className="text-xs text-slate-400 whitespace-nowrap shrink-0">
           快速改第 {Math.max(1, selectedIndex + 1)} 镜:
