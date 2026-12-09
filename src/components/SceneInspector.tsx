@@ -324,7 +324,7 @@ export function SceneInspector({
                 />
               </div>
 
-              <details open={!seatDrivenMode} className="space-y-2.5 pt-2 border-t border-white/10">
+              <details open={false} className="space-y-2.5 pt-2 border-t border-white/10">
                 <summary className="cursor-pointer text-[11px] font-semibold text-slate-300">高级视觉参数（通常无需修改）</summary>
               {/* Continuous Camera Zoom & HUD Metric */}
               <div className="space-y-2.5 pt-2 border-t border-white/10">
