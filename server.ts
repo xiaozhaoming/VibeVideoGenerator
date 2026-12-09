@@ -6,6 +6,7 @@ import { createServer as createViteServer } from 'vite';
 import { GoogleGenAI, ThinkingLevel, Type } from '@google/genai';
 import { SkillRegistry, type SkillTarget } from './server/skillRegistry.js';
 import { formatGeminiApiError, generateContentWithRetry } from './server/geminiResilience.js';
+import { HermesGeminiCompatClient, isHermesMode, resolveHermesConfig } from './server/hermesProvider.js';
 import {
   clampTargetDurationSec,
   getDurationToleranceSec,
@@ -21,7 +22,12 @@ const PORT = Number(process.env.PORT) || 3000;
 const MODEL_NAME = 'gemini-4-hydrogen';
 const skillRegistry = new SkillRegistry(path.resolve(__dirname, 'skills'));
 
-function getAiClient(): GoogleGenAI {
+function getAiClient() {
+  if (isHermesMode()) {
+    // Hermes drives the local LLM through an OpenAI-compatible gateway.
+    // Contract matches the Gemini SDK surface, so endpoints stay unchanged.
+    return new HermesGeminiCompatClient(resolveHermesConfig()) as unknown as GoogleGenAI;
+  }
   if (process.env.AI_MODE === 'seat' || process.env.VITE_AI_MODE === 'seat') {
     throw new Error('当前为外部 AI 席位模式：工作台只接收创作预览或工程 JSON，不会调用 Gemini API。');
   }
@@ -323,12 +329,14 @@ async function startServer() {
             properties: {
               mocks: {
                 type: Type.ARRAY,
+                minItems: 3,
+                maxItems: 3,
                 items: {
                   type: Type.OBJECT,
                   properties: {
                     id: { type: Type.STRING },
                     name: { type: Type.STRING, description: 'e.g. 方案 A · 黑金史诗线稿' },
-                    themeId: { type: Type.STRING },
+                    themeId: { type: Type.STRING, enum: ['obsidian-gold', 'cyan-blueprint', 'editorial-paper', 'dark-math', 'kinetic-pulse'] },
                     visualDirection: { type: Type.STRING },
                     hookConcept: { type: Type.STRING },
                     recommendedBpm: { type: Type.INTEGER },
