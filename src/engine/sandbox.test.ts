@@ -1,0 +1,27 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { compileSceneScript, hexToRgba } from './sandbox';
+
+test('compileSceneScript compiles valid procedural drawing script and caches cleanly', () => {
+  const res1 = compileSceneScript('v.drawCircleArc(v.cx, v.cy, v.u * 0.2, 0, Math.PI * 2, v.p);');
+  const res2 = compileSceneScript('v.drawCircleArc(v.cx, v.cy, v.u * 0.2, 0, Math.PI * 2, v.p);');
+  assert.equal(res1.error, null);
+  assert.ok(typeof res1.fn === 'function');
+  assert.equal(res1.fn, res2.fn);
+});
+
+test('compileSceneScript blocks restricted browser/network globals', () => {
+  const bad = compileSceneScript('fetch("https://example.com");');
+  assert.equal(bad.fn, null);
+  assert.ok(bad.error && bad.error.includes('restricted'));
+});
+
+test('compileSceneScript reports syntax errors safely without throwing', () => {
+  const broken = compileSceneScript('const x = (;');
+  assert.equal(broken.fn, null);
+  assert.ok(broken.error);
+});
+
+test('hexToRgba converts 6-digit hex cleanly', () => {
+  assert.equal(hexToRgba('#D4AF37', 0.5), 'rgba(212, 175, 55, 0.5)');
+});

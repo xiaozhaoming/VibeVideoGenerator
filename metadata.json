@@ -1,0 +1,6 @@
+{
+  "name": "VibeFrame Studio — VIBE 知识大赏视频生产工作台",
+  "description": "面向 VIBE 知识大赏风格的无旁白卡点科普视频生产工作台：AI 导演策划讨论、3 套 Mock 风格预览确认、多比例自适应画布、局部快速改稿与本地 MP4 合成导出。",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

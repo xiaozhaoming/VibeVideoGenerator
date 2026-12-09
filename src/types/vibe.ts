@@ -1,0 +1,150 @@
+export type AspectRatio = '16:9' | '9:16' | '3:4' | '1:1';
+
+export type StyleThemeId =
+  | 'obsidian-gold'
+  | 'cyan-blueprint'
+  | 'editorial-paper'
+  | 'dark-math'
+  | 'kinetic-pulse';
+
+export type AudioStyleId =
+  | 'monument-valley'
+  | 'prometheus-epic'
+  | 'minimal-glass'
+  | 'kinetic-synth';
+
+export type VisualModuleType =
+  | 'procedural'
+  | 'kinetic-hook'
+  | 'particle-entropy'
+  | 'balance-scale'
+  | 'formula-pulse'
+  | 'split-compare'
+  | 'timeline-flow'
+  | 'quote-outro';
+
+export type SceneRole = 'hook' | 'analogy' | 'core' | 'outro';
+
+export type StudioStage = 'discuss' | 'mock_styles' | 'studio';
+
+export interface StyleTheme {
+  id: StyleThemeId;
+  name: string;
+  tagline: string;
+  bg: string;
+  surface: string;
+  gridColor: string;
+  textPrimary: string;
+  textMuted: string;
+  accent: string;
+  secondaryAccent: string;
+  isLight?: boolean;
+}
+
+export interface CameraMotion {
+  startZoom: number;
+  endZoom: number;
+  panX: number; // normalized shift -0.15..0.15
+  panY: number; // normalized shift -0.15..0.15
+}
+
+export interface SceneVisualProps {
+  hookQuestion?: string;
+  hookReveal?: string;
+  leftOrderLabel?: string;
+  rightChaosLabel?: string;
+  particleCount?: number;
+  leftWeightLabel?: string;
+  rightWeightLabel?: string;
+  tiltDirection?: 'left' | 'right' | 'level';
+  leftWeightValue?: string;
+  rightWeightValue?: string;
+  formula?: string;
+  counterLabel?: string;
+  counterStart?: number;
+  counterEnd?: number;
+  counterUnit?: string;
+  compareALabel?: string;
+  compareADetail?: string;
+  compareBLabel?: string;
+  compareBDetail?: string;
+  steps?: string[];
+  quoteText?: string;
+  quoteAuthor?: string;
+}
+
+export type SceneAudioMode = 'normal' | 'accelerando' | 'hush' | 'sunrise-major';
+
+export interface VibeScene {
+  id: string;
+  role: SceneRole;
+  durationSec: number;
+  eraLabel?: string; // e.g. "432 BC · ATHENS" or "1865 · CLAUSIUS"
+  headline: string;
+  subline: string;
+  highlightKeyword?: string;
+  footnote?: string;
+  hudMetricLabel?: string; // e.g. "K-INDEX"
+  hudMetricStart?: number;
+  hudMetricEnd?: number;
+  hudMetricDecimals?: number;
+  camera?: CameraMotion;
+  visualType: VisualModuleType;
+  drawCode?: string; // Procedural JS Canvas 2D/3D drawing body: (ctx, v) => { ... }
+  accentOverride?: string;
+  beatIntensity: number; // 0 to 1
+  tempoScale?: number; // Optional scene speed multiplier (0.7 .. 1.5) for accelerando pacing
+  audioMode?: SceneAudioMode; // Optional scene acoustic mood (normal, accelerando, hush, sunrise-major)
+  visualProps: SceneVisualProps;
+}
+
+export interface VibeProject {
+  id: string;
+  title: string;
+  topic: string;
+  aspectRatio: AspectRatio;
+  themeId: StyleThemeId;
+  audioStyleId?: AudioStyleId;
+  bpm: number;
+  factsSummary: string[];
+  scenes: VibeScene[];
+  updatedAt: number;
+}
+
+export interface MockStyleOption {
+  id: string;
+  name: string;
+  themeId: StyleThemeId;
+  recommendedAudioStyleId?: AudioStyleId;
+  visualDirection: string;
+  hookConcept: string;
+  recommendedBpm: number;
+  sampleScene: VibeScene;
+  palettePreview: [string, string, string];
+}
+
+export interface ChatMessage {
+  id: string;
+  role: 'user' | 'assistant';
+  content: string;
+  timestamp: number;
+  suggestedAction?: 'ready_for_mocks' | 'mocks_generated' | 'project_generated' | 'scene_patched';
+  facts?: string[];
+}
+
+export interface PublishPackage {
+  titles: string[];
+  coverMainText: string;
+  coverSubText: string;
+  hashtags: string[];
+  pinnedComment: string;
+}
+
+export interface ExportOptions {
+  aspectRatio: AspectRatio;
+  resolution: '1080p' | '720p';
+  fps: 60 | 30;
+  includeAudio: boolean;
+  scope?: 'full' | 'scene';
+  targetSceneId?: string;
+}
