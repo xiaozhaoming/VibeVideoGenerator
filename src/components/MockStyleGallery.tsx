@@ -132,6 +132,38 @@ export function MockStyleGallery({
           const previewUnavailable = effectiveVisualSelection
             ? previewResolution.status === 'unmatched' || previewFidelity === 'concept-only'
             : previewResolution.status === 'unmatched';
+          // Separate the real cause so the card does not blame the renderer when
+          // the blocking issue is actually an aspect-ratio scope mismatch.
+          const previewBlockReason = (() => {
+            const policyMismatch =
+              previewResolution.status === 'unmatched' &&
+              /constraint:/.test(previewResolution.reason);
+            if (policyMismatch) {
+              return {
+                title: '当前画幅不满足该视觉语言的构图约束',
+                detail: requiredVisualCapabilities.length
+                  ? `该方案还额外需要当前环境没有的能力：${requiredVisualCapabilities.join('、')}；改变画幅也无法渲染。`
+                  : '该方案声明了局部画幅约束；请切换画幅，或换一个不限定画幅的方向。',
+                showRawReason: true,
+              };
+            }
+            if (previewFidelity === 'concept-only') {
+              return {
+                title: '该方案为概念预览，尚无对应渲染后端',
+                detail: requiredVisualCapabilities.length
+                  ? `需要能力：${requiredVisualCapabilities.join('、')}`
+                  : '该方案标记为概念预览，尚不能进行真实画面渲染。',
+                showRawReason: previewResolution.status === 'unmatched',
+              };
+            }
+            return {
+              title: '当前环境没有匹配的渲染后端',
+              detail: requiredVisualCapabilities.length
+                ? `需要能力：${requiredVisualCapabilities.join('、')}`
+                : '该方案标记为概念预览，尚不能进行真实画面渲染。',
+              showRawReason: true,
+            };
+          })();
           return (
             <div
               key={mock.id}
@@ -150,13 +182,11 @@ export function MockStyleGallery({
                 <div className="relative p-2 bg-[#090B10] flex items-center justify-center border-b border-white/8 min-h-[220px]">
                   {previewUnavailable ? (
                     <div className="w-full min-h-[220px] flex flex-col items-center justify-center gap-2 px-5 text-center">
-                      <span className="text-xs font-semibold text-amber-300">当前环境没有匹配的渲染后端</span>
-                      <span className="text-[11px] text-slate-400">
-                        {requiredVisualCapabilities.length
-                          ? `需要能力：${requiredVisualCapabilities.join('、')}`
-                          : '该方案标记为概念预览，尚不能进行真实画面渲染。'}
-                      </span>
-                      {previewResolution.status === 'unmatched' && (
+                      <span className="text-xs font-semibold text-amber-300">{previewBlockReason.title}</span>
+                      {previewBlockReason.detail && (
+                        <span className="text-[11px] text-slate-400">{previewBlockReason.detail}</span>
+                      )}
+                      {previewResolution.status === 'unmatched' && previewBlockReason.showRawReason && (
                         <span className="text-[10px] text-slate-500">{previewResolution.reason}</span>
                       )}
                       <span className="text-[10px] text-slate-500">不会用 Canvas 草图冒充该视觉方案的真实样片</span>

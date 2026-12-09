@@ -180,3 +180,101 @@ test('rejects malformed CreativeSpec V2 metadata rather than silently dropping i
   };
   assert.throws(() => parseSeatImport(JSON.stringify(source), DEMO_PROJECT), /有效的宽:高比例/);
 });
+
+test('keeps a Grammar-local open ratio token and resolves it as an explicit miss', async () => {
+  const { createDefaultRendererRegistry, resolveSceneRenderer } = await import('./creativeRegistry');
+  const result = parseSeatImport(JSON.stringify({
+    title: 'Scope token project', topic: 'Scope token', aspectRatio: '16:9',
+    scenes: [{
+      id: 's1', role: 'hook', durationSec: 5, headline: 'Opening', subline: '',
+      visualType: 'procedural', beatIntensity: 0.7, visualProps: {}
+    }],
+    creativeSpec: {
+      kind: 'creative-spec', schemaVersion: 2,
+      brief: { topic: 'Scope token', targetDurationSec: 60 },
+      direction: { editorialThesis: 'Thesis', audienceOutcome: 'Outcome' },
+      visual: {
+        grammarSelections: [{
+          id: 'studio/cinematic-symbolism',
+          // 2.35:1 is not one of the four UI ratios; it must survive import verbatim.
+          aspectRatioPolicy: { mode: 'adaptive', allowed: ['16:9', '2.35:1'] },
+          requiredCapabilities: ['canvas-2d']
+        }]
+      },
+      production: { preferredAspectRatio: '2.35:1' }
+    }
+  }), DEMO_PROJECT);
+
+  assert.equal(result.kind, 'project');
+  if (result.kind !== 'project') throw new Error('Expected project');
+  const selection = result.project.creativeSpec?.visual.grammarSelections[0];
+  assert.equal(selection?.aspectRatioPolicy?.mode, 'adaptive');
+  const policy = selection?.aspectRatioPolicy;
+  assert.ok(policy && policy.mode === 'adaptive');
+  // The local token is preserved, not collapsed to the global four-ratio enum.
+  assert.deepEqual(policy.allowed, ['16:9', '2.35:1']);
+  assert.deepEqual(result.project.creativeSpec?.production.outputAspectRatios, undefined);
+
+  // Imported metadata must still drive renderer resolution: 2.35:1 exceeds
+  // what the local Canvas renderer implements, so it must report a miss
+  // instead of quietly rendering a squeezed 16:9 frame.
+  const registry = createDefaultRendererRegistry();
+  const resolved = resolveSceneRenderer(selection!, '2.35:1', registry);
+  assert.equal(resolved.status, 'unmatched');
+  if (resolved.status !== 'unmatched') throw new Error('Expected explicit miss for 2.35:1');
+
+  // The same selection on a supported global ratio still resolves.
+  const okResolution = resolveSceneRenderer(selection!, '16:9', registry);
+  assert.equal(okResolution.status, 'matched');
+});
+
+test('projects an imported creativeSpec into a preview card that exposes missing capabilities', async () => {
+  const { buildCreativeSpecIntentOption } = await import('./presets');
+  const { createDefaultRendererRegistry, resolveSceneRenderer } = await import('./creativeRegistry');
+  const result = parseSeatImport(JSON.stringify({
+    title: 'Projected intent', topic: 'Projected', aspectRatio: '16:9',
+    scenes: [{
+      id: 's1', role: 'hook', durationSec: 5, headline: 'Opening', subline: '',
+      visualType: 'procedural', beatIntensity: 0.7, visualProps: {}
+    }],
+    creativeSpec: {
+      kind: 'creative-spec', schemaVersion: 2,
+      brief: { topic: 'Projected', targetDurationSec: 30 },
+      direction: { editorialThesis: 'Thesis', audienceOutcome: 'Outcome' },
+      visual: {
+        grammarSelections: [{
+          id: 'studio/cinematic-symbolism',
+          requiredCapabilities: ['camera-3d', 'volumetric-light']
+        }]
+      },
+      production: {}
+    }
+  }), DEMO_PROJECT);
+  if (result.kind !== 'project') throw new Error('Expected project');
+
+  const option = buildCreativeSpecIntentOption(result.project);
+  assert.ok(option, 'a creativeSpec-bearing project must yield a preview card');
+  assert.deepEqual(option!.visualGrammar?.requiredCapabilities, ['camera-3d', 'volumetric-light']);
+
+  // The card must resolve to an explicit miss, so the UI shows the gap rather
+  // than painting a Canvas sketch and calling it a 3D sample.
+  const registry = createDefaultRendererRegistry();
+  const resolved = resolveSceneRenderer(option!.visualGrammar!, '16:9', registry);
+  assert.equal(resolved.status, 'unmatched');
+  if (resolved.status !== 'unmatched') throw new Error('Expected miss');
+  assert.match(resolved.reason, /camera-3d/);
+});
+
+test('a legacy project without creativeSpec yields no synthetic preview card', async () => {
+  const { buildCreativeSpecIntentOption } = await import('./presets');
+  const result = parseSeatImport(JSON.stringify({
+    title: 'V1 project', topic: 'V1', aspectRatio: '9:16',
+    scenes: [{
+      id: 's1', role: 'hook', durationSec: 5, headline: 'Opening', subline: '',
+      visualType: 'procedural', beatIntensity: 0.7, visualProps: {}
+    }]
+  }), DEMO_PROJECT);
+  if (result.kind !== 'project') throw new Error('Expected project');
+  assert.equal(result.project.creativeSpec, undefined);
+  assert.equal(buildCreativeSpecIntentOption(result.project), undefined);
+});

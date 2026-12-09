@@ -3,6 +3,7 @@ import type {
   AspectRatioPolicy,
   CreativeSkillManifest,
   RendererManifest,
+  SceneVisualIntent,
   VisualGrammarManifest,
   VisualGrammarSelection,
 } from '../types/creativeSystem';
@@ -183,7 +184,7 @@ function getAspectRatioPolicyMismatch(
 }
 
 export function resolveSceneRenderer(
-  intent: VisualGrammarSelection,
+  intent: VisualGrammarSelection | SceneVisualIntent,
   aspectRatio: AspectRatioToken,
   registry: RendererRegistry
 ): RendererResolution {

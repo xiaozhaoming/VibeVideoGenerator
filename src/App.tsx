@@ -21,6 +21,7 @@ import {
 } from './engine/layout';
 import {
   buildFixedStyleOptions,
+  buildCreativeSpecIntentOption,
   DEMO_MOCK_STYLES,
   DEMO_PROJECT,
   STYLE_THEMES,
@@ -54,7 +55,7 @@ const INITIAL_MESSAGES: ChatMessage[] = [
     id: 'welcome-1',
     role: 'assistant',
     content:
-      '你好，我是 VibeFrame 内置导演。本工作台采用【程序化 3D/矢量蓝图 + 无旁白卡点节奏】引擎。\n\n请在上方输入你的选题需求（或点选示例），我们先对齐切入角度与事实，再输出 3 套不同风格的 Mock 预览图供你确认，随后深加工成片。',
+      '你好，我是 VibeFrame 内置导演。本工作台当前采用【Canvas 2D 程序化绘制 + 无旁白卡点节奏】引擎；3D / WebGL、物理模拟与 AI 视频渲染尚未接入，需要这些能力的方案会被明确标记为暂不可渲染。\n\n请在上方输入你的选题需求（或点选示例），我们先对齐切入角度与事实，再输出 3 套不同风格的 Mock 预览图供你确认，随后深加工成片。',
     timestamp: Date.now(),
     facts: DEMO_PROJECT.factsSummary,
   },
@@ -747,7 +748,15 @@ export default function App() {
       setSelectedSceneId(imported.scenes[0].id);
       setCurrentTime(0);
       setPublishPack(null);
-      setStage('studio');
+      const intentOption = buildCreativeSpecIntentOption(imported);
+      if (intentOption) {
+        // Surface declared capability needs instead of silently dropping them.
+        setMocks([intentOption, ...buildFixedStyleOptions(imported, imported.topic)]);
+        setSelectedMockId(intentOption.id);
+        setStage('mock_styles');
+      } else {
+        setStage('studio');
+      }
       setIsPlaying(false);
       showToast('success', '已导入「' + imported.title + '」· ' + imported.scenes.length + ' 镜，可直接预览和导出');
     } catch (error) {

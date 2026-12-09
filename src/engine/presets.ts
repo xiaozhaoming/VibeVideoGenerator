@@ -509,3 +509,56 @@ export const STARTER_TOPICS = [
   { label: '信息论与古诗', prompt: '用“床前明月__”引出香农信息论与冗余编码，配合波浪编码图与比特熵公式' },
   { label: '麦克斯韦方程组', prompt: '讲清楚为什么麦克斯韦四条方程统一了电、磁与光，要用 3D 电磁波动态正交线框展示' },
 ];
+
+/**
+ * Projects an imported CreativeSpec V2 into a preview card so its declared
+ * capability needs are actually visible in the UI. Without this, a project that
+ * requires camera-3d / volumetric-light would land straight in the studio step
+ * and the user would never learn those capabilities are missing.
+ *
+ * The card is presentation-only: it never claims a renderer exists.
+ */
+export function buildCreativeSpecIntentOption(project: VibeProject): MockStyleOption | undefined {
+  const spec = project.creativeSpec;
+  if (!spec) return undefined;
+
+  const selections = spec.visual.grammarSelections ?? [];
+  if (selections.length === 0 && !spec.production.preferredAspectRatio) return undefined;
+
+  const requiredCapabilities = [
+    ...new Set([
+      ...selections.flatMap((selection) => selection.requiredCapabilities ?? []),
+      ...(spec.production.preferredAspectRatio ? [] : []),
+    ]),
+  ];
+
+  const primary = selections[0];
+  const grammarIds = selections.map((selection) => selection.id);
+
+  return {
+    id: 'creative-spec-intent',
+    name: '导入的视觉意图（CreativeSpec V2）',
+    themeId: project.themeId,
+    recommendedAudioStyleId: project.audioStyleId,
+    visualDirection: grammarIds.length
+      ? '视觉语言：' + grammarIds.join('、')
+      : '未声明视觉语言，仅声明输出画幅。',
+    hookConcept: spec.brief.topic,
+    recommendedBpm: project.bpm,
+    sampleScene: project.scenes[0],
+    palettePreview: [
+      STYLE_THEMES[project.themeId].bg,
+      STYLE_THEMES[project.themeId].accent,
+      STYLE_THEMES[project.themeId].secondaryAccent,
+    ],
+    skillIds: spec.direction.skillIds,
+    visualGrammar: primary
+      ? { ...primary, requiredCapabilities }
+      : requiredCapabilities.length
+        ? { id: 'creative-spec/intent', requiredCapabilities }
+        : undefined,
+    editorialThesis: spec.direction.editorialThesis,
+    audienceOutcome: spec.direction.audienceOutcome,
+    narrativeApproach: spec.direction.narrativeApproach,
+  };
+}
