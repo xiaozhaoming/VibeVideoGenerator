@@ -103,10 +103,10 @@ export function AudioStyleSelector({
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h2 className="text-xs font-semibold text-amber-300">
-            步骤 2B · 多乐器合奏 &amp; 空灵无字人声（生成前可试听 · 自动同步 Beat Map）
+            {seatDrivenMode ? '试听音乐方案' : '步骤 2B · 多乐器合奏 &amp; 空灵无字人声（生成前可试听 · 自动同步 Beat Map）'}
           </h2>
           <p className="text-xs text-slate-400 mt-0.5">
-            融合弦乐、竖琴、手碟、铜管、定音鼓与共振峰合成空灵人声合唱（Ooh / Ah / Mm，无任何说话声），并反锁分镜切点。
+            {seatDrivenMode ? '每种风格都提供一段短 Demo。先听感受，再选择最适合这条内容的音乐。' : '融合弦乐、竖琴、手碟、铜管、定音鼓与共振峰合成空灵人声合唱（Ooh / Ah / Mm，无任何说话声），并反锁分镜切点。'}
           </p>
         </div>
         <div className="flex items-center gap-2.5">

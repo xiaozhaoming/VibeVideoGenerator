@@ -196,9 +196,7 @@ export function SceneInspector({
                 <span className="text-xs font-semibold text-amber-300">
                   第 {selectedSceneIndex + 1} 镜属性
                 </span>
-                <span className="text-[11px] font-mono-tabular text-slate-500">
-                  {selectedScene.id}
-                </span>
+                {!seatDrivenMode && <span className="text-[11px] font-mono-tabular text-slate-500">{selectedScene.id}</span>}
               </div>
 
               <div className={seatDrivenMode ? 'grid grid-cols-1 gap-2.5' : 'grid grid-cols-2 gap-2.5'}>

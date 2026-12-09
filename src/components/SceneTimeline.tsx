@@ -170,7 +170,7 @@ export function SceneTimeline({
             >
               <div className="flex items-center justify-between gap-1 text-[11px] font-mono-tabular mb-1">
                 <span className={isSelected ? 'text-amber-300 font-semibold' : 'text-slate-400'}>
-                  {String(idx + 1).padStart(2, '0')} · {ROLE_LABELS[scene.role] || scene.role}
+                  {seatDrivenMode ? String(idx + 1).padStart(2, '0') : `${String(idx + 1).padStart(2, '0')} · ${ROLE_LABELS[scene.role] || scene.role}`}
                 </span>
                 <span className="text-slate-500">{scene.durationSec}s</span>
               </div>
