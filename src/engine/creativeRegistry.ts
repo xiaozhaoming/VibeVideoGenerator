@@ -1,9 +1,10 @@
-import type { AspectRatio } from '../types/vibe';
+import type { AspectRatioToken } from '../types/common';
 import type {
+  AspectRatioPolicy,
   CreativeSkillManifest,
   RendererManifest,
-  SceneVisualIntent,
   VisualGrammarManifest,
+  VisualGrammarSelection,
 } from '../types/creativeSystem';
 
 interface VersionedManifest {
@@ -60,7 +61,7 @@ export interface RendererRequest {
   requiredCapabilities?: string[];
   preferredRendererIds?: string[];
   fallbackRendererIds?: string[];
-  aspectRatio?: AspectRatio;
+  aspectRatio?: AspectRatioToken;
 }
 
 export interface RendererCandidateReport {
@@ -105,7 +106,7 @@ export class RendererRegistry extends VersionedManifestRegistry<RendererManifest
       const supportsAspectRatio =
         !request.aspectRatio ||
         !renderer.supportedAspectRatios ||
-        renderer.supportedAspectRatios.includes(request.aspectRatio);
+        renderer.supportedAspectRatios.some((ratio) => ratio === request.aspectRatio);
 
       return {
         renderer,
@@ -164,11 +165,37 @@ export class RendererRegistry extends VersionedManifestRegistry<RendererManifest
   }
 }
 
+function getAspectRatioPolicyMismatch(
+  policy: AspectRatioPolicy | undefined,
+  selectedRatio: AspectRatioToken
+): string | undefined {
+  if (!policy) return undefined;
+  if (policy.mode === 'fixed' && policy.value !== selectedRatio) {
+    return `requires ${policy.value}, but the selected output is ${selectedRatio}`;
+  }
+  if (policy.mode === 'adaptive' && policy.allowed?.length && !policy.allowed.includes(selectedRatio)) {
+    return `${selectedRatio} is outside this selection's allowed ratios (${policy.allowed.join(', ')})`;
+  }
+  if (policy.mode === 'variants' && !policy.values.includes(selectedRatio)) {
+    return `${selectedRatio} is outside this selection's variants (${policy.values.join(', ')})`;
+  }
+  return undefined;
+}
+
 export function resolveSceneRenderer(
-  intent: SceneVisualIntent,
-  aspectRatio: AspectRatio,
+  intent: VisualGrammarSelection,
+  aspectRatio: AspectRatioToken,
   registry: RendererRegistry
 ): RendererResolution {
+  const policyMismatch = getAspectRatioPolicyMismatch(intent.aspectRatioPolicy, aspectRatio);
+  if (policyMismatch) {
+    return {
+      status: 'unmatched',
+      requiredCapabilities: [...new Set(intent.requiredCapabilities ?? [])].sort(),
+      candidates: [],
+      reason: `Visual grammar "${intent.id}" constraint: ${policyMismatch}`,
+    };
+  }
   return registry.resolve({
     requiredCapabilities: intent.requiredCapabilities,
     preferredRendererIds: intent.preferredRendererIds,

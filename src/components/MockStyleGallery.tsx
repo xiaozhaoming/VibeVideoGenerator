@@ -2,10 +2,13 @@ import { useEffect, useRef, useState } from 'react';
 import { Check, Sparkles, RefreshCw, ArrowRight, Loader2, Wand2 } from 'lucide-react';
 import { getDurationToleranceSec, recommendSceneCountForDuration } from '../engine/beatMap';
 import { renderMockPreview } from '../engine/renderer';
+import { createDefaultRendererRegistry, resolveSceneRenderer } from '../engine/creativeRegistry';
 import { getResolutionDimensions } from '../engine/layout';
 import { AudioStyleSelector } from './AudioStyleSelector';
 import { AUDIO_STYLE_PRESETS } from '../engine/audioStyles';
 import type { AspectRatio, AudioStyleId, MockStyleOption, PacingArc } from '../types/vibe';
+
+const PREVIEW_RENDERERS = createDefaultRendererRegistry();
 
 interface MockStyleGalleryProps {
   topic: string;
@@ -113,6 +116,22 @@ export function MockStyleGallery({
       <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
         {mocks.map((mock, idx) => {
           const isSelected = selectedMock?.id === mock.id;
+          const visualSelection = mock.visualGrammar ?? mock.sampleScene.visualIntent;
+          const requiredVisualCapabilities = [...new Set([
+            ...(mock.visualGrammar?.requiredCapabilities ?? []),
+            ...(mock.sampleScene.visualIntent?.requiredCapabilities ?? []),
+          ])];
+          const effectiveVisualSelection = visualSelection
+            ? { ...visualSelection, requiredCapabilities: requiredVisualCapabilities }
+            : undefined;
+          const previewFidelity = mock.visualGrammar?.previewFidelity
+            ?? mock.sampleScene.visualIntent?.previewFidelity;
+          const previewResolution = effectiveVisualSelection
+            ? resolveSceneRenderer(effectiveVisualSelection, aspectRatio, PREVIEW_RENDERERS)
+            : PREVIEW_RENDERERS.resolve({ requiredCapabilities: ['canvas-2d'], aspectRatio });
+          const previewUnavailable = effectiveVisualSelection
+            ? previewResolution.status === 'unmatched' || previewFidelity === 'concept-only'
+            : previewResolution.status === 'unmatched';
           return (
             <div
               key={mock.id}
@@ -128,8 +147,30 @@ export function MockStyleGallery({
                 onClick={() => onSelectMock(mock)}
                 className="text-left focus-visible:outline-2 focus-visible:outline-amber-400"
               >
-                <div className="p-2 bg-[#090B10] flex items-center justify-center border-b border-white/8 min-h-[220px]">
-                  <MockCanvasThumb mock={mock} aspectRatio={aspectRatio} />
+                <div className="relative p-2 bg-[#090B10] flex items-center justify-center border-b border-white/8 min-h-[220px]">
+                  {previewUnavailable ? (
+                    <div className="w-full min-h-[220px] flex flex-col items-center justify-center gap-2 px-5 text-center">
+                      <span className="text-xs font-semibold text-amber-300">当前环境没有匹配的渲染后端</span>
+                      <span className="text-[11px] text-slate-400">
+                        {requiredVisualCapabilities.length
+                          ? `需要能力：${requiredVisualCapabilities.join('、')}`
+                          : '该方案标记为概念预览，尚不能进行真实画面渲染。'}
+                      </span>
+                      {previewResolution.status === 'unmatched' && (
+                        <span className="text-[10px] text-slate-500">{previewResolution.reason}</span>
+                      )}
+                      <span className="text-[10px] text-slate-500">不会用 Canvas 草图冒充该视觉方案的真实样片</span>
+                    </div>
+                  ) : (
+                    <>
+                      <MockCanvasThumb mock={mock} aspectRatio={aspectRatio} />
+                      {visualSelection && (
+                        <span className="absolute top-3 right-3 rounded bg-black/75 border border-white/15 px-2 py-1 text-[10px] text-amber-200">
+                          Canvas 代表性样片 · 非完整风格渲染
+                        </span>
+                      )}
+                    </>
+                  )}
                 </div>
                 <div className="p-3.5 space-y-2">
                   <div className="flex items-center justify-between gap-2">

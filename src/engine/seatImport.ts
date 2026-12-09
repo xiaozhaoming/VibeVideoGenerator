@@ -3,6 +3,7 @@ import type {
   SceneRole, StyleThemeId, VibeProject, VibeScene, VisualModuleType
 } from '../types/vibe';
 import type { AspectRatioPolicy, SceneVisualIntent, VisualGrammarSelection } from '../types/creativeSystem';
+import type { AspectRatioToken } from '../types/common';
 
 const THEMES: StyleThemeId[] = ['obsidian-gold', 'cyan-blueprint', 'editorial-paper', 'dark-math', 'kinetic-pulse'];
 const AUDIO: AudioStyleId[] = ['monument-valley', 'prometheus-epic', 'minimal-glass', 'kinetic-synth'];
@@ -47,38 +48,52 @@ function stringList(value: unknown, maxItems = 32): string[] | undefined {
   return [...new Set(items)].slice(0, maxItems);
 }
 
+function parseAspectRatioToken(value: unknown, label: string): AspectRatioToken {
+  const ratio = text(value);
+  const parts = ratio.split(':');
+  const valid = parts.length === 2 && parts.every((part) => {
+    const number = Number(part);
+    return part.trim().length > 0 && Number.isFinite(number) && number > 0;
+  });
+  if (!valid) {
+    throw new Error(label + ' 画幅必须使用有效的宽:高比例，例如 16:9、4:5 或 2.35:1。');
+  }
+  return ratio;
+}
+
 function normalizeAspectRatioPolicy(value: unknown, label: string): AspectRatioPolicy | undefined {
   if (value === undefined || value === null) return undefined;
   if (!isObj(value)) throw new Error(label + ' aspectRatioPolicy 必须是对象。');
   const mode = text(value.mode);
   if (mode === 'fixed') {
-    const ratio = text(value.value) as AspectRatio;
-    if (!RATIOS.includes(ratio)) throw new Error(label + ' 固定画幅不受当前工作台支持。');
+    const ratio = parseAspectRatioToken(value.value, label);
     return { mode: 'fixed', value: ratio, reason: text(value.reason) || undefined };
   }
   if (mode === 'adaptive') {
-    const preferred = text(value.preferred) as AspectRatio;
-    const allowed = stringList(value.allowed, 4) as AspectRatio[] | undefined;
-    if (preferred && !RATIOS.includes(preferred)) throw new Error(label + ' 推荐画幅不受当前工作台支持。');
-    if (allowed?.some((ratio) => !RATIOS.includes(ratio))) throw new Error(label + ' allowed 包含不受支持的画幅。');
+    const preferred = value.preferred === undefined
+      ? undefined
+      : parseAspectRatioToken(value.preferred, label);
+    const rawAllowed = stringList(value.allowed, 16);
+    const allowed = rawAllowed?.map((ratio) => parseAspectRatioToken(ratio, label));
     return {
       mode: 'adaptive',
-      preferred: preferred || undefined,
+      preferred,
       allowed,
       allowReframe: typeof value.allowReframe === 'boolean' ? value.allowReframe : undefined
     };
   }
   if (mode === 'variants') {
-    const values = stringList(value.values, 4) as AspectRatio[] | undefined;
-    const preferred = text(value.preferred) as AspectRatio;
-    if (!values?.length || values.some((ratio) => !RATIOS.includes(ratio))) {
-      throw new Error(label + ' variants 必须声明至少一个当前工作台支持的画幅。');
-    }
+    const rawValues = stringList(value.values, 16);
+    const values = rawValues?.map((ratio) => parseAspectRatioToken(ratio, label));
+    const preferred = value.preferred === undefined
+      ? undefined
+      : parseAspectRatioToken(value.preferred, label);
+    if (!values?.length) throw new Error(label + ' variants 必须声明至少一个比例。');
     if (preferred && !values.includes(preferred)) throw new Error(label + ' preferred 必须属于 variants。');
     return {
       mode: 'variants',
       values,
-      preferred: preferred || undefined,
+      preferred,
       allowReframe: typeof value.allowReframe === 'boolean' ? value.allowReframe : undefined
     };
   }

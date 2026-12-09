@@ -1,6 +1,6 @@
 import type { SceneVisualIntent, VisualGrammarSelection } from './creativeSystem';
-
-export type AspectRatio = '16:9' | '9:16' | '3:4' | '1:1';
+import type { AspectRatio } from './common';
+export type { AspectRatio } from './common';
 
 export type StyleThemeId =
   | 'obsidian-gold'

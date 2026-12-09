@@ -1,4 +1,4 @@
-import type { AspectRatio } from './vibe';
+import type { AspectRatio, AspectRatioToken } from './common';
 
 /**
  * Open identifiers are intentional. Skills and visual grammars are contributed
@@ -9,19 +9,19 @@ export type CreativeExtensionId = string;
 export type AspectRatioPolicy =
   | {
       mode: 'adaptive';
-      preferred?: AspectRatio;
-      allowed?: AspectRatio[];
+      preferred?: AspectRatioToken;
+      allowed?: AspectRatioToken[];
       allowReframe?: boolean;
     }
   | {
       mode: 'fixed';
-      value: AspectRatio;
+      value: AspectRatioToken;
       reason?: string;
     }
   | {
       mode: 'variants';
-      values: AspectRatio[];
-      preferred?: AspectRatio;
+      values: AspectRatioToken[];
+      preferred?: AspectRatioToken;
       allowReframe?: boolean;
     };
 
@@ -67,7 +67,7 @@ export interface VisualGrammarManifest {
   label: string;
   description: string;
   tags?: string[];
-  recommendedAspectRatios?: AspectRatio[];
+  recommendedAspectRatios?: AspectRatioToken[];
   defaultParameters?: Record<string, unknown>;
   /** A grammar describes appearance and motion, not the renderer that implements it. */
   recommendedCapabilities?: string[];
@@ -114,8 +114,8 @@ export interface CreativeSpecV2 {
     preferredRendererIds?: string[];
   };
   production: {
-    preferredAspectRatio?: AspectRatio;
-    outputAspectRatios?: AspectRatio[];
+    preferredAspectRatio?: AspectRatioToken;
+    outputAspectRatios?: AspectRatioToken[];
     allowPostExportReframe?: boolean;
   };
 }

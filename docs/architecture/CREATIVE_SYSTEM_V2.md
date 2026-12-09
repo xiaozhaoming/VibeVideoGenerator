@@ -66,7 +66,7 @@ Visual Grammar 不指定唯一 Renderer。相同 Grammar 可以有多个实现�
 
 ## 5. 画幅策略
 
-画幅属于 Project / Delivery 维度；Visual Grammar 可以给推荐值，Skill 可以为自身声明约束，但不得形成产品全局锁定。
+画幅属于 Project / Delivery 维度；Visual Grammar 可以给推荐值，Skill 可以为自身声明约束，但不得形成产品全局锁定。Skill / Grammar 的比例 token 是开放字符串（例如 4:5、2.35:1）；当前 VibeProject 输出引擎仍只实现 16:9、9:16、3:4、1:1。能力解析会分别检查“该 Skill 是否允许所选比例”和“实际 Renderer 是否支持该比例”。
 
 当前 V1 renderer 已知支持：16:9、9:16、3:4、1:1。输出方案应保留用户选择和成片后重新构图/导出的能力。某个外部 Skill 如果只支持 16:9，必须明确标注这是该 Skill 的局部限制，不得传播到其他创作流程。
 
@@ -82,6 +82,7 @@ Visual Grammar 不指定唯一 Renderer。相同 Grammar 可以有多个实现�
 - 新的 `visualGrammar` / `visualIntent` 元数据为可选字段。
 - 旧 `themeId` 与 `visualType` 继续服务当前 Canvas 预览；它们不再代表未来完整的视觉语言分类。
 - 注册表当前只登记真实存在的 `canvas-2d`。其他后端必须实现并验收之后才能注册。
+- Preview 对带有未满足能力需求的方案不再渲染 Canvas 假样片，而是显示缺失能力；能力可用但采用 Canvas 代表性画面时，明确标注它不是完整风格渲染。
 
 ## 7. 当前尚未完成的执行工作
 

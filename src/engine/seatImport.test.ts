@@ -89,7 +89,26 @@ test('imports open-ended Skill and visual grammar metadata without enum changes'
   assert.equal(result.preview.options[0].visualGrammar?.aspectRatioPolicy?.mode, 'adaptive');
 });
 
-test('rejects invalid grammar-local aspect-ratio constraints', () => {
+test('accepts open-ended aspect-ratio tokens as local Skill/Grammar metadata', () => {
+  const scene = {
+    durationSec: 4, headline: 'Preview', subline: 'Demo',
+    visualType: 'procedural', beatIntensity: 0.6, visualProps: {}
+  };
+  const result = parseSeatImport(JSON.stringify({
+    kind: 'creative-preview', topic: 'Example',
+    options: [
+      { id: 'a', sampleScene: scene, visualGrammar: { id: 'x', aspectRatioPolicy: { mode: 'fixed', value: '2.35:1' } } },
+      { id: 'b', sampleScene: scene }
+    ]
+  }), DEMO_PROJECT);
+  assert.equal(result.kind, 'creative-preview');
+  if (result.kind !== 'creative-preview') throw new Error('Expected preview');
+  assert.deepEqual(result.preview.options[0].visualGrammar?.aspectRatioPolicy, {
+    mode: 'fixed', value: '2.35:1', reason: undefined
+  });
+});
+
+test('rejects malformed aspect-ratio tokens', () => {
   const scene = {
     durationSec: 4, headline: 'Preview', subline: 'Demo',
     visualType: 'procedural', beatIntensity: 0.6, visualProps: {}
@@ -97,8 +116,8 @@ test('rejects invalid grammar-local aspect-ratio constraints', () => {
   assert.throws(() => parseSeatImport(JSON.stringify({
     kind: 'creative-preview', topic: 'Example',
     options: [
-      { id: 'a', sampleScene: scene, visualGrammar: { id: 'x', aspectRatioPolicy: { mode: 'fixed', value: '4:5' } } },
+      { id: 'a', sampleScene: scene, visualGrammar: { id: 'x', aspectRatioPolicy: { mode: 'fixed', value: 'portrait' } } },
       { id: 'b', sampleScene: scene }
     ]
-  }), DEMO_PROJECT), /固定画幅不受当前工作台支持/);
+  }), DEMO_PROJECT), /有效的宽:高比例/);
 });

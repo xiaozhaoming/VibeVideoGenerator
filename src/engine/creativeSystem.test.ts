@@ -168,3 +168,28 @@ test('scene visual intent resolves without coupling grammar id to renderer id', 
   if (result.status !== 'matched') throw new Error('Expected renderer match');
   assert.equal(result.renderer.id, 'canvas-2d');
 });
+
+test('rejects a custom output ratio when the active renderer has not declared support', () => {
+  const registry = createDefaultRendererRegistry();
+  const result = registry.resolve({
+    requiredCapabilities: ['canvas-2d'],
+    aspectRatio: '4:5',
+  });
+  assert.equal(result.status, 'unmatched');
+});
+
+test('a selected Grammar ratio restriction is local and explicit', () => {
+  const registry = createDefaultRendererRegistry();
+  const result = resolveSceneRenderer(
+    {
+      id: 'studio/portrait-fable',
+      requiredCapabilities: ['canvas-2d'],
+      aspectRatioPolicy: { mode: 'fixed', value: '16:9' },
+    },
+    '9:16',
+    registry
+  );
+  assert.equal(result.status, 'unmatched');
+  if (result.status !== 'unmatched') throw new Error('Expected local ratio policy mismatch');
+  assert.match(result.reason, /requires 16:9/);
+});
