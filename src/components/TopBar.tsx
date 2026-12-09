@@ -40,9 +40,11 @@ export function TopBar({ stage, onChangeStage, onOpenExport, onImportJson, hasMo
         <button type="button" onClick={() => fileInputRef.current && fileInputRef.current.click()} className="inline-flex items-center gap-2 px-3 py-2 rounded-lg bg-white/[0.07] hover:bg-white/[0.12] border border-white/10 text-slate-200 text-xs font-medium whitespace-nowrap" title="导入创作方向预览 JSON 或完整视频工程 JSON">
           <Upload className="w-3.5 h-3.5" aria-hidden="true" /><span>{seatDrivenMode ? '导入 AI 方案 / 成片' : '导入工程 JSON'}</span>
         </button>
-        <button type="button" onClick={onOpenExport} className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-semibold whitespace-nowrap">
-          <Download className="w-3.5 h-3.5" aria-hidden="true" /><span>导出视频</span>
-        </button>
+        {(!seatDrivenMode || stage === 'studio') && (
+          <button type="button" onClick={onOpenExport} className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-semibold whitespace-nowrap">
+            <Download className="w-3.5 h-3.5" aria-hidden="true" /><span>导出视频</span>
+          </button>
+        )}
       </div>
     </header>
   );
