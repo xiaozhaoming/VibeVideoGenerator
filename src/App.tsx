@@ -1037,8 +1037,8 @@ v.drawWireMesh(verts, edges, 0.45, v.t * 0.6, r * 0.92, p, v.accent, 1.8, 0.95);
         }}
         onImportJson={handleImportJsonFile}
         seatDrivenMode={SEAT_DRIVEN_MODE}
-        hasMocks={!SEAT_DRIVEN_MODE || hasCreativePreviewLoaded}
-        hasCompleteProject={!SEAT_DRIVEN_MODE || hasCompleteProjectLoaded}
+        hasMocks={hasCreativePreviewLoaded}
+        hasCompleteProject={hasCompleteProjectLoaded}
         appVersion={__APP_VERSION__}
         gitCommit={__GIT_COMMIT__}
       />

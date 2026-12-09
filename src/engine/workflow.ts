@@ -1,19 +1,17 @@
 import type { StudioStage } from '../types/vibe';
 
 export interface WorkflowAccessState {
-  manualSeatMode: boolean;
   hasCreativePreview: boolean;
   hasCompleteProject: boolean;
   currentStage: StudioStage;
 }
 
-/** The stepper and the actual stage switch use this same gate. */
+/** A stage unlocks only when its prerequisite artifact exists. */
 export function canNavigateToStage(
   targetStage: StudioStage,
   state: WorkflowAccessState
 ): boolean {
   if (targetStage === state.currentStage || targetStage === 'discuss') return true;
-  if (!state.manualSeatMode) return true;
   if (targetStage === 'mock_styles') return state.hasCreativePreview;
   return state.hasCompleteProject;
 }

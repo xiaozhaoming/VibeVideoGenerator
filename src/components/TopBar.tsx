@@ -67,7 +67,6 @@ export function TopBar({
 
   const canVisit = (target: StudioStage) =>
     canNavigateToStage(target, {
-      manualSeatMode: seatDrivenMode,
       hasCreativePreview: hasMocks,
       hasCompleteProject,
       currentStage: stage,
@@ -141,7 +140,7 @@ export function TopBar({
             title="导入创作方向预览 JSON 或完整视频工程 JSON"
           >
             <Upload className="w-3.5 h-3.5" aria-hidden="true" />
-            <span className="hidden sm:inline">{seatDrivenMode ? '导入方案 / 工程' : '导入工程'}</span>
+            <span>{seatDrivenMode ? '导入方案 / 工程' : '导入工程'}</span>
           </button>
           {(!seatDrivenMode || stage === 'studio') && (
             <button
@@ -150,7 +149,7 @@ export function TopBar({
               className="inline-flex items-center gap-1.5 sm:gap-2 px-2.5 sm:px-4 py-2 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 text-[10px] sm:text-xs font-semibold whitespace-nowrap"
             >
               <Download className="w-3.5 h-3.5" aria-hidden="true" />
-              <span className="hidden sm:inline">导出视频</span>
+              <span>导出视频</span>
             </button>
           )}
         </div>
