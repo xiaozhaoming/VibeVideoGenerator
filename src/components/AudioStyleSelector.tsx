@@ -71,9 +71,9 @@ export function AudioStyleSelector({
           </button>
         </div>
         <div className="text-[11px] text-slate-400 truncate">
-          {activePreset.instruments}
+          {seatDrivenMode ? activePreset.subtitle : activePreset.instruments}
         </div>
-        <button
+        {!seatDrivenMode && <button
           type="button"
           onClick={onToggleEtherealVocal}
           aria-pressed={etherealVocal}
@@ -90,7 +90,7 @@ export function AudioStyleSelector({
           <span className="text-[11px] font-mono-tabular font-semibold shrink-0">
             {etherealVocal ? '已开启' : '已关闭'}
           </span>
-        </button>
+        </button>}
       </div>
     );
   }

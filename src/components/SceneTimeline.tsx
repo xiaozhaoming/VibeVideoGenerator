@@ -13,6 +13,7 @@ interface SceneTimelineProps {
   activeSceneId: string;
   isBusy: boolean;
   enableAiPatch?: boolean;
+  seatDrivenMode?: boolean;
   onSelectScene: (sceneId: string) => void;
   onAddScene: () => void;
   onDuplicateScene: (sceneId: string) => void;
@@ -38,6 +39,7 @@ export function SceneTimeline({
   activeSceneId,
   isBusy,
   enableAiPatch = true,
+  seatDrivenMode = false,
   onSelectScene,
   onAddScene,
   onDuplicateScene,
@@ -80,11 +82,12 @@ export function SceneTimeline({
             <span className={withinTarget ? 'text-emerald-300' : 'text-amber-300'}>
               {totalDur.toFixed(1)}s
             </span>{' '}
-            / 目标 {targetDurationSec}s ±{toleranceSec}s · {beatMap.totalBars} 小节
+            / 目标 {targetDurationSec}s ±{toleranceSec}s{!seatDrivenMode && ` · ${beatMap.totalBars} 小节`}
           </span>
         </div>
 
         <div className="flex items-center gap-1.5 flex-wrap">
+          {!seatDrivenMode && (
           <button
             type="button"
             onClick={onSnapScenesToBeat}
@@ -94,6 +97,7 @@ export function SceneTimeline({
             <Magnet className="w-3 h-3" aria-hidden="true" />
             <span>小节磁吸对齐</span>
           </button>
+          )}
           <button
             type="button"
             onClick={() => selectedSceneId && onMoveScene(selectedSceneId, -1)}

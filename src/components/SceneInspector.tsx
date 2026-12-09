@@ -138,6 +138,7 @@ export function SceneInspector({
           {/* Global Theme & BPM */}
           <div className="space-y-3 pb-4 border-b border-white/10">
             <div className="text-xs font-semibold text-slate-300">全局视觉主题与节奏</div>
+            {!seatDrivenMode && (
             <div>
               <label htmlFor="global-theme-select" className="block text-[11px] text-slate-400 mb-1">
                 视觉风格预设
@@ -155,6 +156,7 @@ export function SceneInspector({
                 ))}
               </select>
             </div>
+            )}
 
             {!seatDrivenMode && (
             <div>
@@ -183,6 +185,7 @@ export function SceneInspector({
               onToggleAudition={onToggleAudition}
               onToggleEtherealVocal={onToggleEtherealVocal}
               variant="compact"
+              seatDrivenMode={seatDrivenMode}
             />
           </div>
 

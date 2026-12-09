@@ -1111,6 +1111,7 @@ v.drawWireMesh(verts, edges, 0.45, v.t * 0.6, r * 0.92, p, v.accent, 1.8, 0.95);
                 activeSceneId={activeMatch?.scene.id || ''}
                 isBusy={isBusy}
                 enableAiPatch={!SEAT_DRIVEN_MODE}
+                seatDrivenMode={SEAT_DRIVEN_MODE}
                 onSelectScene={handleSelectScene}
                 onAddScene={handleAddScene}
                 onDuplicateScene={handleDuplicateScene}
