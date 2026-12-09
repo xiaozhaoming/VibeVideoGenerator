@@ -26,7 +26,6 @@ interface MockStyleGalleryProps {
   onConfirmAndBuild: (mock: MockStyleOption) => Promise<void>;
   onRefineMocks: (feedback: string) => Promise<void>;
   isBusy: boolean;
-  seatDrivenMode?: boolean;
 }
 
 const ASPECT_OPTIONS: Array<{ value: AspectRatio; label: string }> = [
@@ -56,7 +55,6 @@ export function MockStyleGallery({
   onConfirmAndBuild,
   onRefineMocks,
   isBusy,
-  seatDrivenMode = false,
 }: MockStyleGalleryProps) {
   const [refineText, setRefineText] = useState('');
   const selectedMock = mocks.find((m) => m.id === selectedMockId) ?? mocks[0];
@@ -80,13 +78,13 @@ export function MockStyleGallery({
       <div className="flex flex-wrap items-end justify-between gap-4 border-b border-white/10 pb-3.5">
         <div className="space-y-1">
           <div className="text-xs font-medium text-amber-400">
-            {seatDrivenMode ? '创作方案预览 · 先选内容方向，再试听音乐' : '步骤 2 · 视觉方向与配乐预览'}
+            步骤 2 · 固定风格即时切换（零等待）
           </div>
           <h1 className="font-display text-xl lg:text-2xl font-bold text-slate-100">
             为「{topic || '当前选题'}」选择视觉风格与配乐
           </h1>
           <p className="text-xs text-slate-400">
-            {seatDrivenMode ? '比较不同核心观点、叙事方式和代表性画面；音乐可试听短 Demo。画幅可在此选择，也可成片后调整。' : '比较视觉方向和配乐 Demo（目标 ' + targetDurationSec + 's）。'}
+            5 套固定视觉母版即时切换（当前规格：目标 {targetDurationSec}s ±{toleranceSec}s · 约 {plannedScenes} 镜 · 先定骨架与拍点再对齐分镜）。
           </p>
         </div>
 
@@ -162,9 +160,9 @@ export function MockStyleGallery({
                     </span>
                   </div>
 
-                  {mock.editorialThesis && <p className="text-xs text-slate-200 leading-relaxed line-clamp-2">核心观点：{mock.editorialThesis}</p>}
-                  {mock.narrativeApproach && <p className="text-xs text-slate-400 leading-relaxed line-clamp-2">叙事方式：{mock.narrativeApproach}</p>}
-                  <p className="text-xs text-slate-300 leading-relaxed line-clamp-2">{mock.visualDirection}</p>
+                  <p className="text-xs text-slate-300 leading-relaxed line-clamp-2">
+                    {mock.visualDirection}
+                  </p>
                 </div>
               </button>
             </div>
@@ -185,7 +183,6 @@ export function MockStyleGallery({
 
       {/* Bottom Action Bar */}
       <div className="mt-auto pt-4 border-t border-white/10 flex flex-col xl:flex-row items-stretch xl:items-center justify-between gap-3">
-        {!seatDrivenMode && (
         <form onSubmit={handleRefine} className="flex-1 flex flex-wrap sm:flex-nowrap gap-2 max-w-2xl">
           <input
             type="text"
@@ -218,11 +215,8 @@ export function MockStyleGallery({
           </button>
         </form>
 
-        )}
-
         {selectedMock && (
           <div className="flex flex-wrap items-center gap-2.5 shrink-0">
-            {!seatDrivenMode && (
             <button
               type="button"
               onClick={() => onApplyStyleToStudio(selectedMock)}
@@ -231,7 +225,6 @@ export function MockStyleGallery({
               <span>应用风格返回精修（免等待）</span>
               <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
             </button>
-            )}
             <button
               type="button"
               disabled={isBusy}
@@ -244,7 +237,9 @@ export function MockStyleGallery({
                 <Sparkles className="w-4 h-4" aria-hidden="true" />
               )}
               <span>
-                {isBusy ? activeTaskLabel || '正在处理中...' : seatDrivenMode ? '确认方向并导出制作单' : `生成约 ${targetDurationSec}s 成片（${plannedScenes} 镜卡点对齐）`}
+                {isBusy
+                  ? activeTaskLabel || `正在按 Beat Map 生成 ${plannedScenes} 镜...`
+                  : `生成约 ${targetDurationSec}s 成片（${plannedScenes} 镜卡点对齐）`}
               </span>
             </button>
           </div>

@@ -22,6 +22,9 @@ const MODEL_NAME = 'gemini-4-hydrogen';
 const skillRegistry = new SkillRegistry(path.resolve(__dirname, 'skills'));
 
 function getAiClient(): GoogleGenAI {
+  if (process.env.AI_MODE === 'seat' || process.env.VITE_AI_MODE === 'seat') {
+    throw new Error('当前为外部 AI 席位模式：工作台只接收创作预览或工程 JSON，不会调用 Gemini API。');
+  }
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey) {
     throw new Error('未检测到 GEMINI_API_KEY，请在 Secrets 面板配置后重试。');
@@ -196,7 +199,7 @@ async function startServer() {
         history = [],
         currentTopic = '',
         targetDurationSec = 60,
-        pacingArc = 'classic-arc',
+        pacingArc = 'auto',
       } = req.body as {
         message: string;
         history?: Array<{ role: 'user' | 'assistant'; content: string }>;
@@ -231,7 +234,7 @@ async function startServer() {
 工作准则：
 1. 本工作台【不做人声旁白】，完全依靠无边界矢量/3D线框动态绘图 + 极简印记排版 + 连续演化刻度 + 卡点配乐（含弦乐与无字空灵人声合唱）叙事。
 2. 遵循【先定叙事骨架与时长规格 → 再据画定乐定拍 → 最后分镜视觉卡点落地】的三步工作流。
-3. 请用干练、有审美的中文与用户讨论：提炼 1 个反常识钩子、核查 3-4 条带年份/出处的事实要点，并只做1次简明规格确认（提示创作者可在左侧确认目标时长：30秒/1分钟/2分钟/3分钟/最长5分钟，以及叙事节奏，不问过多过细参数）。reply 控制在 190 字以内。`
+3. 请用干练、有审美的中文与用户讨论：先识别观众价值与内容内核，提炼有价值的切入角度，核查 3-4 条带年份/出处的事实要点，并只确认主题和目标时长；叙事节奏由导演自动规划。不要把所有题材强制改写成宏大叙事或固定镜头模板。reply 控制在 190 字以内。`
           ),
           responseMimeType: 'application/json',
           responseSchema: {
@@ -365,7 +368,7 @@ async function startServer() {
         aspectRatio = '16:9',
         discussionSummary = '',
         targetDurationSec = 30,
-        pacingArc = 'classic-arc',
+        pacingArc = 'auto',
       } = req.body as {
         topic: string;
         selectedMock: { name: string; themeId: string; visualDirection: string; hookConcept: string; recommendedBpm: number };
@@ -381,11 +384,13 @@ async function startServer() {
       const sceneCount = recommendSceneCountForDuration(safeDur, pacingArc);
       const avgSceneSec = Number((safeDur / sceneCount).toFixed(1));
       const arcInstruction =
-        pacingArc === 'steady-deep'
-          ? '稳态深挖：各镜时长相对从容均匀，中段充分展开几何隐喻与公式推导。'
-          : pacingArc === 'fast-kinetic'
-            ? '高频卡点：多镜切换犀利紧凑，中后段使用 accelerando 与较高的 tempoScale (1.1~1.3)。'
-            : '起承转合：hook 稳健定锚 (tempoScale 0.85~0.95) -> analogy 推进 -> core 渐快/高潮爆发 -> 倒数第二镜可用 hush 停顿留白 -> outro 用 sunrise-major 破晓大调收束。';
+        pacingArc === 'auto'
+          ? '自动节奏：按内容模型、信息密度、情绪目标和主视觉系统规划，不得机械套用固定六镜或统一高潮模板。'
+          : pacingArc === 'steady-deep'
+            ? '稳态深挖配方：从容展开复杂概念，允许较长镜头和必要停顿。'
+            : pacingArc === 'fast-kinetic'
+              ? '高频卡点配方：仅在题材需要高信息密度时使用短镜头和较强节奏。'
+              : '起承转合配方：可选参考，不是所有题材的硬性结构。';
 
       const ai = getAiClient();
       const response = await generateContentWithRetry(ai, {
@@ -406,8 +411,8 @@ async function startServer() {
             'generate-project',
             `你是 VIBE 知识大赏总编导兼程序化视觉工程师。请严格遵循三步工作流生成【${sceneCount} 镜、总时长约 ${safeDur} 秒（±${tolSec}s）的无旁白纪录片级卡点视频工程】：
 Step 1（叙事骨架）：规划连续的 ${sceneCount} 个镜头（以 hook 开篇、多个 analogy 与 core 递进演化、outro 收束），每镜标注合理的 durationSec（约 ${Math.max(3.5, avgSceneSec - 1.5)} ~ ${Math.min(22, avgSceneSec + 2.5)} 秒，总和接近 ${safeDur} 秒）。
-Step 2（据画定乐定拍）：按 ${arcInstruction} 为各镜设置 \`tempoScale\`（0.82~1.32）与声学模式 \`audioMode\`（\`normal\` / \`accelerando\` / \`hush\` / \`sunrise-major\`），后端音乐引擎将依据这些标点生成多乐器弦乐+空灵无字人声配乐与节拍表。
-Step 3（视觉蓝图落地）：每一镜都必须编写专属定制、互不雷同的 \`drawCode\`（3D 线框/天体轨/粒子/波函数/双螺旋/柱廊随 v.p 渐进生长）；设置连贯递增的 \`hudMetricLabel\` 与 \`hudMetricStart\` -> \`hudMetricEnd\`；配置 \`camera\` 持续推拉运镜。
+Step 2（音乐与视觉协同）：${arcInstruction} 为各镜设置 \`tempoScale\`（0.82~1.32）与声学模式 \`audioMode\`（\`normal\` / \`accelerando\` / \`hush\` / \`sunrise-major\`），后端音乐引擎将依据这些标点生成多乐器弦乐+空灵无字人声配乐与节拍表。
+Step 3（视觉蓝图落地）：先建立全片共享的 Master Visual System，再为每一镜设计专属表达；仅在适合时使用 \`drawCode\`（3D 线框/天体轨/粒子/波函数/双螺旋/柱廊随 v.p 渐进生长）；设置连贯递增的 \`hudMetricLabel\` 与 \`hudMetricStart\` -> \`hudMetricEnd\`；配置 \`camera\` 持续推拉运镜。
 文案规范：headline <= 14字，subline <= 22字，提供 \`highlightKeyword\` 和真实 \`footnote\`。
 ${DRAW_CODE_GUIDE}`
           ),

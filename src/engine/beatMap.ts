@@ -30,9 +30,10 @@ export const PACING_ARC_OPTIONS: Array<{
   label: string;
   hint: string;
 }> = [
-  { id: 'classic-arc', label: '起承转合', hint: '开篇定锚→中段提速→静默→破晓升华' },
-  { id: 'steady-deep', label: '稳态深挖', hint: '均匀绵长推演，适合哲学/原理/长视频' },
-  { id: 'fast-kinetic', label: '高频卡点', hint: '短镜强切+密集鼓点，信息密度极高' },
+  { id: 'auto', label: '自动编排', hint: '导演按主题、信息密度和情绪目标决定节奏' },
+  { id: 'classic-arc', label: '起承转合', hint: '可选配方：开篇定锚、中段推进、转折与收束' },
+  { id: 'steady-deep', label: '稳态深挖', hint: '可选配方：从容展开复杂概念' },
+  { id: 'fast-kinetic', label: '高频卡点', hint: '可选配方：短镜头与高密度节奏' },
 ];
 
 export function clampTargetDurationSec(rawSec: number): number {

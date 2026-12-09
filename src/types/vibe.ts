@@ -75,7 +75,7 @@ export interface SceneVisualProps {
 
 export type SceneAudioMode = 'normal' | 'accelerando' | 'hush' | 'sunrise-major';
 
-export type PacingArc = 'auto' | 'classic-arc' | 'steady-deep' | 'fast-kinetic';
+export type PacingArc = 'classic-arc' | 'steady-deep' | 'fast-kinetic';
 
 export interface BeatMapCue {
   timeSec: number;
@@ -146,10 +146,6 @@ export interface MockStyleOption {
   recommendedBpm: number;
   sampleScene: VibeScene;
   palettePreview: [string, string, string];
-  editorialThesis?: string;
-  audienceOutcome?: string;
-  narrativeApproach?: string;
-  musicRationale?: string;
 }
 
 export interface ChatMessage {
