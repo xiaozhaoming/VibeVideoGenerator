@@ -14,6 +14,7 @@ import {
   recommendSceneCountForDuration,
 } from './src/engine/beatMap.js';
 import type { PacingArc, VibeScene } from './src/types/vibe.js';
+import { createHermesRuntimeRouter } from './server/hermesRuntimeRoutes.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -153,6 +154,7 @@ const DRAW_CODE_GUIDE = `
 async function startServer() {
   const app = express();
   app.use(express.json({ limit: '2mb' }));
+  app.use(createHermesRuntimeRouter());
   skillRegistry.startWatching();
 
   // 0. Hot-Pluggable Backend Skills Registry API (updates never disrupt frontend)
