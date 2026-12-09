@@ -1,0 +1,156 @@
+import type {
+  AspectRatio, AudioStyleId, MockStyleOption, PacingArc, SceneAudioMode,
+  SceneRole, StyleThemeId, VibeProject, VibeScene, VisualModuleType
+} from '../types/vibe';
+
+const THEMES: StyleThemeId[] = ['obsidian-gold', 'cyan-blueprint', 'editorial-paper', 'dark-math', 'kinetic-pulse'];
+const AUDIO: AudioStyleId[] = ['monument-valley', 'prometheus-epic', 'minimal-glass', 'kinetic-synth'];
+const RATIOS: AspectRatio[] = ['16:9', '9:16', '3:4', '1:1'];
+const VISUALS: VisualModuleType[] = ['procedural', 'kinetic-hook', 'particle-entropy', 'balance-scale', 'formula-pulse', 'split-compare', 'timeline-flow', 'quote-outro'];
+const ROLES: SceneRole[] = ['hook', 'analogy', 'core', 'outro'];
+const AUDIO_MODES: SceneAudioMode[] = ['normal', 'accelerando', 'hush', 'sunrise-major'];
+const PACING: PacingArc[] = ['auto', 'classic-arc', 'steady-deep', 'fast-kinetic'];
+const FORBIDDEN = /\b(fetch|XMLHttpRequest|WebSocket|localStorage|sessionStorage|document|window|globalThis|navigator|process|require|eval|Function)\b/;
+
+type Obj = Record<string, unknown>;
+export interface SeatCreativePreview {
+  kind: 'creative-preview';
+  topic: string;
+  targetDurationSec: number;
+  options: MockStyleOption[];
+}
+export type SeatImportResult =
+  | { kind: 'creative-preview'; preview: SeatCreativePreview }
+  | { kind: 'project'; project: VibeProject };
+
+function isObj(value: unknown): value is Obj {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+function text(value: unknown, fallback = ''): string {
+  return typeof value === 'string' ? value.trim() : fallback;
+}
+function num(value: unknown, fallback: number): number {
+  const n = typeof value === 'number' ? value : Number(value);
+  return Number.isFinite(n) ? n : fallback;
+}
+function clamp(value: number, min: number, max: number): number {
+  return Math.min(max, Math.max(min, value));
+}
+
+function normalizeScene(value: unknown, index: number, count: number): VibeScene {
+  if (!isObj(value)) throw new Error('第 ' + (index + 1) + ' 镜不是有效对象。');
+  const drawCode = text(value.drawCode);
+  if (drawCode.length > 20000) throw new Error('第 ' + (index + 1) + ' 镜 drawCode 超过 20,000 字符限制。');
+  if (FORBIDDEN.test(drawCode)) throw new Error('第 ' + (index + 1) + ' 镜 drawCode 使用了被禁止的浏览器、网络或系统标识符。');
+  const rawRole = text(value.role) as SceneRole;
+  const role = ROLES.includes(rawRole) ? rawRole : index === 0 ? 'hook' : index === count - 1 ? 'outro' : 'core';
+  const rawVisual = text(value.visualType) as VisualModuleType;
+  const visualType = VISUALS.includes(rawVisual) ? rawVisual : 'procedural';
+  const cameraValue = isObj(value.camera) ? value.camera : undefined;
+  const camera = cameraValue ? {
+    startZoom: clamp(num(cameraValue.startZoom, 1), 0.6, 1.8),
+    endZoom: clamp(num(cameraValue.endZoom, 1), 0.6, 1.8),
+    panX: clamp(num(cameraValue.panX, 0), -0.2, 0.2),
+    panY: clamp(num(cameraValue.panY, 0), -0.2, 0.2)
+  } : undefined;
+  const visualProps = isObj(value.visualProps) ? value.visualProps : {};
+  const audioMode = text(value.audioMode) as SceneAudioMode;
+  return {
+    id: text(value.id) || 'scene-' + (index + 1),
+    role,
+    durationSec: clamp(num(value.durationSec, 5), 0.5, 120),
+    eraLabel: text(value.eraLabel) || undefined,
+    headline: text(value.headline, '第 ' + (index + 1) + ' 镜'),
+    subline: text(value.subline),
+    highlightKeyword: text(value.highlightKeyword) || undefined,
+    footnote: text(value.footnote) || undefined,
+    hudMetricLabel: text(value.hudMetricLabel) || undefined,
+    hudMetricStart: Number.isFinite(Number(value.hudMetricStart)) ? Number(value.hudMetricStart) : undefined,
+    hudMetricEnd: Number.isFinite(Number(value.hudMetricEnd)) ? Number(value.hudMetricEnd) : undefined,
+    hudMetricDecimals: Number.isFinite(Number(value.hudMetricDecimals)) ? clamp(Number(value.hudMetricDecimals), 0, 4) : undefined,
+    camera,
+    visualType,
+    drawCode: drawCode || undefined,
+    accentOverride: text(value.accentOverride) || undefined,
+    beatIntensity: clamp(num(value.beatIntensity, 0.75), 0, 1),
+    tempoScale: Number.isFinite(Number(value.tempoScale)) ? clamp(Number(value.tempoScale), 0.7, 1.5) : undefined,
+    audioMode: AUDIO_MODES.includes(audioMode) ? audioMode : undefined,
+    visualProps: visualProps as VibeScene['visualProps']
+  };
+}
+
+function parseProject(parsed: Obj, fallback: VibeProject, now: number): VibeProject {
+  const p = isObj(parsed.project) ? parsed.project : isObj(parsed.data) && isObj(parsed.data.project) ? parsed.data.project : parsed;
+  if (!Array.isArray(p.scenes) || p.scenes.length === 0) throw new Error('工程缺少非空 scenes 数组。');
+  if (p.scenes.length > 80) throw new Error('单个工程最多支持 80 个镜头。');
+  const scenes = p.scenes.map((scene, i) => normalizeScene(scene, i, p.scenes!.length));
+  const duration = scenes.reduce((sum, scene) => sum + scene.durationSec, 0);
+  const ratio = text(p.aspectRatio) as AspectRatio;
+  const theme = text(p.themeId) as StyleThemeId;
+  const audio = text(p.audioStyleId) as AudioStyleId;
+  const pacing = text(p.pacingArc) as PacingArc;
+  const facts = Array.isArray(p.factsSummary) ? p.factsSummary : [];
+  const beats = Array.isArray(p.customBeatTimesSec)
+    ? p.customBeatTimesSec.map(Number).filter((v) => Number.isFinite(v) && v >= 0 && v <= duration).sort((a, b) => a - b)
+    : fallback.customBeatTimesSec;
+  return {
+    ...fallback,
+    id: text(p.id) || 'imported-' + now,
+    title: text(p.title) || text(p.topic) || '导入的视频工程',
+    topic: text(p.topic) || text(p.title) || fallback.topic,
+    aspectRatio: RATIOS.includes(ratio) ? ratio : fallback.aspectRatio,
+    themeId: THEMES.includes(theme) ? theme : fallback.themeId,
+    audioStyleId: AUDIO.includes(audio) ? audio : fallback.audioStyleId,
+    bpm: clamp(num(p.bpm, fallback.bpm), 45, 180),
+    targetDurationSec: clamp(num(p.targetDurationSec, duration), 30, 300),
+    pacingArc: PACING.includes(pacing) ? pacing : 'auto',
+    etherealVocal: typeof p.etherealVocal === 'boolean' ? p.etherealVocal : fallback.etherealVocal,
+    customBeatTimesSec: beats,
+    factsSummary: facts.filter((x): x is string => typeof x === 'string').slice(0, 100),
+    scenes,
+    updatedAt: now
+  };
+}
+
+function parsePreview(parsed: Obj): SeatCreativePreview {
+  const topic = text(parsed.topic);
+  if (!topic) throw new Error('创作方案缺少 topic。');
+  if (!Array.isArray(parsed.options) || parsed.options.length < 2 || parsed.options.length > 4) {
+    throw new Error('创作方案必须包含 2–4 个可比较的方向。');
+  }
+  const options: MockStyleOption[] = parsed.options.map((entry, i) => {
+    if (!isObj(entry)) throw new Error('第 ' + (i + 1) + ' 个方向不是有效对象。');
+    const rawTheme = text(entry.themeId) as StyleThemeId;
+    const rawAudio = text(entry.recommendedAudioStyleId) as AudioStyleId;
+    const palette = Array.isArray(entry.palettePreview) ? entry.palettePreview.filter((x): x is string => typeof x === 'string').slice(0, 3) : [];
+    const fallbackPalette: [string, string, string] = ['#10141D', '#D5B16D', '#8A9BB7'];
+    const palettePreview: [string, string, string] = palette.length === 3 ? [palette[0], palette[1], palette[2]] : fallbackPalette;
+    return {
+      id: text(entry.id) || 'direction-' + (i + 1),
+      name: text(entry.name, '创作方向 ' + (i + 1)),
+      themeId: THEMES.includes(rawTheme) ? rawTheme : THEMES[i % THEMES.length],
+      recommendedAudioStyleId: AUDIO.includes(rawAudio) ? rawAudio : undefined,
+      visualDirection: text(entry.visualDirection),
+      hookConcept: text(entry.hookConcept),
+      recommendedBpm: clamp(num(entry.recommendedBpm, 100), 45, 180),
+      sampleScene: normalizeScene(entry.sampleScene, 0, 1),
+      palettePreview,
+      editorialThesis: text(entry.editorialThesis),
+      audienceOutcome: text(entry.audienceOutcome),
+      narrativeApproach: text(entry.narrativeApproach),
+      musicRationale: text(entry.musicRationale)
+    };
+  });
+  return { kind: 'creative-preview', topic, targetDurationSec: clamp(num(parsed.targetDurationSec, 60), 30, 300), options };
+}
+
+export function parseSeatImport(raw: string, fallback: VibeProject, now = Date.now()): SeatImportResult {
+  if (!raw.trim()) throw new Error('JSON 文件为空。');
+  if (raw.length > 5_000_000) throw new Error('JSON 文件超过 5 MB 限制。');
+  let parsed: unknown;
+  try { parsed = JSON.parse(raw) as unknown; }
+  catch { throw new Error('JSON 格式错误。请让 AI 席位只输出 JSON，不要附加 Markdown 代码围栏。'); }
+  if (!isObj(parsed)) throw new Error('JSON 顶层必须是对象。');
+  if (parsed.kind === 'creative-preview') return { kind: 'creative-preview', preview: parsePreview(parsed) };
+  return { kind: 'project', project: parseProject(parsed, fallback, now) };
+}
