@@ -1,18 +1,16 @@
 import { useState, useRef, useEffect } from 'react';
 import { Send, Layers, Wand2, AlertCircle, Loader2, Sparkles } from 'lucide-react';
-import { DURATION_PRESETS, getDurationToleranceSec, PACING_ARC_OPTIONS } from '../engine/beatMap';
+import { DURATION_PRESETS, getDurationToleranceSec } from '../engine/beatMap';
 import { STARTER_TOPICS } from '../engine/presets';
-import type { ChatMessage, PacingArc, StudioStage, VibeScene } from '../types/vibe';
+import type { ChatMessage, StudioStage, VibeScene } from '../types/vibe';
 
 interface AiDirectorPanelProps {
   stage: StudioStage;
   messages: ChatMessage[];
   topicInput: string;
   targetDurationSec: number;
-  pacingArc: PacingArc;
   onChangeTopicInput: (val: string) => void;
   onChangeTargetDuration: (sec: number) => void;
-  onChangePacingArc: (arc: PacingArc) => void;
   selectedScene: VibeScene | null;
   selectedSceneIndex: number;
   isBusy: boolean;
@@ -37,10 +35,8 @@ export function AiDirectorPanel({
   messages,
   topicInput,
   targetDurationSec,
-  pacingArc,
   onChangeTopicInput,
   onChangeTargetDuration,
-  onChangePacingArc,
   selectedScene,
   selectedSceneIndex,
   isBusy,
@@ -149,28 +145,7 @@ export function AiDirectorPanel({
               );
             })}
           </div>
-          <div role="group" aria-label="叙事节奏弧线" className="grid grid-cols-3 gap-1">
-            {PACING_ARC_OPTIONS.map((arc) => {
-              const active = pacingArc === arc.id;
-              return (
-                <button
-                  key={arc.id}
-                  type="button"
-                  disabled={isBusy}
-                  onClick={() => onChangePacingArc(arc.id)}
-                  aria-pressed={active}
-                  title={arc.hint}
-                  className={`py-1 rounded text-[11px] transition-colors whitespace-nowrap disabled:opacity-50 ${
-                    active
-                      ? 'bg-white/15 border border-amber-400/50 text-amber-200 font-semibold'
-                      : 'bg-white/[0.03] border border-transparent hover:bg-white/[0.08] text-slate-400'
-                  }`}
-                >
-                  {arc.label}
-                </button>
-              );
-            })}
-          </div>
+          <p className="text-[11px] text-slate-500">叙事节奏由导演根据主题和内容自动设计，无需手动选择。</p>
         </div>
 
         {/* Instant fixed style switcher + optional AI hook adaptation */}

@@ -12,6 +12,7 @@ interface SceneTimelineProps {
   selectedSceneId: string;
   activeSceneId: string;
   isBusy: boolean;
+  enableAiPatch?: boolean;
   onSelectScene: (sceneId: string) => void;
   onAddScene: () => void;
   onDuplicateScene: (sceneId: string) => void;
@@ -36,6 +37,7 @@ export function SceneTimeline({
   selectedSceneId,
   activeSceneId,
   isBusy,
+  enableAiPatch = true,
   onSelectScene,
   onAddScene,
   onDuplicateScene,
@@ -174,6 +176,7 @@ export function SceneTimeline({
         })}
       </div>
 
+      {enableAiPatch && (
       {/* Inline Fast Secondary Feedback Bar */}
       <form onSubmit={handleQuickSubmit} className="flex items-center gap-2">
         <span className="text-xs text-slate-400 whitespace-nowrap shrink-0">
@@ -200,6 +203,7 @@ export function SceneTimeline({
           <span>{isBusy ? 'AI 改稿中...' : 'AI 即时改这镜'}</span>
         </button>
       </form>
+      )}
     </section>
   );
 }
