@@ -1,4 +1,4 @@
-import { mkdir, readdir, readFile, open, unlink } from "node:fs/promises";
+import { mkdir, readdir, readFile, open, unlink, type FileHandle } from "node:fs/promises";
 import path from "node:path";
 import type { HermesRuntimeBridge, HermesTaskEvent, HermesTaskRequest } from "./hermesRuntimeBridge.js";
 
@@ -26,7 +26,7 @@ export class HermesFileIpcBridge implements HermesRuntimeBridge {
     const names = [...await readdir(this.options.inboundDir), ...await readdir(this.options.outboundDir)];
     const ids = names.map(name => /(?:请求|响应)-(\\d+)\\.md$/.exec(name)?.[1]).filter(Boolean).map(Number);
     let n = Math.max(0, ...ids) + 1;
-    let handle;
+    let handle: FileHandle;
     for (;;) {
       try { handle = await open(this.requestFile(n), "wx"); break; }
       catch (err) { if ((err as NodeJS.ErrnoException).code !== "EEXIST") throw err; n++; }
@@ -38,7 +38,7 @@ export class HermesFileIpcBridge implements HermesRuntimeBridge {
       `- taskId: ${taskId}`, `- idempotencyKey: ${request.correlation.idempotencyKey}`,
       `- kind: ${request.kind}`, `- createdAt: ${request.createdAt}`,
       `- protocolVersion: ${request.protocolVersion}`, "", "## Request payload", "",
-      "```json", JSON.stringify(request, null, 2), "```", ""
+      "```json", JSON.stringify({ ...request, taskId }, null, 2), "```", ""
     ].join("\\n");
     try { await handle.writeFile(envelope, "utf8"); } finally { await handle.close(); }
     return { taskId, state: "queued" };
