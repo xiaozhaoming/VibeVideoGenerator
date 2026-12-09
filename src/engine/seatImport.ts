@@ -2,6 +2,7 @@ import type {
   AspectRatio, AudioStyleId, MockStyleOption, PacingArc, SceneAudioMode,
   SceneRole, StyleThemeId, VibeProject, VibeScene, VisualModuleType
 } from '../types/vibe';
+import type { AspectRatioPolicy, SceneVisualIntent, VisualGrammarSelection } from '../types/creativeSystem';
 
 const THEMES: StyleThemeId[] = ['obsidian-gold', 'cyan-blueprint', 'editorial-paper', 'dark-math', 'kinetic-pulse'];
 const AUDIO: AudioStyleId[] = ['monument-valley', 'prometheus-epic', 'minimal-glass', 'kinetic-synth'];
@@ -37,6 +38,84 @@ function clamp(value: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, value));
 }
 
+function stringList(value: unknown, maxItems = 32): string[] | undefined {
+  if (!Array.isArray(value)) return undefined;
+  const items = value
+    .filter((item): item is string => typeof item === 'string')
+    .map((item) => item.trim())
+    .filter(Boolean);
+  return [...new Set(items)].slice(0, maxItems);
+}
+
+function normalizeAspectRatioPolicy(value: unknown, label: string): AspectRatioPolicy | undefined {
+  if (value === undefined || value === null) return undefined;
+  if (!isObj(value)) throw new Error(label + ' aspectRatioPolicy 必须是对象。');
+  const mode = text(value.mode);
+  if (mode === 'fixed') {
+    const ratio = text(value.value) as AspectRatio;
+    if (!RATIOS.includes(ratio)) throw new Error(label + ' 固定画幅不受当前工作台支持。');
+    return { mode: 'fixed', value: ratio, reason: text(value.reason) || undefined };
+  }
+  if (mode === 'adaptive') {
+    const preferred = text(value.preferred) as AspectRatio;
+    const allowed = stringList(value.allowed, 4) as AspectRatio[] | undefined;
+    if (preferred && !RATIOS.includes(preferred)) throw new Error(label + ' 推荐画幅不受当前工作台支持。');
+    if (allowed?.some((ratio) => !RATIOS.includes(ratio))) throw new Error(label + ' allowed 包含不受支持的画幅。');
+    return {
+      mode: 'adaptive',
+      preferred: preferred || undefined,
+      allowed,
+      allowReframe: typeof value.allowReframe === 'boolean' ? value.allowReframe : undefined
+    };
+  }
+  if (mode === 'variants') {
+    const values = stringList(value.values, 4) as AspectRatio[] | undefined;
+    const preferred = text(value.preferred) as AspectRatio;
+    if (!values?.length || values.some((ratio) => !RATIOS.includes(ratio))) {
+      throw new Error(label + ' variants 必须声明至少一个当前工作台支持的画幅。');
+    }
+    if (preferred && !values.includes(preferred)) throw new Error(label + ' preferred 必须属于 variants。');
+    return {
+      mode: 'variants',
+      values,
+      preferred: preferred || undefined,
+      allowReframe: typeof value.allowReframe === 'boolean' ? value.allowReframe : undefined
+    };
+  }
+  throw new Error(label + ' aspectRatioPolicy.mode 只支持 adaptive / fixed / variants。');
+}
+
+function normalizeVisualGrammar(
+  value: unknown,
+  label: string
+): SceneVisualIntent | undefined {
+  if (value === undefined || value === null) return undefined;
+  if (!isObj(value)) throw new Error(label + ' visual grammar 必须是对象。');
+  const id = text(value.id);
+  if (!id) throw new Error(label + ' visual grammar 缺少开放式 id。');
+  const previewFidelity = text(value.previewFidelity);
+  if (previewFidelity && !['native', 'approximate', 'concept-only'].includes(previewFidelity)) {
+    throw new Error(label + ' previewFidelity 值无效。');
+  }
+  return {
+    id,
+    version: text(value.version) || undefined,
+    parameters: isObj(value.parameters) ? value.parameters : undefined,
+    requiredCapabilities: stringList(value.requiredCapabilities),
+    preferredRendererIds: stringList(value.preferredRendererIds),
+    fallbackRendererIds: stringList(value.fallbackRendererIds),
+    aspectRatioPolicy: normalizeAspectRatioPolicy(value.aspectRatioPolicy, label),
+    previewFidelity: previewFidelity
+      ? previewFidelity as VisualGrammarSelection['previewFidelity']
+      : undefined,
+    scenePurpose: text(value.scenePurpose) || undefined,
+    transitionIntent: text(value.transitionIntent) || undefined,
+    transitionDurationSec: Number.isFinite(Number(value.transitionDurationSec))
+      ? clamp(Number(value.transitionDurationSec), 0, 5)
+      : undefined
+  };
+}
+
 function normalizeScene(value: unknown, index: number, count: number): VibeScene {
   if (!isObj(value)) throw new Error('第 ' + (index + 1) + ' 镜不是有效对象。');
   const drawCode = text(value.drawCode);
@@ -70,6 +149,7 @@ function normalizeScene(value: unknown, index: number, count: number): VibeScene
     hudMetricDecimals: Number.isFinite(Number(value.hudMetricDecimals)) ? clamp(Number(value.hudMetricDecimals), 0, 4) : undefined,
     camera,
     visualType,
+    visualIntent: normalizeVisualGrammar(value.visualIntent, '第 ' + (index + 1) + ' 镜'),
     drawCode: drawCode || undefined,
     accentOverride: text(value.accentOverride) || undefined,
     beatIntensity: clamp(num(value.beatIntensity, 0.75), 0, 1),
@@ -137,6 +217,8 @@ function parsePreview(parsed: Obj): SeatCreativePreview {
       recommendedBpm: clamp(num(entry.recommendedBpm, 100), 45, 180),
       sampleScene: normalizeScene(entry.sampleScene, 0, 1),
       palettePreview,
+      skillIds: stringList(entry.skillIds, 12),
+      visualGrammar: normalizeVisualGrammar(entry.visualGrammar, '第 ' + (i + 1) + ' 个方向'),
       editorialThesis: text(entry.editorialThesis),
       audienceOutcome: text(entry.audienceOutcome),
       narrativeApproach: text(entry.narrativeApproach),

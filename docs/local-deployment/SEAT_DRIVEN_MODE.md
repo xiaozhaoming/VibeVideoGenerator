@@ -105,3 +105,19 @@ options 允许 2–4 个。每个方向必须提供 sampleScene；内容方向�
 ## 安全注意
 
 导入器只做结构校验和危险标识符的基础拦截；现有 drawCode 执行机制不是严格安全沙箱。因此只导入可信 AI 席位产出的 JSON，不要导入陌生来源的项目。
+
+
+## Creative System V2 扩展字段
+
+当前工作台继续兼容原来的 `creative-preview` 与完整 `VibeProject` JSON。新方案可以额外包含：
+
+- `skillIds`：所选择的专业 Skill ID 列表（开放式字符串）。
+- `visualGrammar`：开放式视觉语言 ID、版本、参数、requiredCapabilities、preferredRendererIds、fallbackRendererIds。
+- `sampleScene.visualIntent`：镜头级视觉意图和能力需求。
+- `aspectRatioPolicy`：局部 Skill 或 Grammar 的画幅偏好/约束。
+
+这些扩展字段不会自动安装 Skill 或增加新的渲染后端。当前已登记并实际存在的渲染能力仍只有 Canvas 2D；若指定 camera-3d、volumetric-light、physics-simulation 等尚未安装的能力，必须明确报告未匹配，不得假装已经渲染。
+
+详细协议与 Hermes 接力任务见：
+- [Creative System V2](../architecture/CREATIVE_SYSTEM_V2.md)
+- [Hermes V2 handoff](./HERMES-V2-HANDOFF.md)

@@ -760,22 +760,39 @@ export default function App() {
   const handleDownloadCreativeBrief = () => {
     const brief = {
       kind: 'creative-brief',
+      schemaVersion: 2,
       topic: topicInput.trim(),
       targetDurationSec,
       aspectRatio: null,
-      aspectRatioPolicy: '创意预览前不锁定画幅；预览阶段选择，成片后仍可重新输出其他受支持比例。',
+      aspectRatioPolicy: {
+        mode: 'creator-selects-at-preview',
+        availableOutputRatios: ['16:9', '9:16', '3:4', '1:1'],
+        allowPostExportReframe: true,
+        skillConstraintsAreScoped: true
+      },
       requestedPreviewOptions: 3,
+      visualSystemPolicy: {
+        grammarAndRendererAreIndependent: true,
+        grammarIdsAreOpenEnded: true,
+        rendererSelectionUsesCapabilities: true,
+        unavailableCapabilitiesMustBeReported: true,
+        neverSilentlyDowngradeAVisualIntent: true
+      },
       previewRequirements: [
         '提供 2–3 个真正不同的内容方向，而不是只更换配色。',
         '每个方向说明核心观点、观众价值、叙事方式、情绪落点和视觉方案。',
-        '每个方向提供一个可由当前 VibeFrame Renderer 执行的 sampleScene drawCode。',
+        '每个方向提供 visualGrammar：开放式 id、版本、参数、requiredCapabilities、preferredRendererIds、fallbackRendererIds。',
+        '每个场景可提供 visualIntent；它描述视觉意图与能力需求，不得把 grammar id 当作 renderer id。',
+        '当前工作台可执行的 Canvas 样片仍提供 sampleScene.drawCode；若目标需要未安装的后端，明确标注 previewFidelity 为 concept-only 或 approximate，不得假装已真实渲染。',
+        '每个方向声明 skillIds；Skill 自己的限制（例如特定画幅、无旁白）只能对该 Skill 生效，不得成为全局限制。',
         '给出适合的音乐风格建议与 AudioStyle ID；音乐 Demo 由工作台提供约 8 秒试听。',
         '输出 creative-preview JSON，供本地工作台导入。'
       ],
       finalProjectRequirements: [
         '待创作者确认方向和音乐后，再生成完整 VibeProject JSON。',
         '内容内核优先，效果服务于内核；不得为了固定镜头数或叙事模板牺牲内容。',
-        '先完成 Research Pack 与 Conceptual Architecture，再制定 Storyboard 和 Master Visual System。'
+        '先完成 Research Pack 与 Conceptual Architecture，再制定 Storyboard 和 Master Visual System。',
+        '新视觉后端必须声明所需能力；如果运行环境没有适配器，必须指出缺口并提出可选替代方案。'
       ]
     };
     const blob = new Blob([JSON.stringify(brief, null, 2)], { type: 'application/json' });
@@ -785,12 +802,13 @@ export default function App() {
     link.download = 'vibe-creative-brief.json';
     link.click();
     URL.revokeObjectURL(url);
-    showToast('success', '创作需求单已下载，可交给张三生成方向预览');
+    showToast('success', '创作需求单已下载，可交给外部 AI 席位生成方向预览');
   };
 
   const handleExportProductionApproval = (mock: MockStyleOption) => {
     const approval = {
       kind: 'production-approval',
+      schemaVersion: 2,
       topic: topicInput || project.topic,
       targetDurationSec,
       aspectRatio: project.aspectRatio,
@@ -802,6 +820,8 @@ export default function App() {
         audienceOutcome: mock.audienceOutcome || '',
         narrativeApproach: mock.narrativeApproach || '',
         visualDirection: mock.visualDirection,
+        skillIds: mock.skillIds ?? [],
+        visualGrammar: mock.visualGrammar ?? null,
         sampleScene: mock.sampleScene,
         themeId: mock.themeId,
         palettePreview: mock.palettePreview
@@ -816,7 +836,10 @@ export default function App() {
         '不要改变已确认的核心观点；发现事实问题时先标注并修正。',
         '先建立全片 Master Visual System，再生成镜头级 Scene Graph 和 drawCode。',
         '镜头数量、节奏与转场由内容决定，不套用固定起承转合。',
-        '工程 JSON 使用 VibeProject 结构并包含非空 scenes。'
+        'Visual Grammar 与 Renderer 必须解耦：按 requiredCapabilities 选择已安装后端，不得把视觉风格名称当成渲染器名称。',
+        'Skill 的固定画幅/无旁白/时长等约束只对已选择的该 Skill 生效；不能扩散为全局产品约束。',
+        '若当前工作台没有目标 Renderer Adapter，明确标注未实现的能力，不要静默降级或声称已完成。',
+        '工程 JSON 使用 VibeProject 结构并包含非空 scenes；可选携带 visualIntent 元数据。'
       ]
     };
     const blob = new Blob([JSON.stringify(approval, null, 2)], { type: 'application/json' });
@@ -826,7 +849,7 @@ export default function App() {
     link.download = 'vibe-production-approval.json';
     link.click();
     URL.revokeObjectURL(url);
-    showToast('success', '已导出制作确认单，请交给张三生成完整工程 JSON');
+    showToast('success', '已导出制作确认单，请交给外部 AI 席位生成完整工程 JSON');
   };
 
   // --- Instant Zero-LLM Timeline & Scene Operations ---

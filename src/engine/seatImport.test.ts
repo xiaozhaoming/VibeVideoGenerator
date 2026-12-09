@@ -38,3 +38,67 @@ test('rejects empty and unsafe project JSON', () => {
   assert.throws(() => parseSeatImport(JSON.stringify({ scenes: [] }), DEMO_PROJECT), /scenes/);
   assert.throws(() => parseSeatImport(JSON.stringify({ scenes: [{ headline: 'Unsafe', drawCode: 'fetch(\"https://example.com\")' }] }), DEMO_PROJECT), /禁止/);
 });
+
+test('imports open-ended Skill and visual grammar metadata without enum changes', () => {
+  const scene = {
+    durationSec: 4, headline: 'A visual example', subline: 'A scene',
+    visualType: 'procedural', beatIntensity: 0.6, visualProps: {},
+    visualIntent: {
+      id: 'studio/cinematic-symbolism',
+      requiredCapabilities: ['camera-3d', 'volumetric-light'],
+      preferredRendererIds: ['webgl-scene'],
+      fallbackRendererIds: ['canvas-2d'],
+      transitionIntent: 'dissolve'
+    }
+  };
+  const result = parseSeatImport(JSON.stringify({
+    kind: 'creative-preview',
+    topic: 'Example',
+    targetDurationSec: 60,
+    options: [
+      {
+        id: 'cinematic', name: 'Cinematic', themeId: 'obsidian-gold',
+        visualDirection: 'Symbolic space', hookConcept: 'A door',
+        recommendedBpm: 96, sampleScene: scene,
+        skillIds: ['studio/humanistic-storytelling'],
+        visualGrammar: {
+          id: 'studio/cinematic-symbolism',
+          requiredCapabilities: ['camera-3d', 'volumetric-light'],
+          preferredRendererIds: ['webgl-scene'],
+          aspectRatioPolicy: { mode: 'adaptive', allowed: ['9:16', '16:9'], allowReframe: true }
+        }
+      },
+      {
+        id: 'science', name: 'Science', themeId: 'cyan-blueprint',
+        visualDirection: 'Simulation', hookConcept: 'A fracture',
+        recommendedBpm: 104, sampleScene: {
+          ...scene,
+          visualIntent: { id: 'third-party/stress-map', requiredCapabilities: ['canvas-2d'] }
+        },
+        visualGrammar: { id: 'third-party/stress-map' }
+      }
+    ]
+  }), DEMO_PROJECT);
+
+  assert.equal(result.kind, 'creative-preview');
+  if (result.kind !== 'creative-preview') throw new Error('Expected preview');
+  assert.equal(result.preview.options[0].visualGrammar?.id, 'studio/cinematic-symbolism');
+  assert.deepEqual(result.preview.options[0].skillIds, ['studio/humanistic-storytelling']);
+  assert.equal(result.preview.options[0].sampleScene.visualIntent?.id, 'studio/cinematic-symbolism');
+  assert.equal(result.preview.options[0].sampleScene.visualIntent?.transitionIntent, 'dissolve');
+  assert.equal(result.preview.options[0].visualGrammar?.aspectRatioPolicy?.mode, 'adaptive');
+});
+
+test('rejects invalid grammar-local aspect-ratio constraints', () => {
+  const scene = {
+    durationSec: 4, headline: 'Preview', subline: 'Demo',
+    visualType: 'procedural', beatIntensity: 0.6, visualProps: {}
+  };
+  assert.throws(() => parseSeatImport(JSON.stringify({
+    kind: 'creative-preview', topic: 'Example',
+    options: [
+      { id: 'a', sampleScene: scene, visualGrammar: { id: 'x', aspectRatioPolicy: { mode: 'fixed', value: '4:5' } } },
+      { id: 'b', sampleScene: scene }
+    ]
+  }), DEMO_PROJECT), /固定画幅不受当前工作台支持/);
+});

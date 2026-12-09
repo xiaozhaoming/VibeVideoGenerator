@@ -1,0 +1,64 @@
+# Hermes 接力单：Creative System V2
+
+目标分支：`feat/creative-system-v2`  
+基线：`feat/local-seat-workbench-v1` 的远端提交 `23f6f250acab002959786da5145d311d47a7909d`。  
+请先比较本地工作树，不要覆盖张三/WorkBuddy 正在使用的本地目录。
+
+## 1. 接管前检查
+
+```bash
+git fetch origin
+git status --short
+git branch --show-current
+git log --oneline --decorate -8
+git switch --track -c feat/creative-system-v2 origin/feat/creative-system-v2
+```
+
+如果本地已经有同名分支，先核对 HEAD 和未提交改动；不要 reset、clean 或覆盖用户工作区。
+
+## 2. 本轮已落地内容
+
+- 新增开放式类型协议：SkillManifest、VisualGrammarManifest、RendererManifest、VisualGrammarSelection、SceneVisualIntent、CreativeSpecV2。
+- 新增版本化 SkillRegistry 与 VisualGrammarRegistry。
+- 新增基于 required capabilities、画幅、preferred/fallback renderer IDs 的 RendererRegistry。
+- 当前默认只登记真实存在的 `canvas-2d`，没有虚构 WebGL/3D/物理模拟已经上线。
+- VibeScene 与 MockStyleOption 增加可选视觉意图/Grammar 元数据，旧 JSON 仍兼容。
+- 增加测试覆盖风格 ID 开放性、能力匹配、回退、未匹配报告和 Skill 局部画幅限制。
+- 更新创作需求单和制作确认单协议，要求 Agent 不把风格和渲染后端绑定，也不把单个 Skill 的限制扩散为全局约束。
+
+## 3. 请你完成的本地验收
+
+```bash
+bun install
+bun run lint
+bun run test
+bun run build
+```
+
+重点手测：
+1. 原 V1 `creative-preview` JSON 能正常导入。
+2. 带 `skillIds`、`visualGrammar` 和 scene `visualIntent` 的新 JSON 能正常导入并再次导出确认单。
+3. 自定义 Grammar ID（例如 `studio/cinematic-symbolism`）不需要改 enum。
+4. 仅要求当前 Canvas 能力时，解析为 `canvas-2d`。
+5. 要求 `camera-3d` / `volumetric-light` 时，返回 unmatched 和缺失能力，不假装已渲染。
+6. 不选择 Vibe Knowledge Film Skill 时，项目不因它的 16:9 限制而锁定画幅。
+7. 原项目 9:16、16:9、3:4、1:1 的编辑和导出行为不回归。
+
+## 4. 不要越界
+
+- 不要为了“架构完整”立刻引入第二套完整时间轴/视频 DSL。
+- 不要把夜曲、寓言、电影化象征写成全局闭合枚举。
+- 不要把所有效果拆成独立插件；以共享状态、几何和运动关系决定组件边界。
+- 不要把注册表的能力描述当成渲染器执行器；本轮 RendererRegistry 是能力目录与解析器，不会自动加载代码。
+- 未实现和未验证的功能明确标注，不要写成已完成。
+
+## 5. 下一阶段建议
+
+在这轮 lint/test/build 和 UI 回归通过后，再做一个最小可执行适配器接口：
+- RendererAdapter：prepare / renderFrame 或 renderWindow / dispose。
+- SceneGraph 节点声明 visualIntent、资产依赖、局部时钟和转场意图。
+- Orchestrator 将每个节点分派到已注册 Adapter，统一回收帧/媒体输出。
+- 首个新后端优先挑 2.5D / WebGL 电影化象征；第二个做确定性裂纹/损伤模拟。
+- 同一个 20–30 秒 Benchmark 产出多个方案 Preview，用户比较后选，不只看静态图。
+
+先完成本地验证与发现的问题修复，再提交本分支，不合并 main，也不要改 PR #1 的目标分支。

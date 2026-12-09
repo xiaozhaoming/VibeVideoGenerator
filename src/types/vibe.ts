@@ -1,3 +1,5 @@
+import type { SceneVisualIntent, VisualGrammarSelection } from './creativeSystem';
+
 export type AspectRatio = '16:9' | '9:16' | '3:4' | '1:1';
 
 export type StyleThemeId =
@@ -111,6 +113,8 @@ export interface VibeScene {
   hudMetricDecimals?: number;
   camera?: CameraMotion;
   visualType: VisualModuleType;
+  /** Optional open-ended visual intent; legacy Canvas fields remain supported. */
+  visualIntent?: SceneVisualIntent;
   drawCode?: string; // Procedural JS Canvas 2D/3D drawing body: (ctx, v) => { ... }
   accentOverride?: string;
   beatIntensity: number; // 0 to 1
@@ -146,6 +150,9 @@ export interface MockStyleOption {
   recommendedBpm: number;
   sampleScene: VibeScene;
   palettePreview: [string, string, string];
+  /** Optional Skill/Grammar metadata; IDs are open-ended, not product enums. */
+  skillIds?: string[];
+  visualGrammar?: VisualGrammarSelection;
   editorialThesis?: string;
   audienceOutcome?: string;
   narrativeApproach?: string;
