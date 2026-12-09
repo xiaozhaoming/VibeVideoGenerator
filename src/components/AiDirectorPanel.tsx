@@ -1,19 +1,26 @@
 import { useState, useRef, useEffect } from 'react';
-import { Send, Layers, Wand2, AlertCircle } from 'lucide-react';
+import { Send, Layers, Wand2, AlertCircle, Loader2, Sparkles } from 'lucide-react';
+import { DURATION_PRESETS, getDurationToleranceSec, PACING_ARC_OPTIONS } from '../engine/beatMap';
 import { STARTER_TOPICS } from '../engine/presets';
-import type { ChatMessage, StudioStage, VibeScene } from '../types/vibe';
+import type { ChatMessage, PacingArc, StudioStage, VibeScene } from '../types/vibe';
 
 interface AiDirectorPanelProps {
   stage: StudioStage;
   messages: ChatMessage[];
   topicInput: string;
+  targetDurationSec: number;
+  pacingArc: PacingArc;
   onChangeTopicInput: (val: string) => void;
+  onChangeTargetDuration: (sec: number) => void;
+  onChangePacingArc: (arc: PacingArc) => void;
   selectedScene: VibeScene | null;
   selectedSceneIndex: number;
   isBusy: boolean;
+  activeTaskLabel?: string | null;
   errorMessage: string | null;
   onDismissError: () => void;
   onSendChat: (text: string) => Promise<void>;
+  onOpenFixedStyles: () => void;
   onGenerateMocks: () => Promise<void>;
   onPatchScene: (feedback: string) => Promise<void>;
 }
@@ -29,16 +36,23 @@ export function AiDirectorPanel({
   stage,
   messages,
   topicInput,
+  targetDurationSec,
+  pacingArc,
   onChangeTopicInput,
+  onChangeTargetDuration,
+  onChangePacingArc,
   selectedScene,
   selectedSceneIndex,
   isBusy,
+  activeTaskLabel,
   errorMessage,
   onDismissError,
   onSendChat,
+  onOpenFixedStyles,
   onGenerateMocks,
   onPatchScene,
 }: AiDirectorPanelProps) {
+  const toleranceSec = getDurationToleranceSec(targetDurationSec);
   const [chatInput, setChatInput] = useState('');
   const [patchInput, setPatchInput] = useState('');
   const scrollRef = useRef<HTMLDivElement | null>(null);
@@ -68,7 +82,7 @@ export function AiDirectorPanel({
   return (
     <aside
       aria-label="AI 导演协作区"
-      className="w-full lg:w-[330px] xl:w-[360px] shrink-0 border-b lg:border-b-0 lg:border-r border-white/10 bg-[#0E1118] flex flex-col min-h-0"
+      className="w-full lg:w-[295px] xl:w-[320px] shrink-0 border-b lg:border-b-0 lg:border-r border-white/10 bg-[#0E1118] flex flex-col min-h-0"
     >
       {/* Topic Input Header */}
       <div className="p-4 border-b border-white/10 space-y-3">
@@ -105,16 +119,90 @@ export function AiDirectorPanel({
           ))}
         </div>
 
-        {/* Step 2 CTA: Generate 3 Mock Styles before deep processing */}
-        <button
-          type="button"
-          disabled={isBusy || !topicInput.trim()}
-          onClick={() => void onGenerateMocks()}
-          className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg bg-white/[0.08] hover:bg-white/[0.14] border border-amber-400/35 text-amber-200 text-xs font-semibold transition-colors whitespace-nowrap disabled:opacity-45"
-        >
-          <Layers className="w-3.5 h-3.5" aria-hidden="true" />
-          <span>{stage === 'mock_styles' ? '重新生成 3 套 Mock 风格图' : '生成 3 套 Mock 风格图预览'}</span>
-        </button>
+        {/* Concise Spec Confirmation (Target Duration + Pacing Arc) */}
+        <div className="rounded-lg bg-[#121621] border border-white/8 p-2.5 space-y-2">
+          <div className="flex items-center justify-between gap-2 text-[11px]">
+            <span className="font-semibold text-slate-300">成片时长规格</span>
+            <span className="font-mono-tabular text-amber-300">
+              {targetDurationSec}s ±{toleranceSec}s
+            </span>
+          </div>
+          <div role="group" aria-label="目标视频时长" className="grid grid-cols-5 gap-1">
+            {DURATION_PRESETS.map((preset) => {
+              const active = targetDurationSec === preset.sec;
+              return (
+                <button
+                  key={preset.sec}
+                  type="button"
+                  disabled={isBusy}
+                  onClick={() => onChangeTargetDuration(preset.sec)}
+                  aria-pressed={active}
+                  title={`目标 ${preset.label}（误差 ±${preset.toleranceSec}s，约 ${preset.recommendedScenes} 镜）`}
+                  className={`py-1 rounded text-[11px] font-medium transition-colors whitespace-nowrap disabled:opacity-50 ${
+                    active
+                      ? 'bg-amber-500 text-slate-950 font-semibold'
+                      : 'bg-white/[0.04] hover:bg-white/[0.1] text-slate-300'
+                  }`}
+                >
+                  {preset.label}
+                </button>
+              );
+            })}
+          </div>
+          <div role="group" aria-label="叙事节奏弧线" className="grid grid-cols-3 gap-1">
+            {PACING_ARC_OPTIONS.map((arc) => {
+              const active = pacingArc === arc.id;
+              return (
+                <button
+                  key={arc.id}
+                  type="button"
+                  disabled={isBusy}
+                  onClick={() => onChangePacingArc(arc.id)}
+                  aria-pressed={active}
+                  title={arc.hint}
+                  className={`py-1 rounded text-[11px] transition-colors whitespace-nowrap disabled:opacity-50 ${
+                    active
+                      ? 'bg-white/15 border border-amber-400/50 text-amber-200 font-semibold'
+                      : 'bg-white/[0.03] border border-transparent hover:bg-white/[0.08] text-slate-400'
+                  }`}
+                >
+                  {arc.label}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Instant fixed style switcher + optional AI hook adaptation */}
+        <div className="space-y-1.5">
+          <button
+            type="button"
+            onClick={onOpenFixedStyles}
+            className="w-full inline-flex items-center justify-center gap-2 px-3.5 py-2 rounded-lg bg-white/[0.08] hover:bg-white/[0.14] border border-amber-400/35 text-amber-200 text-xs font-semibold transition-colors whitespace-nowrap"
+          >
+            <Layers className="w-3.5 h-3.5" aria-hidden="true" />
+            <span>秒开对比 5 套固定风格 &amp; 配乐</span>
+          </button>
+          <button
+            type="button"
+            disabled={isBusy || !topicInput.trim()}
+            onClick={() => void onGenerateMocks()}
+            className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg bg-white/[0.03] hover:bg-white/[0.08] border border-white/10 text-slate-300 text-[11px] font-medium transition-colors whitespace-nowrap disabled:opacity-45"
+          >
+            {isBusy ? (
+              <Loader2 className="w-3 h-3 animate-spin text-amber-400" aria-hidden="true" />
+            ) : (
+              <Sparkles className="w-3 h-3 text-amber-400" aria-hidden="true" />
+            )}
+            <span>
+              {isBusy
+                ? activeTaskLabel || '正在处理中...'
+                : stage === 'mock_styles'
+                  ? '用 AI 刷新风格卡片钩子文案'
+                  : '或用 AI 定制 3 套钩子预览'}
+            </span>
+          </button>
+        </div>
       </div>
 
       {/* Error banner if API fails */}
@@ -207,8 +295,12 @@ export function AiDirectorPanel({
               aria-label="应用局部修改"
               className="px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-semibold whitespace-nowrap disabled:opacity-45 inline-flex items-center gap-1"
             >
-              <Wand2 className="w-3.5 h-3.5" aria-hidden="true" />
-              <span>改这镜</span>
+              {isBusy ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
+              ) : (
+                <Wand2 className="w-3.5 h-3.5" aria-hidden="true" />
+              )}
+              <span>{isBusy ? '修改中' : '改这镜'}</span>
             </button>
           </form>
         </div>
@@ -230,7 +322,11 @@ export function AiDirectorPanel({
           aria-label="发送消息"
           className="px-3 py-2 rounded-lg bg-white/10 hover:bg-white/20 text-slate-100 text-xs font-medium transition-colors disabled:opacity-40 shrink-0"
         >
-          <Send className="w-4 h-4" aria-hidden="true" />
+          {isBusy ? (
+            <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
+          ) : (
+            <Send className="w-4 h-4" aria-hidden="true" />
+          )}
         </button>
       </form>
     </aside>

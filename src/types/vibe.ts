@@ -75,6 +75,27 @@ export interface SceneVisualProps {
 
 export type SceneAudioMode = 'normal' | 'accelerando' | 'hush' | 'sunrise-major';
 
+export type PacingArc = 'classic-arc' | 'steady-deep' | 'fast-kinetic';
+
+export interface BeatMapCue {
+  timeSec: number;
+  barIndex: number;
+  beatInBar: number;
+  sceneIndex: number;
+  isDownbeat: boolean;
+  isSceneCut: boolean;
+  audioMode: SceneAudioMode;
+}
+
+export interface BeatMapData {
+  totalDurationSec: number;
+  beatTimesSec: number[];
+  barBoundariesSec: number[];
+  cues: BeatMapCue[];
+  totalBars: number;
+  source: 'synthesized' | 'custom-audio';
+}
+
 export interface VibeScene {
   id: string;
   role: SceneRole;
@@ -106,6 +127,10 @@ export interface VibeProject {
   themeId: StyleThemeId;
   audioStyleId?: AudioStyleId;
   bpm: number;
+  targetDurationSec?: number;
+  pacingArc?: PacingArc;
+  etherealVocal?: boolean;
+  customBeatTimesSec?: number[];
   factsSummary: string[];
   scenes: VibeScene[];
   updatedAt: number;

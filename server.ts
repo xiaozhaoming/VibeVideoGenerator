@@ -5,6 +5,14 @@ import { fileURLToPath } from 'url';
 import { createServer as createViteServer } from 'vite';
 import { GoogleGenAI, ThinkingLevel, Type } from '@google/genai';
 import { SkillRegistry, type SkillTarget } from './server/skillRegistry.js';
+import { formatGeminiApiError, generateContentWithRetry } from './server/geminiResilience.js';
+import {
+  clampTargetDurationSec,
+  getDurationToleranceSec,
+  quantizeScenesToBeatMap,
+  recommendSceneCountForDuration,
+} from './src/engine/beatMap.js';
+import type { PacingArc, VibeScene } from './src/types/vibe.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -30,9 +38,8 @@ function getAiClient(): GoogleGenAI {
 
 function handleApiError(res: express.Response, err: unknown, fallbackMsg: string) {
   console.error('[AI API Error]', err);
-  const message = err instanceof Error ? err.message : fallbackMsg;
-  const status = message.includes('GEMINI_API_KEY') ? 503 : 500;
-  res.status(status).json({ error: message });
+  const formatted = formatGeminiApiError(err, fallbackMsg);
+  res.status(formatted.status).json({ error: formatted.message, retryable: formatted.retryable });
 }
 
 const sceneVisualPropsSchema = {
@@ -184,10 +191,18 @@ async function startServer() {
   // 1. AI Director Conversational Planning Endpoint
   app.post('/api/ai/chat', async (req, res) => {
     try {
-      const { message, history = [], currentTopic = '' } = req.body as {
+      const {
+        message,
+        history = [],
+        currentTopic = '',
+        targetDurationSec = 60,
+        pacingArc = 'classic-arc',
+      } = req.body as {
         message: string;
         history?: Array<{ role: 'user' | 'assistant'; content: string }>;
         currentTopic?: string;
+        targetDurationSec?: number;
+        pacingArc?: PacingArc;
       };
 
       if (!message || !message.trim()) {
@@ -195,24 +210,28 @@ async function startServer() {
         return;
       }
 
+      const safeDur = clampTargetDurationSec(targetDurationSec);
+      const tolSec = getDurationToleranceSec(safeDur);
+      const recScenes = recommendSceneCountForDuration(safeDur, pacingArc);
+
       const ai = getAiClient();
       const historyContext = history
         .slice(-8)
         .map((m) => `${m.role === 'user' ? '创作者' : 'AI导演'}: ${m.content}`)
         .join('\n');
 
-      const response = await ai.models.generateContent({
+      const response = await generateContentWithRetry(ai, {
         model: MODEL_NAME,
-        contents: `当前主题上下文：${currentTopic || '待确认'}\n历史对话：\n${historyContext}\n\n创作者最新输入：${message}`,
+        contents: `当前主题上下文：${currentTopic || '待确认'}\n当前目标成片规格：约 ${safeDur} 秒（允许 ±${tolSec}s 误差，建议 ${recScenes} 镜，节奏弧线 ${pacingArc}）\n历史对话：\n${historyContext}\n\n创作者最新输入：${message}`,
         config: {
           thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
           systemInstruction: skillRegistry.composeSystemPrompt(
             'chat',
             `你是“VibeFrame Studio”的内置 AI 导演，专精于《西方文明 / Prometheus》风格的【无旁白 · 矢量蓝图 · 卡点科普短视频】。
 工作准则：
-1. 本工作台【不做人声旁白】，完全依靠无边界矢量/3D线框动态绘图 + 极简印记排版 + 连续演化刻度 + 卡点电子节奏叙事。
-2. 正式成片前，先引导确认选题切入与核心史实，并输出【3 套不同风格的 Mock 预览图】供创作者挑选，再深加工成片。
-3. 请用干练、有审美的中文与用户讨论：提炼 1 个反常识钩子、核查 3-4 条带年份/出处的事实要点。reply 控制在 180 字以内。`
+1. 本工作台【不做人声旁白】，完全依靠无边界矢量/3D线框动态绘图 + 极简印记排版 + 连续演化刻度 + 卡点配乐（含弦乐与无字空灵人声合唱）叙事。
+2. 遵循【先定叙事骨架与时长规格 → 再据画定乐定拍 → 最后分镜视觉卡点落地】的三步工作流。
+3. 请用干练、有审美的中文与用户讨论：提炼 1 个反常识钩子、核查 3-4 条带年份/出处的事实要点，并只做1次简明规格确认（提示创作者可在左侧确认目标时长：30秒/1分钟/2分钟/3分钟/最长5分钟，以及叙事节奏，不问过多过细参数）。reply 控制在 190 字以内。`
           ),
           responseMimeType: 'application/json',
           responseSchema: {
@@ -221,7 +240,7 @@ async function startServer() {
               reply: { type: Type.STRING, description: 'Concise director reply in Chinese' },
               readyForMocks: {
                 type: Type.BOOLEAN,
-                description: 'True if topic is clear enough to generate 3 Mock style previews',
+                description: 'True if topic is clear enough to proceed to styles & generation',
               },
               extractedTopic: { type: Type.STRING, description: 'Refined short topic title' },
               verifiedFacts: {
@@ -242,7 +261,32 @@ async function startServer() {
     }
   });
 
-  // 2. Generate 3 Distinct MOCK Style Previews with Bespoke Procedural Draw Code
+  // 2. Generate 3 Distinct MOCK Style Previews (Fast Mode: ThinkingLevel.LOW, optional drawCode so theme blueprints render instantaneously)
+  const mockSampleSceneSchema = {
+    type: Type.OBJECT,
+    properties: {
+      id: { type: Type.STRING },
+      role: { type: Type.STRING },
+      durationSec: { type: Type.NUMBER },
+      eraLabel: { type: Type.STRING, description: 'Short uppercase era/chapter stamp e.g. 1865 AD · BOLTZMANN' },
+      headline: { type: Type.STRING, description: 'Punchy hook headline, max 14 Chinese characters' },
+      subline: { type: Type.STRING, description: 'Supporting subline, max 22 Chinese characters' },
+      highlightKeyword: { type: Type.STRING },
+      footnote: { type: Type.STRING },
+      hudMetricLabel: { type: Type.STRING },
+      hudMetricStart: { type: Type.NUMBER },
+      hudMetricEnd: { type: Type.NUMBER },
+      visualType: { type: Type.STRING, description: 'Use "procedural"' },
+      beatIntensity: { type: Type.NUMBER },
+      drawCode: {
+        type: Type.STRING,
+        description:
+          'Optional concise 3-6 line Canvas snippet using v.cx, v.cy, v.u, v.p, v.t, v.accent, v.drawCircleArc, v.drawTicks, v.drawPath. Leave empty to use built-in theme 3D wireframe blueprint.',
+      },
+    },
+    required: ['id', 'role', 'durationSec', 'eraLabel', 'headline', 'subline', 'visualType', 'beatIntensity'],
+  };
+
   app.post('/api/ai/generate-mocks', async (req, res) => {
     try {
       const { topic, discussionSummary = '', feedback = '' } = req.body as {
@@ -257,17 +301,18 @@ async function startServer() {
       }
 
       const ai = getAiClient();
-      const response = await ai.models.generateContent({
+      const response = await generateContentWithRetry(ai, {
         model: MODEL_NAME,
         contents: `选题主题：${topic}\n策划讨论摘要：${discussionSummary}\n${feedback ? `创作者对上一轮 Mock 的调整意见：${feedback}` : ''}`,
         config: {
-          thinkingConfig: { thinkingLevel: ThinkingLevel.MEDIUM },
+          thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
           systemInstruction: skillRegistry.composeSystemPrompt(
             'generate-mocks',
-            `你是视觉总导演。请在正式生产完整视频之前，为选题设计【3 套视觉风格截然不同的 Mock 预览方案】供创作者对比确认。
-可用 themeId 仅限：obsidian-gold（黑金史诗线稿）、cyan-blueprint（深空数理蓝图）、editorial-paper（达芬奇羊皮纸手稿）、dark-math、kinetic-pulse（请选 3 个不同 themeId，推荐前三个对比最强烈）。
-每套 Mock 的 sampleScene 必须包含针对当前主题定制的、无语法错误的 \`drawCode\`！
-${DRAW_CODE_GUIDE}`
+            `你是视觉总导演。请快速输出【3 套视觉风格截然不同的 Mock 预览方案】供创作者对比挑选（选定风格后再深加工完整 6 镜动画）。
+要求：
+1. 3 套必须分别使用不同 themeId：obsidian-gold（黑金史诗线稿）、cyan-blueprint（深空数理蓝图）、editorial-paper（达芬奇手稿蚀刻）。
+2. 为每套定制极具吸引力的中文开场钩子标题（headline <= 14字）、副标题（<= 22字）、时代印记（eraLabel）与推荐 BPM。
+3. 为保持响应极速稳定，sampleScene.drawCode 可留空（前端将自动加载对应主题的 3D 线框母版），或只写 3~5 行精简几何描边代码（drawPath 坐标使用 [[x,y],...] 二维数组）。`
           ),
           responseMimeType: 'application/json',
           responseSchema: {
@@ -284,7 +329,7 @@ ${DRAW_CODE_GUIDE}`
                     visualDirection: { type: Type.STRING },
                     hookConcept: { type: Type.STRING },
                     recommendedBpm: { type: Type.INTEGER },
-                    sampleScene: sceneSchema,
+                    sampleScene: mockSampleSceneSchema,
                   },
                   required: [
                     'id',
@@ -310,7 +355,7 @@ ${DRAW_CODE_GUIDE}`
     }
   });
 
-  // 3. Deep-Process Confirmed Mock Style into Full 6-Scene Procedural Video DSL
+  // 3. Deep-Process Confirmed Style & Target Duration into Quantized Multi-Scene Procedural Video DSL
   app.post('/api/ai/generate-project', async (req, res) => {
     try {
       const {
@@ -319,19 +364,37 @@ ${DRAW_CODE_GUIDE}`
         factsSummary = [],
         aspectRatio = '16:9',
         discussionSummary = '',
+        targetDurationSec = 30,
+        pacingArc = 'classic-arc',
       } = req.body as {
         topic: string;
         selectedMock: { name: string; themeId: string; visualDirection: string; hookConcept: string; recommendedBpm: number };
         factsSummary?: string[];
         aspectRatio?: string;
         discussionSummary?: string;
+        targetDurationSec?: number;
+        pacingArc?: PacingArc;
       };
 
+      const safeDur = clampTargetDurationSec(targetDurationSec);
+      const tolSec = getDurationToleranceSec(safeDur);
+      const sceneCount = recommendSceneCountForDuration(safeDur, pacingArc);
+      const avgSceneSec = Number((safeDur / sceneCount).toFixed(1));
+      const arcInstruction =
+        pacingArc === 'steady-deep'
+          ? '稳态深挖：各镜时长相对从容均匀，中段充分展开几何隐喻与公式推导。'
+          : pacingArc === 'fast-kinetic'
+            ? '高频卡点：多镜切换犀利紧凑，中后段使用 accelerando 与较高的 tempoScale (1.1~1.3)。'
+            : '起承转合：hook 稳健定锚 (tempoScale 0.85~0.95) -> analogy 推进 -> core 渐快/高潮爆发 -> 倒数第二镜可用 hush 停顿留白 -> outro 用 sunrise-major 破晓大调收束。';
+
       const ai = getAiClient();
-      const response = await ai.models.generateContent({
+      const response = await generateContentWithRetry(ai, {
         model: MODEL_NAME,
         contents: `选题：${topic}
-已确认 Mock 风格：${selectedMock.name} (themeId: ${selectedMock.themeId}, BPM: ${selectedMock.recommendedBpm})
+目标总时长：${safeDur} 秒（允许范围 ${safeDur - tolSec}s ~ ${safeDur + tolSec}s）
+规划分镜数：精确生成 ${sceneCount} 镜（平均每镜约 ${avgSceneSec} 秒）
+叙事节奏弧线：${pacingArc}（${arcInstruction}）
+已确认风格：${selectedMock.name} (themeId: ${selectedMock.themeId}, BPM: ${selectedMock.recommendedBpm})
 视觉方向：${selectedMock.visualDirection}
 开场创意：${selectedMock.hookConcept}
 讨论上下文：${discussionSummary}
@@ -341,14 +404,11 @@ ${DRAW_CODE_GUIDE}`
           thinkingConfig: { thinkingLevel: ThinkingLevel.MEDIUM },
           systemInstruction: skillRegistry.composeSystemPrompt(
             'generate-project',
-            `你是 VIBE 知识大赏总编导兼程序化视觉工程师。用户已确认 Mock 风格，请深加工生成一套【6 镜无旁白纪录片级卡点视频工程】。
-结构要求：
-- 6 镜连贯推进（hook -> analogy -> analogy -> core -> core -> outro），每镜 4~6 秒。
-- 每一镜都必须有专属定制、视觉丰富、有 3D 线框或精密几何演化的 \`drawCode\`，禁止6镜长得一样！
-- 设置连贯递增的 \`hudMetricLabel\`（如 K-INDEX / ENTROPY / BITS）和 \`hudMetricStart\` -> \`hudMetricEnd\`，让底部刻度尺像《西方文明》一样全片连续演化。
-- 设置合理的 \`camera\`（如 startZoom: 0.94, endZoom: 1.08, panX: 0.015, panY: -0.01）实现持续推拉运镜。
-- 可选为各镜标注动态节奏 \`tempoScale\`（如 0.85 -> 1.0 -> 1.25 阶跃加速）与声学模式 \`audioMode\`（\`normal\` / \`accelerando\` / \`hush\` / \`sunrise-major\`）。
-- headline <= 14字，subline <= 22字，提供 \`highlightKeyword\` 和真实 \`footnote\`。
+            `你是 VIBE 知识大赏总编导兼程序化视觉工程师。请严格遵循三步工作流生成【${sceneCount} 镜、总时长约 ${safeDur} 秒（±${tolSec}s）的无旁白纪录片级卡点视频工程】：
+Step 1（叙事骨架）：规划连续的 ${sceneCount} 个镜头（以 hook 开篇、多个 analogy 与 core 递进演化、outro 收束），每镜标注合理的 durationSec（约 ${Math.max(3.5, avgSceneSec - 1.5)} ~ ${Math.min(22, avgSceneSec + 2.5)} 秒，总和接近 ${safeDur} 秒）。
+Step 2（据画定乐定拍）：按 ${arcInstruction} 为各镜设置 \`tempoScale\`（0.82~1.32）与声学模式 \`audioMode\`（\`normal\` / \`accelerando\` / \`hush\` / \`sunrise-major\`），后端音乐引擎将依据这些标点生成多乐器弦乐+空灵无字人声配乐与节拍表。
+Step 3（视觉蓝图落地）：每一镜都必须编写专属定制、互不雷同的 \`drawCode\`（3D 线框/天体轨/粒子/波函数/双螺旋/柱廊随 v.p 渐进生长）；设置连贯递增的 \`hudMetricLabel\` 与 \`hudMetricStart\` -> \`hudMetricEnd\`；配置 \`camera\` 持续推拉运镜。
+文案规范：headline <= 14字，subline <= 22字，提供 \`highlightKeyword\` 和真实 \`footnote\`。
 ${DRAW_CODE_GUIDE}`
           ),
           responseMimeType: 'application/json',
@@ -365,8 +425,26 @@ ${DRAW_CODE_GUIDE}`
         },
       });
 
-      const parsed = JSON.parse((response.text ?? '{}').trim());
-      res.json(parsed);
+      const parsed = JSON.parse((response.text ?? '{}').trim()) as {
+        title?: string;
+        bpm?: number;
+        factsSummary?: string[];
+        scenes?: VibeScene[];
+      };
+      const effectiveBpm = Number(parsed.bpm) || selectedMock.recommendedBpm || 110;
+      const quantizedScenes = Array.isArray(parsed.scenes)
+        ? quantizeScenesToBeatMap(parsed.scenes, effectiveBpm, {
+            targetDurationSec: safeDur,
+            toleranceSec: tolSec,
+          })
+        : [];
+      res.json({
+        ...parsed,
+        bpm: effectiveBpm,
+        targetDurationSec: safeDur,
+        pacingArc,
+        scenes: quantizedScenes,
+      });
     } catch (err) {
       handleApiError(res, err, '深加工生成完整视频工程失败');
     }
@@ -388,7 +466,7 @@ ${DRAW_CODE_GUIDE}`
       }
 
       const ai = getAiClient();
-      const response = await ai.models.generateContent({
+      const response = await generateContentWithRetry(ai, {
         model: MODEL_NAME,
         contents: `项目主题：${topic}（风格：${themeId}）
 当前选中分镜 JSON：
@@ -431,7 +509,7 @@ ${DRAW_CODE_GUIDE}`
       const ai = getAiClient();
       const summary = project.scenes.map((s, i) => `${i + 1}. ${s.headline} (${s.subline})`).join('\n');
 
-      const response = await ai.models.generateContent({
+      const response = await generateContentWithRetry(ai, {
         model: MODEL_NAME,
         contents: `视频标题：${project.title}\n主题：${project.topic}\n分镜梗概：\n${summary}`,
         config: {

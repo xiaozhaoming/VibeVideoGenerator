@@ -1,5 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AiDirectorPanel } from './components/AiDirectorPanel';
+import {
+  ActivityFeedbackBanner,
+  type ActiveTaskState,
+  type ToastState,
+} from './components/ActivityFeedbackBanner';
 import { CanvasStage } from './components/CanvasStage';
 import { ExportModal } from './components/ExportModal';
 import { MockStyleGallery } from './components/MockStyleGallery';
@@ -15,16 +20,23 @@ import {
   updateSceneInProject,
 } from './engine/layout';
 import {
+  buildFixedStyleOptions,
   DEMO_MOCK_STYLES,
   DEMO_PROJECT,
   STYLE_THEMES,
 } from './engine/presets';
+import {
+  getDurationToleranceSec,
+  quantizeScenesToBeatMap,
+  recommendSceneCountForDuration,
+} from './engine/beatMap';
 import { getRecommendedAudioStyleForTheme } from './engine/audioStyles';
 import type {
   AspectRatio,
   AudioStyleId,
   ChatMessage,
   MockStyleOption,
+  PacingArc,
   PublishPackage,
   StudioStage,
   StyleThemeId,
@@ -60,6 +72,32 @@ function loadSavedProject(): VibeProject {
   return DEMO_PROJECT;
 }
 
+async function parseApiResponse<T = Record<string, unknown>>(
+  res: Response,
+  fallbackMsg: string
+): Promise<T> {
+  const raw = await res.text();
+  let data: Record<string, unknown> = {};
+  if (raw) {
+    try {
+      data = JSON.parse(raw) as Record<string, unknown>;
+    } catch {
+      const compact = raw.replace(/\s+/g, ' ').trim().slice(0, 80);
+      if (!res.ok) {
+        throw new Error(`${fallbackMsg}（HTTP ${res.status}）`);
+      }
+      throw new Error(
+        `服务器返回了非 JSON 响应（HTTP ${res.status}${compact ? `，片段: ${compact}` : ''}），请稍后重试。`
+      );
+    }
+  }
+  if (!res.ok) {
+    const errMsg = typeof data.error === 'string' && data.error.trim() ? data.error : fallbackMsg;
+    throw new Error(errMsg);
+  }
+  return data as T;
+}
+
 export default function App() {
   const [stage, setStage] = useState<StudioStage>('studio');
   const [project, setProject] = useState<VibeProject>(() => loadSavedProject());
@@ -76,6 +114,12 @@ export default function App() {
     () => project.audioStyleId ?? 'monument-valley'
   );
   const [auditioningStyleId, setAuditioningStyleId] = useState<AudioStyleId | null>(null);
+  const [targetDurationSec, setTargetDurationSec] = useState<number>(
+    () => project.targetDurationSec ?? 30
+  );
+  const [pacingArc, setPacingArc] = useState<PacingArc>(
+    () => project.pacingArc ?? 'classic-arc'
+  );
 
   const [selectedSceneId, setSelectedSceneId] = useState<string>(
     () => project.scenes[0]?.id ?? ''
@@ -88,12 +132,63 @@ export default function App() {
 
   const [publishPack, setPublishPack] = useState<PublishPackage | null>(null);
   const [exportOpen, setExportOpen] = useState<boolean>(false);
+  const [isCanvasExpanded, setIsCanvasExpanded] = useState<boolean>(false);
   const [isBusy, setIsBusy] = useState<boolean>(false);
+  const [activeTask, setActiveTask] = useState<ActiveTaskState | null>(null);
+  const [toast, setToast] = useState<ToastState | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   const audioEngineRef = useRef<VibeAudioEngine | null>(null);
   const currentTimeRef = useRef<number>(currentTime);
   currentTimeRef.current = currentTime;
+  const toastTimerRef = useRef<number | null>(null);
+
+  const showToast = useCallback((type: ToastState['type'], message: string) => {
+    if (toastTimerRef.current) {
+      window.clearTimeout(toastTimerRef.current);
+    }
+    setToast({ id: Date.now(), type, message });
+    toastTimerRef.current = window.setTimeout(() => {
+      setToast(null);
+    }, 3600);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current) {
+        window.clearTimeout(toastTimerRef.current);
+      }
+    };
+  }, []);
+
+  const runTrackedTask = useCallback(
+    async (
+      id: string,
+      label: string,
+      steps: string[],
+      fn: () => Promise<string | void>
+    ) => {
+      const startedAt = Date.now();
+      setErrorMessage(null);
+      setIsBusy(true);
+      setActiveTask({ id, label, steps, startedAt });
+      try {
+        const successMsg = await fn();
+        const elapsed = ((Date.now() - startedAt) / 1000).toFixed(1);
+        if (successMsg) {
+          showToast('success', `${successMsg}（${elapsed}s）`);
+        }
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : '操作失败，请稍后重试';
+        setErrorMessage(msg);
+        showToast('error', msg);
+      } finally {
+        setActiveTask(null);
+        setIsBusy(false);
+      }
+    },
+    [showToast]
+  );
 
   useEffect(() => {
     if (!audioEngineRef.current) {
@@ -200,11 +295,16 @@ export default function App() {
       const activeMock = mocks.find((m) => m.id === selectedMockId);
       const auditionBpm =
         stage === 'mock_styles' && activeMock ? activeMock.recommendedBpm : project.bpm;
-      audioEngineRef.current.auditionStyle(styleId, auditionBpm, () => {
-        setAuditioningStyleId((curr) => (curr === styleId ? null : curr));
-      });
+      audioEngineRef.current.auditionStyle(
+        styleId,
+        auditionBpm,
+        () => {
+          setAuditioningStyleId((curr) => (curr === styleId ? null : curr));
+        },
+        { etherealVocal: project.etherealVocal !== false }
+      );
     },
-    [auditioningStyleId, isMuted, mocks, selectedMockId, stage, project.bpm]
+    [auditioningStyleId, isMuted, mocks, selectedMockId, stage, project.bpm, project.etherealVocal]
   );
 
   const handleToggleMute = () => {
@@ -235,6 +335,16 @@ export default function App() {
       }
       const info = await audioEngineRef.current.loadCustomAudioFile(file);
       setCustomAudioName(info.name);
+      setProject((prev) => ({
+        ...prev,
+        bpm: info.estimatedBpm || prev.bpm,
+        customBeatTimesSec: info.beatTimesSec,
+        updatedAt: Date.now(),
+      }));
+      showToast(
+        'success',
+        `已识别 ${info.beatTimesSec.length} 个音频鼓点（约 ${info.estimatedBpm} BPM），可点击「小节磁吸对齐」锁定切镜`
+      );
     } catch {
       setErrorMessage('音频文件解码失败，请上传常见 MP3 / WAV / M4A 格式。');
     }
@@ -243,7 +353,56 @@ export default function App() {
   const handleClearAudio = () => {
     audioEngineRef.current?.clearCustomAudio();
     setCustomAudioName(null);
+    setProject((prev) => ({ ...prev, customBeatTimesSec: undefined, updatedAt: Date.now() }));
   };
+
+  const handleOpenFixedStyles = useCallback(() => {
+    setIsPlaying(false);
+    setIsCanvasExpanded(false);
+    const fixed = buildFixedStyleOptions(project, topicInput);
+    setMocks(fixed);
+    const matched = fixed.find((m) => m.themeId === project.themeId);
+    if (matched) setSelectedMockId(matched.id);
+    setStage('mock_styles');
+    showToast('info', '已加载 5 套固定风格母版（秒切零等待）');
+  }, [project, topicInput, showToast]);
+
+  const handleStageSwitch = useCallback(
+    (nextStage: StudioStage) => {
+      if (nextStage === 'mock_styles') {
+        handleOpenFixedStyles();
+        return;
+      }
+      setStage(nextStage);
+    },
+    [handleOpenFixedStyles]
+  );
+
+  const handleSelectMockCard = useCallback(
+    (mock: MockStyleOption) => {
+      setSelectedMockId(mock.id);
+      if (STYLE_THEMES[mock.themeId] && project.themeId !== mock.themeId) {
+        setProject((prev) => ({ ...prev, themeId: mock.themeId, updatedAt: Date.now() }));
+      }
+      showToast('info', `已选中「${mock.name}」`);
+    },
+    [project.themeId, showToast]
+  );
+
+  const handleApplyStyleToStudio = useCallback(
+    (mock: MockStyleOption) => {
+      const nextThemeId = STYLE_THEMES[mock.themeId] ? mock.themeId : project.themeId;
+      commitProjectChange({
+        ...project,
+        themeId: nextThemeId,
+        audioStyleId: selectedAudioStyleId,
+        updatedAt: Date.now(),
+      });
+      setStage('studio');
+      showToast('success', `已应用「${mock.name}」返回工作台`);
+    },
+    [commitProjectChange, project, selectedAudioStyleId, showToast]
+  );
 
   // --- AI API Flows ---
   const handleSendChat = async (text: string) => {
@@ -255,53 +414,57 @@ export default function App() {
     };
     const nextHistory = [...messages, userMsg];
     setMessages(nextHistory);
-    setErrorMessage(null);
-    setIsBusy(true);
 
     if (stage === 'studio') {
       setStage('discuss');
     }
 
-    try {
-      const res = await fetch('/api/ai/chat', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          message: text,
-          history: nextHistory.map((m) => ({ role: m.role, content: m.content })),
-          currentTopic: topicInput,
-        }),
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || '对话请求失败');
+    await runTrackedTask(
+      'chat',
+      'AI 导演正在推敲选题与史实',
+      ['解析创作者选题切入点', '提炼反常识钩子与时间线索', '整理协作回复'],
+      async () => {
+        const res = await fetch('/api/ai/chat', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            message: text,
+            history: nextHistory.map((m) => ({ role: m.role, content: m.content })),
+            currentTopic: topicInput,
+            targetDurationSec,
+            pacingArc,
+          }),
+        });
+        const data = await parseApiResponse<{
+          extractedTopic?: string;
+          verifiedFacts?: string[];
+          reply?: string;
+          readyForMocks?: boolean;
+        }>(res, '对话请求失败');
 
-      if (data.extractedTopic) {
-        setTopicInput(data.extractedTopic);
-      }
-      if (Array.isArray(data.verifiedFacts) && data.verifiedFacts.length > 0) {
-        setVerifiedFacts(data.verifiedFacts);
-      }
+        if (data.extractedTopic) {
+          setTopicInput(data.extractedTopic);
+        }
+        if (Array.isArray(data.verifiedFacts) && data.verifiedFacts.length > 0) {
+          setVerifiedFacts(data.verifiedFacts);
+        }
 
-      const aiMsg: ChatMessage = {
-        id: `a-${Date.now()}`,
-        role: 'assistant',
-        content: data.reply || '已整理好切入角度与事实要点，可以生成 3 套 Mock 风格供你挑选。',
-        timestamp: Date.now(),
-        suggestedAction: data.readyForMocks ? 'ready_for_mocks' : undefined,
-        facts: data.verifiedFacts,
-      };
-      setMessages((prev) => [...prev, aiMsg]);
-    } catch (err) {
-      setErrorMessage(err instanceof Error ? err.message : '与 AI 导演沟通失败');
-    } finally {
-      setIsBusy(false);
-    }
+        const aiMsg: ChatMessage = {
+          id: `a-${Date.now()}`,
+          role: 'assistant',
+          content: data.reply || '已整理好切入角度与事实要点，可直接挑选固定风格或 AI 定制文案。',
+          timestamp: Date.now(),
+          suggestedAction: data.readyForMocks ? 'ready_for_mocks' : undefined,
+          facts: data.verifiedFacts,
+        };
+        setMessages((prev) => [...prev, aiMsg]);
+        return 'AI 导演已完成策划推敲';
+      }
+    );
   };
 
   const handleGenerateMocks = async (refineFeedback = '') => {
     if (!topicInput.trim()) return;
-    setErrorMessage(null);
-    setIsBusy(true);
     setIsPlaying(false);
 
     const discussionSummary = messages
@@ -309,197 +472,245 @@ export default function App() {
       .map((m) => `${m.role}: ${m.content}`)
       .join('\n');
 
-    try {
-      const res = await fetch('/api/ai/generate-mocks', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          topic: topicInput,
-          discussionSummary,
-          feedback: refineFeedback,
-        }),
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Mock 风格生成失败');
+    await runTrackedTask(
+      'generate-mocks',
+      refineFeedback ? '正在按意见刷新风格卡片文案' : 'AI 正在定制风格卡片钩子',
+      ['提取高点击开场钩子与时代印记', '匹配 3 套视觉配色与推荐 BPM', '同步渲染固定风格预览画布'],
+      async () => {
+        const res = await fetch('/api/ai/generate-mocks', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            topic: topicInput,
+            discussionSummary,
+            feedback: refineFeedback,
+          }),
+        });
+        const data = await parseApiResponse<{ mocks?: Array<Omit<MockStyleOption, 'palettePreview'>> }>(
+          res,
+          'Mock 风格生成失败'
+        );
 
-      const rawMocks = (data.mocks || []) as Array<Omit<MockStyleOption, 'palettePreview'>>;
-      if (!rawMocks.length) {
-        throw new Error('模型未返回有效的 Mock 方案，请重试。');
+        const rawMocks = (data.mocks || []) as Array<Omit<MockStyleOption, 'palettePreview'>>;
+        if (!rawMocks.length) {
+          throw new Error('模型未返回有效的 Mock 方案，请重试。');
+        }
+
+        const fixedBase = buildFixedStyleOptions(project, topicInput);
+        const byTheme = new Map<StyleThemeId, MockStyleOption>();
+        for (const base of fixedBase) {
+          byTheme.set(base.themeId, base);
+        }
+
+        rawMocks.forEach((m, idx) => {
+          const theme = STYLE_THEMES[m.themeId] ?? STYLE_THEMES['obsidian-gold'];
+          const fallbackDemo =
+            DEMO_MOCK_STYLES.find((d) => d.themeId === theme.id) ??
+            DEMO_MOCK_STYLES[idx % DEMO_MOCK_STYLES.length];
+          const sampleScene: VibeScene = {
+            ...fallbackDemo.sampleScene,
+            ...m.sampleScene,
+            drawCode:
+              m.sampleScene?.drawCode && m.sampleScene.drawCode.trim().length > 16
+                ? m.sampleScene.drawCode
+                : fallbackDemo.sampleScene.drawCode,
+          };
+          byTheme.set(theme.id, {
+            ...m,
+            id: m.id || fallbackDemo.id,
+            themeId: theme.id,
+            recommendedAudioStyleId:
+              m.recommendedAudioStyleId ?? getRecommendedAudioStyleForTheme(theme.id),
+            palettePreview: [theme.bg, theme.accent, theme.secondaryAccent],
+            sampleScene,
+          });
+        });
+
+        const merged = Array.from(byTheme.values());
+        setMocks(merged);
+        setSelectedMockId(merged[0].id);
+        setStage('mock_styles');
+
+        setMessages((prev) => [
+          ...prev,
+          {
+            id: `a-mock-${Date.now()}`,
+            role: 'assistant',
+            content: refineFeedback
+              ? `已根据你的意见「${refineFeedback}」刷新风格预览文案，可直接点选切换或生成完整 6 镜。`
+              : `已为「${topicInput}」定制好开场钩子并同步到风格卡片，点击即可实时切换。`,
+            timestamp: Date.now(),
+            suggestedAction: 'mocks_generated',
+          },
+        ]);
+        return refineFeedback ? '已按意见更新风格预览文案' : '已为风格卡片定制开场钩子';
       }
-
-      const enriched: MockStyleOption[] = rawMocks.slice(0, 3).map((m, idx) => {
-        const theme = STYLE_THEMES[m.themeId] ?? STYLE_THEMES['obsidian-gold'];
-        return {
-          ...m,
-          id: m.id || `mock-${idx + 1}`,
-          themeId: theme.id,
-          recommendedAudioStyleId:
-            m.recommendedAudioStyleId ?? getRecommendedAudioStyleForTheme(theme.id),
-          palettePreview: [theme.bg, theme.accent, theme.secondaryAccent],
-        };
-      });
-
-      setMocks(enriched);
-      setSelectedMockId(enriched[0].id);
-      setStage('mock_styles');
-
-      setMessages((prev) => [
-        ...prev,
-        {
-          id: `a-mock-${Date.now()}`,
-          role: 'assistant',
-          content: refineFeedback
-            ? `已根据你的意见「${refineFeedback}」重新绘制了 3 套 Mock 风格预览，请在右侧对比挑选。`
-            : `已为「${topicInput}」生成 3 套风格截然不同的 Mock 预览图，请先选择并确认你喜欢的视觉风格。`,
-          timestamp: Date.now(),
-          suggestedAction: 'mocks_generated',
-        },
-      ]);
-    } catch (err) {
-      setErrorMessage(err instanceof Error ? err.message : '生成 Mock 风格图失败');
-    } finally {
-      setIsBusy(false);
-    }
+    );
   };
 
   const handleConfirmMockAndBuild = async (mock: MockStyleOption) => {
-    setErrorMessage(null);
-    setIsBusy(true);
     setIsPlaying(false);
 
     const discussionSummary = messages
       .slice(-6)
       .map((m) => `${m.role}: ${m.content}`)
       .join('\n');
+    const plannedScenes = recommendSceneCountForDuration(targetDurationSec, pacingArc);
+    const tolSec = getDurationToleranceSec(targetDurationSec);
 
-    try {
-      const res = await fetch('/api/ai/generate-project', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          topic: topicInput || project.topic,
-          selectedMock: mock,
-          factsSummary: verifiedFacts,
+    await runTrackedTask(
+      'generate-project',
+      `正在按 Beat Map 生成约 ${targetDurationSec}s 成片（${plannedScenes} 镜）`,
+      [
+        `Step 1 · 拆解 ${plannedScenes} 镜无旁白叙事骨架`,
+        'Step 2 · 生成多乐器+空灵人声 Beat Map 节拍表',
+        'Step 3 · 3D 线框与矢量动画磁吸对齐音乐小节',
+      ],
+      async () => {
+        const res = await fetch('/api/ai/generate-project', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            topic: topicInput || project.topic,
+            selectedMock: mock,
+            factsSummary: verifiedFacts,
+            aspectRatio: project.aspectRatio,
+            discussionSummary,
+            targetDurationSec,
+            pacingArc,
+          }),
+        });
+        const data = await parseApiResponse<{
+          title?: string;
+          bpm?: number;
+          factsSummary?: string[];
+          scenes?: VibeScene[];
+        }>(res, '深加工成片失败');
+
+        const rawScenes = (data.scenes || []) as VibeScene[];
+        if (!rawScenes.length) {
+          throw new Error('未能生成完整分镜列表，请重试。');
+        }
+
+        const effectiveBpm = Number(data.bpm) || mock.recommendedBpm || 110;
+        const nextScenes = quantizeScenesToBeatMap(rawScenes, effectiveBpm, {
+          targetDurationSec,
+          toleranceSec: tolSec,
+          customBeatTimesSec: project.customBeatTimesSec,
+        });
+
+        const nextProject: VibeProject = {
+          id: `proj-${Date.now()}`,
+          title: data.title || topicInput,
+          topic: topicInput,
           aspectRatio: project.aspectRatio,
-          discussionSummary,
-        }),
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || '深加工成片失败');
+          themeId: STYLE_THEMES[mock.themeId] ? mock.themeId : 'obsidian-gold',
+          audioStyleId: selectedAudioStyleId,
+          bpm: effectiveBpm,
+          targetDurationSec,
+          pacingArc,
+          etherealVocal: project.etherealVocal !== false,
+          customBeatTimesSec: project.customBeatTimesSec,
+          factsSummary: Array.isArray(data.factsSummary) ? data.factsSummary : verifiedFacts,
+          scenes: nextScenes,
+          updatedAt: Date.now(),
+        };
 
-      const nextScenes = (data.scenes || []) as VibeScene[];
-      if (!nextScenes.length) {
-        throw new Error('未能生成完整分镜列表，请重试。');
+        audioEngineRef.current?.stop();
+        setAuditioningStyleId(null);
+        commitProjectChange(nextProject);
+        setSelectedSceneId(nextProject.scenes[0].id);
+        setCurrentTime(0.6);
+        setPublishPack(null);
+        setStage('studio');
+
+        const actualTotal = getTotalDuration(nextProject.scenes);
+        setMessages((prev) => [
+          ...prev,
+          {
+            id: `a-build-${Date.now()}`,
+            role: 'assistant',
+            content: `已基于「${mock.name}」完成三步音画对齐，生成 ${nextProject.scenes.length} 镜成片（实测 ${actualTotal.toFixed(1)}s，符合 ${targetDurationSec}s ±${tolSec}s 规格）。点击时间轴任意镜头即可局部改稿或导出 MP4。`,
+            timestamp: Date.now(),
+            suggestedAction: 'project_generated',
+          },
+        ]);
+        return `已生成 ${nextProject.scenes.length} 镜音画对齐工程（${actualTotal.toFixed(1)}s）`;
       }
-
-      const nextProject: VibeProject = {
-        id: `proj-${Date.now()}`,
-        title: data.title || topicInput,
-        topic: topicInput,
-        aspectRatio: project.aspectRatio,
-        themeId: STYLE_THEMES[mock.themeId] ? mock.themeId : 'obsidian-gold',
-        audioStyleId: selectedAudioStyleId,
-        bpm: Number(data.bpm) || mock.recommendedBpm || 110,
-        factsSummary: Array.isArray(data.factsSummary) ? data.factsSummary : verifiedFacts,
-        scenes: nextScenes,
-        updatedAt: Date.now(),
-      };
-
-      audioEngineRef.current?.stop();
-      setAuditioningStyleId(null);
-      commitProjectChange(nextProject);
-      setSelectedSceneId(nextProject.scenes[0].id);
-      setCurrentTime(0.6);
-      setPublishPack(null);
-      setStage('studio');
-
-      setMessages((prev) => [
-        ...prev,
-        {
-          id: `a-build-${Date.now()}`,
-          role: 'assistant',
-          content: `已基于「${mock.name}」完成深加工，生成 ${nextProject.scenes.length} 镜无旁白卡点成片。点击时间轴任意镜头即可局部改稿或直接导出 MP4。`,
-          timestamp: Date.now(),
-          suggestedAction: 'project_generated',
-        },
-      ]);
-    } catch (err) {
-      setErrorMessage(err instanceof Error ? err.message : '深加工生成视频失败');
-    } finally {
-      setIsBusy(false);
-    }
+    );
   };
 
   const handlePatchScene = async (feedback: string) => {
     if (!selectedScene) return;
-    setErrorMessage(null);
-    setIsBusy(true);
     setIsPlaying(false);
 
-    try {
-      const res = await fetch('/api/ai/patch-scene', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          topic: project.topic,
-          themeId: project.themeId,
-          scene: selectedScene,
-          feedback,
-        }),
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || '局部修改分镜失败');
+    await runTrackedTask(
+      'patch-scene',
+      `正在修改第 ${selectedSceneIndex + 1} 镜`,
+      ['分析局部修改意见', '重构该镜文案与绘图脚本', '同步更新实时画布预览'],
+      async () => {
+        const res = await fetch('/api/ai/patch-scene', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            topic: project.topic,
+            themeId: project.themeId,
+            scene: selectedScene,
+            feedback,
+          }),
+        });
+        const data = await parseApiResponse<{ assistantNote?: string; updatedScene?: VibeScene }>(
+          res,
+          '局部修改分镜失败'
+        );
 
-      const updated = data.updatedScene as VibeScene;
-      if (!updated || !updated.headline) {
-        throw new Error('返回的分镜格式不完整');
+        const updated = data.updatedScene as VibeScene;
+        if (!updated || !updated.headline) {
+          throw new Error('返回的分镜格式不完整');
+        }
+
+        const preservedIdScene: VibeScene = { ...updated, id: selectedScene.id };
+        const nextProj = updateSceneInProject(project, selectedScene.id, () => preservedIdScene);
+        commitProjectChange(nextProj);
+        setCurrentTime(getSceneStartTime(nextProj.scenes, selectedScene.id) + 0.6);
+
+        setMessages((prev) => [
+          ...prev,
+          {
+            id: `u-patch-${Date.now()}`,
+            role: 'user',
+            content: `@第${selectedSceneIndex + 1}镜：${feedback}`,
+            timestamp: Date.now(),
+          },
+          {
+            id: `a-patch-${Date.now()}`,
+            role: 'assistant',
+            content: data.assistantNote || `已精准更新第 ${selectedSceneIndex + 1} 镜，其余镜头保持不变。`,
+            timestamp: Date.now(),
+            suggestedAction: 'scene_patched',
+          },
+        ]);
+        return `第 ${selectedSceneIndex + 1} 镜已按意见重绘完成`;
       }
-
-      const preservedIdScene: VibeScene = { ...updated, id: selectedScene.id };
-      const nextProj = updateSceneInProject(project, selectedScene.id, () => preservedIdScene);
-      commitProjectChange(nextProj);
-      setCurrentTime(getSceneStartTime(nextProj.scenes, selectedScene.id) + 0.6);
-
-      setMessages((prev) => [
-        ...prev,
-        {
-          id: `u-patch-${Date.now()}`,
-          role: 'user',
-          content: `@第${selectedSceneIndex + 1}镜：${feedback}`,
-          timestamp: Date.now(),
-        },
-        {
-          id: `a-patch-${Date.now()}`,
-          role: 'assistant',
-          content: data.assistantNote || `已精准更新第 ${selectedSceneIndex + 1} 镜，其余镜头保持不变。`,
-          timestamp: Date.now(),
-          suggestedAction: 'scene_patched',
-        },
-      ]);
-    } catch (err) {
-      setErrorMessage(err instanceof Error ? err.message : '局部改稿失败');
-    } finally {
-      setIsBusy(false);
-    }
+    );
   };
 
   const handleGeneratePublishPack = async () => {
-    setErrorMessage(null);
-    setIsBusy(true);
-    try {
-      const res = await fetch('/api/ai/publish-pack', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ project }),
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || '生成发布物料失败');
-      setPublishPack(data as PublishPackage);
-    } catch (err) {
-      setErrorMessage(err instanceof Error ? err.message : '生成发布物料失败');
-    } finally {
-      setIsBusy(false);
-    }
+    await runTrackedTask(
+      'publish-pack',
+      '正在生成全平台发布物料包',
+      ['提炼全片标题与封面大字', '匹配平台标签与置顶互动文案', '汇总到发布物料面板'],
+      async () => {
+        const res = await fetch('/api/ai/publish-pack', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ project }),
+        });
+        const data = await parseApiResponse<PublishPackage>(res, '生成发布物料失败');
+        setPublishPack(data);
+        return '全平台发布物料包已生成';
+      }
+    );
   };
 
   // --- Instant Zero-LLM Timeline & Scene Operations ---
@@ -514,6 +725,39 @@ export default function App() {
   const handleChangeAudioStyle = (audioStyleId: AudioStyleId) => {
     setSelectedAudioStyleId(audioStyleId);
     commitProjectChange({ ...project, audioStyleId, updatedAt: Date.now() });
+  };
+
+  const handleToggleEtherealVocal = () => {
+    const nextVal = project.etherealVocal === false;
+    commitProjectChange({ ...project, etherealVocal: nextVal, updatedAt: Date.now() });
+    showToast('info', nextVal ? '已开启空灵无字人声合唱（Ooh/Ah/Mm）' : '已切换为纯器乐编制');
+  };
+
+  const handleChangeTargetDuration = (sec: number) => {
+    setTargetDurationSec(sec);
+    setProject((prev) => ({ ...prev, targetDurationSec: sec, updatedAt: Date.now() }));
+  };
+
+  const handleChangePacingArc = (arc: PacingArc) => {
+    setPacingArc(arc);
+    setProject((prev) => ({ ...prev, pacingArc: arc, updatedAt: Date.now() }));
+  };
+
+  const handleSnapScenesToBeat = () => {
+    const tolSec = getDurationToleranceSec(targetDurationSec);
+    const quantized = quantizeScenesToBeatMap(project.scenes, project.bpm, {
+      targetDurationSec,
+      toleranceSec: tolSec,
+      customBeatTimesSec: project.customBeatTimesSec,
+    });
+    commitProjectChange({
+      ...project,
+      targetDurationSec,
+      scenes: quantized,
+      updatedAt: Date.now(),
+    });
+    const newTotal = getTotalDuration(quantized);
+    showToast('success', `已完成小节磁吸对齐（总长 ${newTotal.toFixed(1)}s，符合 ${targetDurationSec}s ±${tolSec}s）`);
   };
 
   const handleChangeBpm = (bpm: number) => {
@@ -611,7 +855,7 @@ v.drawWireMesh(verts, edges, 0.45, v.t * 0.6, r * 0.92, p, v.accent, 1.8, 0.95);
     >
       <TopBar
         stage={stage}
-        onChangeStage={setStage}
+        onChangeStage={handleStageSwitch}
         onOpenExport={() => {
           setIsPlaying(false);
           setExportOpen(true);
@@ -619,25 +863,31 @@ v.drawWireMesh(verts, edges, 0.45, v.t * 0.6, r * 0.92, p, v.accent, 1.8, 0.95);
         hasMocks={mocks.length > 0}
       />
 
+      <ActivityFeedbackBanner
+        activeTask={activeTask}
+        toast={toast}
+        onDismissToast={() => setToast(null)}
+      />
+
       {/* Mobile Stage Switcher */}
       <div className="md:hidden flex items-center justify-around border-b border-white/10 bg-[#0F1219] px-3 py-1.5 text-xs">
         <button
           type="button"
-          onClick={() => setStage('discuss')}
+          onClick={() => handleStageSwitch('discuss')}
           className={`px-2.5 py-1 rounded ${stage === 'discuss' ? 'bg-amber-500 text-slate-950 font-semibold' : 'text-slate-400'}`}
         >
           1. 需求讨论
         </button>
         <button
           type="button"
-          onClick={() => setStage('mock_styles')}
+          onClick={() => handleStageSwitch('mock_styles')}
           className={`px-2.5 py-1 rounded ${stage === 'mock_styles' ? 'bg-amber-500 text-slate-950 font-semibold' : 'text-slate-400'}`}
         >
-          2. 风格Mock
+          2. 固定风格与配乐
         </button>
         <button
           type="button"
-          onClick={() => setStage('studio')}
+          onClick={() => handleStageSwitch('studio')}
           className={`px-2.5 py-1 rounded ${stage === 'studio' ? 'bg-amber-500 text-slate-950 font-semibold' : 'text-slate-400'}`}
         >
           3. 分镜成片
@@ -645,20 +895,28 @@ v.drawWireMesh(verts, edges, 0.45, v.t * 0.6, r * 0.92, p, v.accent, 1.8, 0.95);
       </div>
 
       <main className="flex-1 flex flex-col lg:flex-row min-h-0 overflow-y-auto lg:overflow-hidden">
-        <AiDirectorPanel
-          stage={stage}
-          messages={messages}
-          topicInput={topicInput}
-          onChangeTopicInput={setTopicInput}
-          selectedScene={selectedScene}
-          selectedSceneIndex={selectedSceneIndex}
-          isBusy={isBusy}
-          errorMessage={errorMessage}
-          onDismissError={() => setErrorMessage(null)}
-          onSendChat={handleSendChat}
-          onGenerateMocks={() => handleGenerateMocks('')}
-          onPatchScene={handlePatchScene}
-        />
+        {(!isCanvasExpanded || stage !== 'studio') && (
+          <AiDirectorPanel
+            stage={stage}
+            messages={messages}
+            topicInput={topicInput}
+            targetDurationSec={targetDurationSec}
+            pacingArc={pacingArc}
+            onChangeTopicInput={setTopicInput}
+            onChangeTargetDuration={handleChangeTargetDuration}
+            onChangePacingArc={handleChangePacingArc}
+            selectedScene={selectedScene}
+            selectedSceneIndex={selectedSceneIndex}
+            isBusy={isBusy}
+            activeTaskLabel={activeTask?.label}
+            errorMessage={errorMessage}
+            onDismissError={() => setErrorMessage(null)}
+            onSendChat={handleSendChat}
+            onOpenFixedStyles={handleOpenFixedStyles}
+            onGenerateMocks={() => handleGenerateMocks('')}
+            onPatchScene={handlePatchScene}
+          />
+        )}
 
         {stage === 'mock_styles' ? (
           <MockStyleGallery
@@ -667,14 +925,20 @@ v.drawWireMesh(verts, edges, 0.45, v.t * 0.6, r * 0.92, p, v.accent, 1.8, 0.95);
             selectedMockId={selectedMockId}
             selectedAudioStyleId={selectedAudioStyleId}
             auditioningStyleId={auditioningStyleId}
+            etherealVocal={project.etherealVocal !== false}
+            targetDurationSec={targetDurationSec}
+            pacingArc={pacingArc}
             aspectRatio={project.aspectRatio}
+            activeTaskLabel={activeTask?.label}
             onChangeAspectRatio={handleChangeAspectRatio}
-            onSelectMock={setSelectedMockId}
+            onSelectMock={handleSelectMockCard}
             onSelectAudioStyle={(styleId) => {
               setSelectedAudioStyleId(styleId);
               setProject((prev) => ({ ...prev, audioStyleId: styleId, updatedAt: Date.now() }));
             }}
             onToggleAudition={handleToggleAudition}
+            onToggleEtherealVocal={handleToggleEtherealVocal}
+            onApplyStyleToStudio={handleApplyStyleToStudio}
             onConfirmAndBuild={handleConfirmMockAndBuild}
             onRefineMocks={(fb) => handleGenerateMocks(fb)}
             isBusy={isBusy}
@@ -683,17 +947,16 @@ v.drawWireMesh(verts, edges, 0.45, v.t * 0.6, r * 0.92, p, v.accent, 1.8, 0.95);
           <>
             <div className="flex-1 flex flex-col min-w-0 min-h-0">
               {stage === 'discuss' && (
-                <div className="px-4 py-2 bg-amber-500/10 border-b border-amber-400/25 flex items-center justify-between gap-3 text-xs">
+                <div className="px-4 py-1.5 bg-amber-500/10 border-b border-amber-400/25 flex items-center justify-between gap-3 text-xs">
                   <span className="text-amber-200">
-                    正在策划讨论中：对齐切入钩子与事实后，点击生成 3 套 Mock 风格图供你对比确认。
+                    正在策划讨论中：可秒开固定风格库挑选配色，或直接让 AI 定制钩子文案。
                   </span>
                   <button
                     type="button"
-                    disabled={isBusy || !topicInput.trim()}
-                    onClick={() => void handleGenerateMocks('')}
+                    onClick={handleOpenFixedStyles}
                     className="px-3 py-1 rounded bg-amber-500 hover:bg-amber-400 text-slate-950 font-semibold whitespace-nowrap shrink-0"
                   >
-                    进入 3 套风格 Mock 确认
+                    秒开对比 5 套固定风格
                   </button>
                 </div>
               )}
@@ -704,12 +967,16 @@ v.drawWireMesh(verts, edges, 0.45, v.t * 0.6, r * 0.92, p, v.accent, 1.8, 0.95);
                 totalDuration={totalDuration}
                 isPlaying={isPlaying}
                 showSafeZones={showSafeZones}
+                isExpanded={isCanvasExpanded && stage === 'studio'}
                 isMuted={isMuted}
                 customAudioName={customAudioName}
                 onTogglePlay={() => setIsPlaying((p) => !p)}
                 onSeek={handleSeek}
                 onChangeAspectRatio={handleChangeAspectRatio}
                 onToggleSafeZones={() => setShowSafeZones((s) => !s)}
+                onToggleExpand={
+                  stage === 'studio' ? () => setIsCanvasExpanded((v) => !v) : undefined
+                }
                 onToggleMute={handleToggleMute}
                 onUploadAudio={handleUploadAudio}
                 onClearAudio={handleClearAudio}
@@ -717,6 +984,9 @@ v.drawWireMesh(verts, edges, 0.45, v.t * 0.6, r * 0.92, p, v.accent, 1.8, 0.95);
 
               <SceneTimeline
                 scenes={project.scenes}
+                bpm={project.bpm}
+                targetDurationSec={targetDurationSec}
+                customBeatTimesSec={project.customBeatTimesSec}
                 selectedSceneId={selectedScene?.id || ''}
                 activeSceneId={activeMatch?.scene.id || ''}
                 isBusy={isBusy}
@@ -725,28 +995,32 @@ v.drawWireMesh(verts, edges, 0.45, v.t * 0.6, r * 0.92, p, v.accent, 1.8, 0.95);
                 onDuplicateScene={handleDuplicateScene}
                 onDeleteScene={handleDeleteScene}
                 onMoveScene={handleMoveScene}
+                onSnapScenesToBeat={handleSnapScenesToBeat}
                 onQuickPatch={handlePatchScene}
               />
             </div>
 
-            <SceneInspector
-              project={project}
-              selectedScene={selectedScene}
-              selectedSceneIndex={selectedSceneIndex}
-              auditioningStyleId={auditioningStyleId}
-              canUndo={undoStack.length > 0}
-              canRedo={redoStack.length > 0}
-              publishPack={publishPack}
-              isBusy={isBusy}
-              onUndo={handleUndo}
-              onRedo={handleRedo}
-              onChangeTheme={handleChangeTheme}
-              onChangeAudioStyle={handleChangeAudioStyle}
-              onToggleAudition={handleToggleAudition}
-              onChangeBpm={handleChangeBpm}
-              onUpdateScene={handleUpdateSceneDirect}
-              onGeneratePublishPack={handleGeneratePublishPack}
-            />
+            {(!isCanvasExpanded || stage !== 'studio') && (
+              <SceneInspector
+                project={project}
+                selectedScene={selectedScene}
+                selectedSceneIndex={selectedSceneIndex}
+                auditioningStyleId={auditioningStyleId}
+                canUndo={undoStack.length > 0}
+                canRedo={redoStack.length > 0}
+                publishPack={publishPack}
+                isBusy={isBusy}
+                onUndo={handleUndo}
+                onRedo={handleRedo}
+                onChangeTheme={handleChangeTheme}
+                onChangeAudioStyle={handleChangeAudioStyle}
+                onToggleAudition={handleToggleAudition}
+                onToggleEtherealVocal={handleToggleEtherealVocal}
+                onChangeBpm={handleChangeBpm}
+                onUpdateScene={handleUpdateSceneDirect}
+                onGeneratePublishPack={handleGeneratePublishPack}
+              />
+            )}
           </>
         )}
       </main>

@@ -438,7 +438,70 @@ export const DEMO_MOCK_STYLES: MockStyleOption[] = [
     palettePreview: ['#EFE8D8', '#B91C1C', '#1C1917'],
     sampleScene: DEMO_PROJECT.scenes[1],
   },
+  {
+    id: 'mock-4',
+    name: '方案 D · 极夜几何学派',
+    themeId: 'dark-math',
+    recommendedAudioStyleId: 'minimal-glass',
+    visualDirection: '冷冽极夜灰蓝 + 高对比正交电磁波线框 + 琥珀核心标识',
+    hookConcept: '克制冷静的学术科普气场，适合硬核物理、信息论与经济学',
+    recommendedBpm: 110,
+    palettePreview: ['#080B12', '#60A5FA', '#F59E0B'],
+    sampleScene: DEMO_PROJECT.scenes[3],
+  },
+  {
+    id: 'mock-5',
+    name: '方案 E · 高能光电脉冲',
+    themeId: 'kinetic-pulse',
+    recommendedAudioStyleId: 'kinetic-synth',
+    visualDirection: '纯黑强对比 + 翡翠光电戴森球轨线 + 强节奏加速卡点',
+    hookConcept: '多轴旋转能量环随鼓点呼吸脉冲，适合快节奏跃迁叙事',
+    recommendedBpm: 126,
+    palettePreview: ['#050708', '#10B981', '#F97316'],
+    sampleScene: DEMO_PROJECT.scenes[5],
+  },
 ];
+
+/**
+ * Instantly materializes all 5 fixed visual styles using either the active project's
+ * current scene (for zero-latency theme previewing) or topic-adapted sample scenes.
+ */
+export function buildFixedStyleOptions(
+  project?: VibeProject,
+  topicOverride?: string
+): MockStyleOption[] {
+  const activeScene = project?.scenes?.[0];
+  const cleanTopic = (topicOverride || project?.topic || '').trim();
+  const isCustomTopic = cleanTopic.length > 0 && cleanTopic !== DEMO_PROJECT.topic;
+
+  return DEMO_MOCK_STYLES.map((preset) => {
+    const theme = STYLE_THEMES[preset.themeId];
+    const baseScene =
+      activeScene && activeScene.drawCode?.trim()
+        ? {
+            ...preset.sampleScene,
+            eraLabel: activeScene.eraLabel || preset.sampleScene.eraLabel,
+            headline: activeScene.headline || preset.sampleScene.headline,
+            subline: activeScene.subline || preset.sampleScene.subline,
+            highlightKeyword: activeScene.highlightKeyword,
+            footnote: activeScene.footnote || preset.sampleScene.footnote,
+          }
+        : isCustomTopic
+          ? {
+              ...preset.sampleScene,
+              headline: cleanTopic.slice(0, 14),
+              subline: '切换固定视觉风格与配乐，随时零等待预览与一键成片',
+              highlightKeyword: cleanTopic.slice(0, 4),
+            }
+          : preset.sampleScene;
+
+    return {
+      ...preset,
+      palettePreview: [theme.bg, theme.accent, theme.secondaryAccent],
+      sampleScene: baseScene,
+    };
+  });
+}
 
 export const STARTER_TOPICS = [
   { label: '西方文明演进', prompt: '做一条致敬 Claude《西方文明》黑金线稿风格的文明演进短片：从古希腊到硅基跃迁' },

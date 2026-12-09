@@ -1,10 +1,14 @@
-import { useState } from 'react';
-import { Plus, Copy, Trash2, ArrowLeft, ArrowRight, Wand2 } from 'lucide-react';
+import { useMemo, useState } from 'react';
+import { Plus, Copy, Trash2, ArrowLeft, ArrowRight, Wand2, Loader2, Magnet } from 'lucide-react';
+import { buildProjectBeatMap, getDurationToleranceSec } from '../engine/beatMap';
 import { getTotalDuration } from '../engine/layout';
 import type { VibeScene } from '../types/vibe';
 
 interface SceneTimelineProps {
   scenes: VibeScene[];
+  bpm: number;
+  targetDurationSec: number;
+  customBeatTimesSec?: number[];
   selectedSceneId: string;
   activeSceneId: string;
   isBusy: boolean;
@@ -13,6 +17,7 @@ interface SceneTimelineProps {
   onDuplicateScene: (sceneId: string) => void;
   onDeleteScene: (sceneId: string) => void;
   onMoveScene: (sceneId: string, direction: -1 | 1) => void;
+  onSnapScenesToBeat: () => void;
   onQuickPatch: (feedback: string) => Promise<void>;
 }
 
@@ -25,6 +30,9 @@ const ROLE_LABELS: Record<string, string> = {
 
 export function SceneTimeline({
   scenes,
+  bpm,
+  targetDurationSec,
+  customBeatTimesSec,
   selectedSceneId,
   activeSceneId,
   isBusy,
@@ -33,11 +41,20 @@ export function SceneTimeline({
   onDuplicateScene,
   onDeleteScene,
   onMoveScene,
+  onSnapScenesToBeat,
   onQuickPatch,
 }: SceneTimelineProps) {
   const [inlineFeedback, setInlineFeedback] = useState('');
   const totalDur = Math.max(1, getTotalDuration(scenes));
   const selectedIndex = scenes.findIndex((s) => s.id === selectedSceneId);
+  const toleranceSec = getDurationToleranceSec(targetDurationSec);
+  const beatMap = useMemo(
+    () => buildProjectBeatMap({ scenes, bpm, customBeatTimesSec }),
+    [scenes, bpm, customBeatTimesSec]
+  );
+  const withinTarget =
+    totalDur >= targetDurationSec - toleranceSec &&
+    totalDur <= targetDurationSec + toleranceSec;
 
   const handleQuickSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -50,18 +67,31 @@ export function SceneTimeline({
   return (
     <section
       aria-label="分镜时间轴与快捷改稿"
-      className="border-t border-white/10 bg-[#0D1017] p-3.5 space-y-3 shrink-0"
+      className="border-t border-white/10 bg-[#0D1017] p-2.5 space-y-2 shrink-0"
     >
       {/* Timeline Header + Quick Action Row */}
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-3 text-xs text-slate-400">
+        <div className="flex items-center gap-2.5 text-xs text-slate-400">
           <span className="font-semibold text-slate-200">分镜时间轴</span>
           <span className="font-mono-tabular">
-            共 {scenes.length} 镜 · {totalDur.toFixed(1)}s
+            共 {scenes.length} 镜 ·{' '}
+            <span className={withinTarget ? 'text-emerald-300' : 'text-amber-300'}>
+              {totalDur.toFixed(1)}s
+            </span>{' '}
+            / 目标 {targetDurationSec}s ±{toleranceSec}s · {beatMap.totalBars} 小节
           </span>
         </div>
 
-        <div className="flex items-center gap-1.5">
+        <div className="flex items-center gap-1.5 flex-wrap">
+          <button
+            type="button"
+            onClick={onSnapScenesToBeat}
+            title="按音乐小节与目标时长自动磁吸对齐所有分镜切点"
+            className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-amber-500/12 hover:bg-amber-500/22 border border-amber-400/35 text-xs font-medium text-amber-200 whitespace-nowrap transition-colors"
+          >
+            <Magnet className="w-3 h-3" aria-hidden="true" />
+            <span>小节磁吸对齐</span>
+          </button>
           <button
             type="button"
             onClick={() => selectedSceneId && onMoveScene(selectedSceneId, -1)}
@@ -162,8 +192,12 @@ export function SceneTimeline({
           disabled={isBusy || !inlineFeedback.trim()}
           className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-semibold whitespace-nowrap shrink-0 disabled:opacity-45"
         >
-          <Wand2 className="w-3.5 h-3.5" aria-hidden="true" />
-          <span>{isBusy ? '修改中...' : 'AI 即时改这镜'}</span>
+          {isBusy ? (
+            <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
+          ) : (
+            <Wand2 className="w-3.5 h-3.5" aria-hidden="true" />
+          )}
+          <span>{isBusy ? 'AI 改稿中...' : 'AI 即时改这镜'}</span>
         </button>
       </form>
     </section>

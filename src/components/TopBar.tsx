@@ -45,7 +45,7 @@ export function TopBar({
                 : 'border-transparent text-slate-500 hover:text-slate-300'
           }`}
         >
-          2. 风格 Mock 确认
+          2. 固定风格与配乐
         </button>
         <button
           type="button"

@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Undo2, Redo2, Sparkles, Copy, Check, Code2 } from 'lucide-react';
+import { Undo2, Redo2, Sparkles, Copy, Check, Code2, Loader2 } from 'lucide-react';
 import { STYLE_THEMES } from '../engine/presets';
 import { compileSceneScript } from '../engine/sandbox';
 import { AudioStyleSelector } from './AudioStyleSelector';
@@ -27,6 +27,7 @@ interface SceneInspectorProps {
   onChangeTheme: (themeId: StyleThemeId) => void;
   onChangeAudioStyle: (styleId: AudioStyleId) => void;
   onToggleAudition: (styleId: AudioStyleId) => void;
+  onToggleEtherealVocal: () => void;
   onChangeBpm: (bpm: number) => void;
   onUpdateScene: (sceneId: string, updater: (prev: VibeScene) => VibeScene) => void;
   onGeneratePublishPack: () => Promise<void>;
@@ -64,6 +65,7 @@ export function SceneInspector({
   onChangeTheme,
   onChangeAudioStyle,
   onToggleAudition,
+  onToggleEtherealVocal,
   onChangeBpm,
   onUpdateScene,
   onGeneratePublishPack,
@@ -80,7 +82,7 @@ export function SceneInspector({
   return (
     <aside
       aria-label="分镜微调与发布物料"
-      className="w-full lg:w-[320px] xl:w-[340px] shrink-0 border-t lg:border-t-0 lg:border-l border-white/10 bg-[#0E1118] flex flex-col min-h-0"
+      className="w-full lg:w-[288px] xl:w-[305px] shrink-0 border-t lg:border-t-0 lg:border-l border-white/10 bg-[#0E1118] flex flex-col min-h-0"
     >
       {/* Top Tabs + Undo/Redo */}
       <div className="px-4 py-2.5 border-b border-white/10 flex items-center justify-between gap-2">
@@ -170,8 +172,10 @@ export function SceneInspector({
             <AudioStyleSelector
               selectedAudioStyleId={project.audioStyleId ?? 'monument-valley'}
               auditioningStyleId={auditioningStyleId}
+              etherealVocal={project.etherealVocal !== false}
               onSelect={onChangeAudioStyle}
               onToggleAudition={onToggleAudition}
+              onToggleEtherealVocal={onToggleEtherealVocal}
               variant="compact"
             />
           </div>
@@ -489,8 +493,12 @@ export function SceneInspector({
               onClick={() => void onGeneratePublishPack()}
               className="w-full inline-flex items-center justify-center gap-2 px-4 py-2 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-bold transition-colors disabled:opacity-50"
             >
-              <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
-              <span>{isBusy ? '生成中...' : '生成全平台发布物料包'}</span>
+              {isBusy ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
+              ) : (
+                <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
+              )}
+              <span>{isBusy ? '正在生成发布物料...' : '生成全平台发布物料包'}</span>
             </button>
           </div>
 

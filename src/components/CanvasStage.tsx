@@ -8,6 +8,8 @@ import {
   ShieldAlert,
   Music,
   X,
+  Maximize2,
+  Minimize2,
 } from 'lucide-react';
 import { formatTimecode, getResolutionDimensions } from '../engine/layout';
 import { renderProjectFrame } from '../engine/renderer';
@@ -19,12 +21,14 @@ interface CanvasStageProps {
   totalDuration: number;
   isPlaying: boolean;
   showSafeZones: boolean;
+  isExpanded?: boolean;
   isMuted: boolean;
   customAudioName: string | null;
   onTogglePlay: () => void;
   onSeek: (timeSec: number) => void;
   onChangeAspectRatio: (ratio: AspectRatio) => void;
   onToggleSafeZones: () => void;
+  onToggleExpand?: () => void;
   onToggleMute: () => void;
   onUploadAudio: (file: File) => void;
   onClearAudio: () => void;
@@ -43,12 +47,14 @@ export function CanvasStage({
   totalDuration,
   isPlaying,
   showSafeZones,
+  isExpanded = false,
   isMuted,
   customAudioName,
   onTogglePlay,
   onSeek,
   onChangeAspectRatio,
   onToggleSafeZones,
+  onToggleExpand,
   onToggleMute,
   onUploadAudio,
   onClearAudio,
@@ -73,19 +79,19 @@ export function CanvasStage({
 
   const aspectStyle =
     project.aspectRatio === '16:9'
-      ? 'aspect-video w-full max-w-[780px]'
+      ? 'aspect-video w-[min(100cqw,calc(100cqh*16/9))]'
       : project.aspectRatio === '9:16'
-        ? 'aspect-[9/16] h-full max-h-[440px]'
+        ? 'aspect-[9/16] w-[min(100cqw,calc(100cqh*9/16))]'
         : project.aspectRatio === '3:4'
-          ? 'aspect-[3/4] h-full max-h-[440px]'
-          : 'aspect-square h-full max-h-[420px]';
+          ? 'aspect-[3/4] w-[min(100cqw,calc(100cqh*3/4))]'
+          : 'aspect-square w-[min(100cqw,100cqh)]';
 
   return (
     <div className="flex-1 flex flex-col min-h-0 bg-[#080A0F]">
       {/* Stage Toolbar */}
-      <div className="px-4 py-2.5 border-b border-white/10 bg-[#0E1118] flex flex-wrap items-center justify-between gap-3">
+      <div className="px-3.5 py-1.5 border-b border-white/10 bg-[#0E1118] flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2 min-w-0">
-          <h1 className="font-display text-sm font-semibold text-slate-100 truncate max-w-[240px]">
+          <h1 className="font-display text-sm font-semibold text-slate-100 truncate max-w-[220px]">
             {project.title}
           </h1>
           <span className="text-xs text-slate-500 font-mono-tabular whitespace-nowrap">
@@ -163,21 +169,40 @@ export function CanvasStage({
               <span>自定义 BGM</span>
             </button>
           )}
+          {onToggleExpand && (
+            <button
+              type="button"
+              onClick={onToggleExpand}
+              aria-pressed={isExpanded}
+              className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+                isExpanded
+                  ? 'bg-amber-500/15 border-amber-400/50 text-amber-300'
+                  : 'bg-[#151A24] border-white/10 text-slate-300 hover:text-white'
+              }`}
+            >
+              {isExpanded ? (
+                <Minimize2 className="w-3.5 h-3.5" aria-hidden="true" />
+              ) : (
+                <Maximize2 className="w-3.5 h-3.5" aria-hidden="true" />
+              )}
+              <span>{isExpanded ? '恢复三栏' : '放大预览'}</span>
+            </button>
+          )}
         </div>
       </div>
 
-      {/* Centered Responsive Canvas Viewport */}
-      <div className="flex-1 min-h-[260px] flex items-center justify-center p-4 overflow-hidden">
+      {/* Centered Responsive Full-Utilization Canvas Viewport */}
+      <div className="h-[50vh] min-h-[280px] lg:h-auto lg:flex-1 flex items-center justify-center p-1 lg:p-1.5 overflow-hidden [container-type:size]">
         <canvas
           ref={canvasRef}
           data-testid="studio-preview-canvas"
           data-aspect-ratio={project.aspectRatio}
-          className={`${aspectStyle} rounded-lg border border-white/12 shadow-2xl object-contain bg-black`}
+          className={`${aspectStyle} rounded-lg border border-white/12 shadow-2xl bg-black`}
         />
       </div>
 
       {/* Transport & Scrubber Bar */}
-      <div className="px-4 py-2.5 border-t border-white/10 bg-[#0E1118] flex items-center gap-3">
+      <div className="px-3.5 py-1.5 border-t border-white/10 bg-[#0E1118] flex items-center gap-3">
         <button
           type="button"
           onClick={onTogglePlay}

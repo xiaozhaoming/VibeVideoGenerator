@@ -7,6 +7,7 @@ import {
   getChordScaleForScene,
   getEffectiveStepDurationSec,
   getRecommendedAudioStyleForTheme,
+  getVocalFormants,
   midiToFreq,
 } from './audioStyles';
 
@@ -23,8 +24,18 @@ test('all audio style presets define valid harmonic scales and chord progression
     assert.ok(preset.scaleIntervals.length >= 6);
     assert.ok(preset.chordProgression.length >= 4);
     assert.ok(preset.reverbMix > 0 && preset.reverbMix < 1);
+    assert.ok(['ooh', 'ah', 'mm'].includes(preset.vocalVowel));
   }
   assert.equal(AUDIO_STYLE_PRESETS['monument-valley'].id, 'monument-valley');
+});
+
+test('getVocalFormants provides distinct acoustic vocal tract bands for ooh, ah, mm', () => {
+  const ooh = getVocalFormants('ooh');
+  const ah = getVocalFormants('ah');
+  const mm = getVocalFormants('mm');
+  assert.equal(ooh.length, 3);
+  assert.ok(ah[0].freq > ooh[0].freq);
+  assert.ok(mm[0].freq < ah[0].freq);
 });
 
 test('getChordScaleForScene shifts harmonic roots across scenes while keeping strictly sorted pentatonic/modal pitches', () => {

@@ -1,3 +1,4 @@
+import { buildProjectBeatMap, getBeatPulseFromMap } from './beatMap';
 import {
   clamp01,
   createSeededRandom,
@@ -12,6 +13,7 @@ import { STYLE_THEMES } from './presets';
 import { compileSceneScript, createVibeHelpers, hexToRgba } from './sandbox';
 import type {
   AspectRatio,
+  BeatMapData,
   MockStyleOption,
   StyleTheme,
   VibeProject,
@@ -20,6 +22,29 @@ import type {
 
 export interface RenderOptions {
   showSafeZones?: boolean;
+}
+
+const beatMapCache = new WeakMap<
+  VibeScene[],
+  { bpm: number; customRef: number[] | undefined; map: BeatMapData }
+>();
+
+function getCachedBeatMap(project: VibeProject): BeatMapData {
+  const existing = beatMapCache.get(project.scenes);
+  if (
+    existing &&
+    existing.bpm === project.bpm &&
+    existing.customRef === project.customBeatTimesSec
+  ) {
+    return existing.map;
+  }
+  const map = buildProjectBeatMap(project);
+  beatMapCache.set(project.scenes, {
+    bpm: project.bpm,
+    customRef: project.customBeatTimesSec,
+    map,
+  });
+  return map;
 }
 
 export function renderProjectFrame(
@@ -33,9 +58,11 @@ export function renderProjectFrame(
   const theme = STYLE_THEMES[project.themeId] ?? STYLE_THEMES['obsidian-gold'];
   const totalDur = Math.max(1, getTotalDuration(project.scenes));
   const match = getSceneAtTime(project.scenes, timeSec);
+  const beatMap = getCachedBeatMap(project);
+  const beatPulse = getBeatPulseFromMap(beatMap, timeSec, project.bpm);
 
   ctx.save();
-  drawCinematicBackdrop(ctx, theme, width, height, timeSec, project.bpm);
+  drawCinematicBackdrop(ctx, theme, width, height, timeSec, project.bpm, beatPulse);
 
   if (match) {
     renderCinematicScene(
@@ -51,7 +78,8 @@ export function renderProjectFrame(
       width,
       height,
       timeSec,
-      totalDur
+      totalDur,
+      beatPulse
     );
   }
 
@@ -77,8 +105,9 @@ export function renderMockPreview(
   timeSec = 2.6
 ): void {
   const theme = STYLE_THEMES[mock.themeId] ?? STYLE_THEMES['obsidian-gold'];
+  const beatPulse = getBeatPulse(timeSec, mock.recommendedBpm);
   ctx.save();
-  drawCinematicBackdrop(ctx, theme, width, height, timeSec, mock.recommendedBpm);
+  drawCinematicBackdrop(ctx, theme, width, height, timeSec, mock.recommendedBpm, beatPulse);
   renderCinematicScene(
     ctx,
     mock.sampleScene,
@@ -92,7 +121,8 @@ export function renderMockPreview(
     width,
     height,
     timeSec,
-    30
+    30,
+    beatPulse
   );
   ctx.restore();
 }
@@ -103,12 +133,13 @@ function drawCinematicBackdrop(
   w: number,
   h: number,
   t: number,
-  bpm: number
+  bpm: number,
+  beatOverride?: number
 ): void {
   ctx.fillStyle = theme.bg;
   ctx.fillRect(0, 0, w, h);
 
-  const beat = getBeatPulse(t, bpm);
+  const beat = beatOverride ?? getBeatPulse(t, bpm);
   const unit = Math.min(w, h);
 
   // Subtle architectural radial glow
@@ -198,7 +229,8 @@ function renderCinematicScene(
   w: number,
   h: number,
   globalTime: number,
-  totalDuration: number
+  totalDuration: number,
+  beatOverride?: number
 ): void {
   const safe = getSafeZoneInsets(aspectRatio);
   const safeBox = {
@@ -214,7 +246,7 @@ function renderCinematicScene(
   const alpha = enter * exitFade;
   const unit = Math.min(w, h);
   const isPortrait = aspectRatio === '9:16' || aspectRatio === '3:4';
-  const beat = getBeatPulse(globalTime, bpm) * scene.beatIntensity;
+  const beat = (beatOverride ?? getBeatPulse(globalTime, bpm)) * scene.beatIntensity;
 
   ctx.save();
   ctx.globalAlpha = alpha;
@@ -226,9 +258,15 @@ function renderCinematicScene(
 
   const cam = scene.camera || { startZoom: 0.96, endZoom: 1.07, panX: 0.015, panY: -0.01 };
   const camP = easeInOutCubic(progress);
-  const zoom = cam.startZoom + (cam.endZoom - cam.startZoom) * camP;
-  const panOffsetX = (cam.panX || 0) * w * (camP - 0.5);
-  const panOffsetY = (cam.panY || 0) * h * (camP - 0.5);
+  const startZoom = Number.isFinite(cam.startZoom) ? Math.max(0.6, Math.min(1.8, cam.startZoom)) : 0.96;
+  const endZoom = Number.isFinite(cam.endZoom) ? Math.max(0.6, Math.min(1.8, cam.endZoom)) : 1.07;
+  const zoom = startZoom + (endZoom - startZoom) * camP;
+  const rawPanX = cam.panX || 0;
+  const rawPanY = cam.panY || 0;
+  const normPanX = Math.max(-0.25, Math.min(0.25, Math.abs(rawPanX) > 1 ? rawPanX / Math.max(1, w) : rawPanX));
+  const normPanY = Math.max(-0.25, Math.min(0.25, Math.abs(rawPanY) > 1 ? rawPanY / Math.max(1, h) : rawPanY));
+  const panOffsetX = normPanX * w * (camP - 0.5);
+  const panOffsetY = normPanY * h * (camP - 0.5);
 
   ctx.save();
   ctx.translate(artCx + panOffsetX, artCy + panOffsetY);

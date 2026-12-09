@@ -52,7 +52,7 @@ export interface VibeDrawHelpers {
     offsetY?: number
   ) => void;
   drawPath: (
-    points: Array<[number, number]>,
+    points: Array<[number, number] | Point2D>,
     prog: number,
     color?: string,
     lineWidth?: number,
@@ -179,15 +179,27 @@ export function createVibeHelpers(
   };
 
   const drawPath = (
-    points: Array<[number, number]>,
+    points: Array<[number, number] | Point2D>,
     prog: number,
     color = accent,
     lineWidth = 1.6,
     close = false,
     fillAlpha = 0
   ) => {
-    if (points.length < 2 || prog <= 0.001) return;
-    const pts = close ? [...points, points[0]] : points;
+    if (!Array.isArray(points) || points.length < 2 || prog <= 0.001) return;
+    const normalized: Array<[number, number]> = [];
+    for (const pt of points) {
+      if (Array.isArray(pt) && Number.isFinite(pt[0]) && Number.isFinite(pt[1])) {
+        normalized.push([pt[0], pt[1]]);
+      } else if (pt && typeof pt === 'object' && !Array.isArray(pt)) {
+        const obj = pt as Point2D;
+        if (Number.isFinite(obj.x) && Number.isFinite(obj.y)) {
+          normalized.push([obj.x, obj.y]);
+        }
+      }
+    }
+    if (normalized.length < 2) return;
+    const pts = close ? [...normalized, normalized[0]] : normalized;
     const lengths: number[] = [];
     let totalLen = 0;
     for (let i = 1; i < pts.length; i++) {

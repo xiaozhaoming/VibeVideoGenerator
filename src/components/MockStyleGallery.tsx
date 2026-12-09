@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
-import { Check, Sparkles, RefreshCw } from 'lucide-react';
+import { Check, Sparkles, RefreshCw, ArrowRight, Loader2, Wand2 } from 'lucide-react';
+import { getDurationToleranceSec, recommendSceneCountForDuration } from '../engine/beatMap';
 import { renderMockPreview } from '../engine/renderer';
 import { getResolutionDimensions } from '../engine/layout';
 import { AudioStyleSelector } from './AudioStyleSelector';
-import type { AspectRatio, AudioStyleId, MockStyleOption } from '../types/vibe';
+import type { AspectRatio, AudioStyleId, MockStyleOption, PacingArc } from '../types/vibe';
 
 interface MockStyleGalleryProps {
   topic: string;
@@ -11,11 +12,17 @@ interface MockStyleGalleryProps {
   selectedMockId: string;
   selectedAudioStyleId: AudioStyleId;
   auditioningStyleId: AudioStyleId | null;
+  etherealVocal: boolean;
+  targetDurationSec: number;
+  pacingArc: PacingArc;
   aspectRatio: AspectRatio;
+  activeTaskLabel?: string | null;
   onChangeAspectRatio: (ratio: AspectRatio) => void;
-  onSelectMock: (mockId: string) => void;
+  onSelectMock: (mock: MockStyleOption) => void;
   onSelectAudioStyle: (styleId: AudioStyleId) => void;
   onToggleAudition: (styleId: AudioStyleId) => void;
+  onToggleEtherealVocal: () => void;
+  onApplyStyleToStudio: (mock: MockStyleOption) => void;
   onConfirmAndBuild: (mock: MockStyleOption) => Promise<void>;
   onRefineMocks: (feedback: string) => Promise<void>;
   isBusy: boolean;
@@ -34,17 +41,25 @@ export function MockStyleGallery({
   selectedMockId,
   selectedAudioStyleId,
   auditioningStyleId,
+  etherealVocal,
+  targetDurationSec,
+  pacingArc,
   aspectRatio,
+  activeTaskLabel,
   onChangeAspectRatio,
   onSelectMock,
   onSelectAudioStyle,
   onToggleAudition,
+  onToggleEtherealVocal,
+  onApplyStyleToStudio,
   onConfirmAndBuild,
   onRefineMocks,
   isBusy,
 }: MockStyleGalleryProps) {
   const [refineText, setRefineText] = useState('');
   const selectedMock = mocks.find((m) => m.id === selectedMockId) ?? mocks[0];
+  const toleranceSec = getDurationToleranceSec(targetDurationSec);
+  const plannedScenes = recommendSceneCountForDuration(targetDurationSec, pacingArc);
 
   const handleRefine = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -56,20 +71,20 @@ export function MockStyleGallery({
 
   return (
     <section
-      aria-label="3 套 Mock 风格预览与确认"
-      className="flex-1 flex flex-col min-w-0 min-h-0 bg-[#0B0D12] overflow-y-auto p-5 lg:p-7 gap-6"
+      aria-label="固定视觉风格与配乐库"
+      className="flex-1 flex flex-col min-w-0 min-h-0 bg-[#0B0D12] overflow-y-auto p-4 lg:p-6 gap-5"
     >
       {/* Header row */}
-      <div className="flex flex-wrap items-end justify-between gap-4 border-b border-white/10 pb-4">
+      <div className="flex flex-wrap items-end justify-between gap-4 border-b border-white/10 pb-3.5">
         <div className="space-y-1">
           <div className="text-xs font-medium text-amber-400">
-            步骤 2 · 风格确认后再深加工
+            步骤 2 · 固定风格即时切换（零等待）
           </div>
           <h1 className="font-display text-xl lg:text-2xl font-bold text-slate-100">
-            为「{topic || '当前选题'}」选择一种视觉风格 Mock
+            为「{topic || '当前选题'}」选择视觉风格与配乐
           </h1>
           <p className="text-xs text-slate-400">
-            先预览 3 套不同配色、排版与隐喻风格的关键帧，确认满意后再展开成完整多镜卡点成片。
+            5 套固定视觉母版即时切换（当前规格：目标 {targetDurationSec}s ±{toleranceSec}s · 约 {plannedScenes} 镜 · 先定骨架与拍点再对齐分镜）。
           </p>
         </div>
 
@@ -91,8 +106,8 @@ export function MockStyleGallery({
         </div>
       </div>
 
-      {/* 3 Mock Preview Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+      {/* Fixed Style Preview Cards */}
+      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
         {mocks.map((mock, idx) => {
           const isSelected = selectedMock?.id === mock.id;
           return (
@@ -107,13 +122,13 @@ export function MockStyleGallery({
             >
               <button
                 type="button"
-                onClick={() => onSelectMock(mock.id)}
+                onClick={() => onSelectMock(mock)}
                 className="text-left focus-visible:outline-2 focus-visible:outline-amber-400"
               >
-                <div className="p-3 bg-[#090B10] flex items-center justify-center border-b border-white/8 min-h-[240px]">
+                <div className="p-2 bg-[#090B10] flex items-center justify-center border-b border-white/8 min-h-[220px]">
                   <MockCanvasThumb mock={mock} aspectRatio={aspectRatio} />
                 </div>
-                <div className="p-4 space-y-2.5">
+                <div className="p-3.5 space-y-2">
                   <div className="flex items-center justify-between gap-2">
                     <h2 className="font-display text-sm font-bold text-slate-100 truncate">
                       {mock.name}
@@ -121,7 +136,7 @@ export function MockStyleGallery({
                     {isSelected && (
                       <span className="inline-flex items-center gap-1 text-xs font-semibold text-amber-400 shrink-0">
                         <Check className="w-3.5 h-3.5" aria-hidden="true" />
-                        已选
+                        当前选中
                       </span>
                     )}
                   </div>
@@ -130,7 +145,7 @@ export function MockStyleGallery({
                     <span>{mock.recommendedBpm} BPM</span>
                     <span aria-hidden="true">·</span>
                     <span className="truncate">
-                      {mock.sampleScene.eraLabel || (mock.sampleScene.visualType === 'procedural' ? '3D/VECTOR' : mock.sampleScene.visualType)}
+                      {mock.sampleScene.eraLabel || '3D/VECTOR'}
                     </span>
                     <span aria-hidden="true">·</span>
                     <span className="inline-flex items-center gap-1 shrink-0">
@@ -145,11 +160,8 @@ export function MockStyleGallery({
                     </span>
                   </div>
 
-                  <p className="text-xs text-slate-300 leading-relaxed">
+                  <p className="text-xs text-slate-300 leading-relaxed line-clamp-2">
                     {mock.visualDirection}
-                  </p>
-                  <p className="text-xs text-slate-400 leading-relaxed">
-                    钩子切入：{mock.hookConcept}
                   </p>
                 </div>
               </button>
@@ -158,46 +170,79 @@ export function MockStyleGallery({
         })}
       </div>
 
-      {/* Step 2B: Pre-generation Audio & Foley Style Selector with 8s Audition */}
+      {/* Pre-generation Audio & Foley Style Selector with 8s Audition */}
       <AudioStyleSelector
         selectedAudioStyleId={selectedAudioStyleId}
         auditioningStyleId={auditioningStyleId}
+        etherealVocal={etherealVocal}
         onSelect={onSelectAudioStyle}
         onToggleAudition={onToggleAudition}
+        onToggleEtherealVocal={onToggleEtherealVocal}
         variant="gallery"
       />
 
-      {/* Bottom Action Bar: Refine Mocks OR Confirm & Deep-Process */}
-      <div className="mt-auto pt-4 border-t border-white/10 flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-4">
-        <form onSubmit={handleRefine} className="flex-1 flex gap-2 max-w-xl">
+      {/* Bottom Action Bar */}
+      <div className="mt-auto pt-4 border-t border-white/10 flex flex-col xl:flex-row items-stretch xl:items-center justify-between gap-3">
+        <form onSubmit={handleRefine} className="flex-1 flex flex-wrap sm:flex-nowrap gap-2 max-w-2xl">
           <input
             type="text"
             value={refineText}
             onChange={(e) => setRefineText(e.target.value)}
-            placeholder="对这 3 套 Mock 不太满意？输入调整意见（如：要更有科技蓝图感，标题再短）..."
+            placeholder="可选：输入文案/切入点调整意见，让 AI 更新卡片上的开场钩子..."
             aria-label="对 Mock 风格提调整意见"
-            className="flex-1 min-w-0 rounded-lg bg-[#141822] border border-white/10 px-3 py-2 text-xs text-slate-100 placeholder:text-slate-500 focus:outline-none focus:border-amber-400"
+            className="flex-1 min-w-[200px] rounded-lg bg-[#141822] border border-white/10 px-3 py-2 text-xs text-slate-100 placeholder:text-slate-500 focus:outline-none focus:border-amber-400"
           />
           <button
             type="submit"
             disabled={isBusy || !refineText.trim()}
             className="px-3.5 py-2 rounded-lg bg-white/[0.08] hover:bg-white/[0.15] text-xs font-medium text-slate-200 inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 disabled:opacity-45"
           >
-            <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
-            <span>微调重绘 Mock</span>
+            {isBusy ? (
+              <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
+            ) : (
+              <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
+            )}
+            <span>{isBusy ? '更新中...' : '按意见更新文案'}</span>
+          </button>
+          <button
+            type="button"
+            disabled={isBusy || !topic.trim()}
+            onClick={() => void onRefineMocks('')}
+            className="px-3 py-2 rounded-lg bg-white/[0.06] hover:bg-white/[0.12] border border-white/10 text-xs font-medium text-slate-300 inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 disabled:opacity-45"
+          >
+            <Wand2 className="w-3.5 h-3.5 text-amber-400" aria-hidden="true" />
+            <span>AI 定制钩子文案</span>
           </button>
         </form>
 
         {selectedMock && (
-          <button
-            type="button"
-            disabled={isBusy}
-            onClick={() => void onConfirmAndBuild(selectedMock)}
-            className="px-5 py-2.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 text-sm font-bold inline-flex items-center justify-center gap-2 whitespace-nowrap shrink-0 transition-colors disabled:opacity-50"
-          >
-            <Sparkles className="w-4 h-4" aria-hidden="true" />
-            <span>{isBusy ? '正在深加工全部分镜...' : `确认「${selectedMock.name}」，深加工生成完整视频`}</span>
-          </button>
+          <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+            <button
+              type="button"
+              onClick={() => onApplyStyleToStudio(selectedMock)}
+              className="px-4 py-2.5 rounded-lg bg-white/[0.08] hover:bg-white/[0.15] border border-white/15 text-slate-100 text-xs font-semibold inline-flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors"
+            >
+              <span>应用风格返回精修（免等待）</span>
+              <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
+            </button>
+            <button
+              type="button"
+              disabled={isBusy}
+              onClick={() => void onConfirmAndBuild(selectedMock)}
+              className="px-5 py-2.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 text-sm font-bold inline-flex items-center justify-center gap-2 whitespace-nowrap transition-colors disabled:opacity-50"
+            >
+              {isBusy ? (
+                <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
+              ) : (
+                <Sparkles className="w-4 h-4" aria-hidden="true" />
+              )}
+              <span>
+                {isBusy
+                  ? activeTaskLabel || `正在按 Beat Map 生成 ${plannedScenes} 镜...`
+                  : `生成约 ${targetDurationSec}s 成片（${plannedScenes} 镜卡点对齐）`}
+              </span>
+            </button>
+          </div>
         )}
       </div>
     </section>
@@ -217,8 +262,7 @@ function MockCanvasThumb({
     const canvas = canvasRef.current;
     if (!canvas) return;
     const dims = getResolutionDimensions(aspectRatio, '720p');
-    // Render crisp preview scaled cleanly
-    const scale = 0.5;
+    const scale = 0.65;
     canvas.width = Math.round(dims.width * scale);
     canvas.height = Math.round(dims.height * scale);
     const ctx = canvas.getContext('2d');

@@ -1,20 +1,24 @@
-import { Volume2, Square, Check } from 'lucide-react';
+import { Volume2, Square, Check, Sparkles } from 'lucide-react';
 import { AUDIO_STYLE_LIST, AUDIO_STYLE_PRESETS } from '../engine/audioStyles';
 import type { AudioStyleId } from '../types/vibe';
 
 interface AudioStyleSelectorProps {
   selectedAudioStyleId: AudioStyleId;
   auditioningStyleId: AudioStyleId | null;
+  etherealVocal: boolean;
   onSelect: (styleId: AudioStyleId) => void;
   onToggleAudition: (styleId: AudioStyleId) => void;
+  onToggleEtherealVocal: () => void;
   variant?: 'gallery' | 'compact';
 }
 
 export function AudioStyleSelector({
   selectedAudioStyleId,
   auditioningStyleId,
+  etherealVocal,
   onSelect,
   onToggleAudition,
+  onToggleEtherealVocal,
   variant = 'gallery',
 }: AudioStyleSelectorProps) {
   const activePreset =
@@ -23,9 +27,9 @@ export function AudioStyleSelector({
   if (variant === 'compact') {
     const isAuditioning = auditioningStyleId === activePreset.id;
     return (
-      <div className="space-y-1.5">
+      <div className="space-y-2">
         <label htmlFor="global-audio-select" className="block text-[11px] text-slate-400">
-          配乐与转场拟音风格
+          配乐器乐编制与拟音
         </label>
         <div className="flex items-center gap-2">
           <select
@@ -65,8 +69,26 @@ export function AudioStyleSelector({
           </button>
         </div>
         <div className="text-[11px] text-slate-400 truncate">
-          {activePreset.instruments} · {activePreset.foleyStyle}
+          {activePreset.instruments}
         </div>
+        <button
+          type="button"
+          onClick={onToggleEtherealVocal}
+          aria-pressed={etherealVocal}
+          className={`w-full px-2.5 py-1.5 rounded-lg border text-xs flex items-center justify-between gap-2 transition-colors ${
+            etherealVocal
+              ? 'bg-amber-500/12 border-amber-400/40 text-amber-200'
+              : 'bg-[#151A24] border-white/10 text-slate-400 hover:text-slate-200'
+          }`}
+        >
+          <span className="inline-flex items-center gap-1.5 truncate">
+            <Sparkles className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+            <span>空灵人声合唱（无字吟唱）</span>
+          </span>
+          <span className="text-[11px] font-mono-tabular font-semibold shrink-0">
+            {etherealVocal ? '已开启' : '已关闭'}
+          </span>
+        </button>
       </div>
     );
   }
@@ -79,15 +101,30 @@ export function AudioStyleSelector({
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h2 className="text-xs font-semibold text-amber-300">
-            步骤 2B · 配乐与拟音风格（生成前可预听 · 自动对齐分镜转场）
+            步骤 2B · 多乐器合奏 &amp; 空灵无字人声（生成前可试听 · 自动同步 Beat Map）
           </h2>
           <p className="text-xs text-slate-400 mt-0.5">
-            采用程序化五声音阶与空间混响实时合成，切镜瞬间自动触发对应物理/音乐拟音。
+            融合弦乐、竖琴、手碟、铜管、定音鼓与共振峰合成空灵人声合唱（Ooh / Ah / Mm，无任何说话声），并反锁分镜切点。
           </p>
         </div>
-        <span className="text-xs font-mono-tabular text-slate-400">
-          当前已选：{activePreset.name}
-        </span>
+        <div className="flex items-center gap-2.5">
+          <button
+            type="button"
+            onClick={onToggleEtherealVocal}
+            aria-pressed={etherealVocal}
+            className={`px-3 py-1.5 rounded-lg border text-xs font-medium inline-flex items-center gap-1.5 whitespace-nowrap transition-colors ${
+              etherealVocal
+                ? 'bg-amber-500/15 border-amber-400/50 text-amber-200'
+                : 'bg-[#151A24] border-white/10 text-slate-400 hover:text-slate-200'
+            }`}
+          >
+            <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
+            <span>空灵人声吟唱：{etherealVocal ? '开启' : '关闭'}</span>
+          </button>
+          <span className="text-xs font-mono-tabular text-slate-400 hidden sm:inline">
+            已选：{activePreset.name}
+          </span>
+        </div>
       </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">

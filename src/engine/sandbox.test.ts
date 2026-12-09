@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { compileSceneScript, hexToRgba } from './sandbox';
+import { compileSceneScript, createVibeHelpers, hexToRgba } from './sandbox';
+import { STYLE_THEMES } from './presets';
 
 test('compileSceneScript compiles valid procedural drawing script and caches cleanly', () => {
   const res1 = compileSceneScript('v.drawCircleArc(v.cx, v.cy, v.u * 0.2, 0, Math.PI * 2, v.p);');
@@ -25,3 +26,46 @@ test('compileSceneScript reports syntax errors safely without throwing', () => {
 test('hexToRgba converts 6-digit hex cleanly', () => {
   assert.equal(hexToRgba('#D4AF37', 0.5), 'rgba(212, 175, 55, 0.5)');
 });
+
+test('drawPath accepts both [x, y] tuples and {x, y} point objects without throwing', () => {
+  const strokes: Array<[number, number]> = [];
+  const mockCtx = {
+    save() {},
+    restore() {},
+    beginPath() {},
+    moveTo(x: number, y: number) {
+      strokes.push([x, y]);
+    },
+    lineTo(x: number, y: number) {
+      strokes.push([x, y]);
+    },
+    stroke() {},
+    fill() {},
+  } as unknown as CanvasRenderingContext2D;
+
+  const helpers = createVibeHelpers(mockCtx, {
+    w: 1280,
+    h: 720,
+    cx: 640,
+    cy: 360,
+    u: 720,
+    t: 1,
+    p: 1,
+    beat: 0.5,
+    isPortrait: false,
+    theme: STYLE_THEMES['obsidian-gold'],
+    accent: '#EAB308',
+  });
+
+  helpers.drawPath(
+    [
+      { x: 10, y: 20 },
+      [110, 20],
+      { x: 110, y: 120 },
+    ],
+    1
+  );
+  assert.equal(strokes.length, 3);
+  assert.deepEqual(strokes[0], [10, 20]);
+});
+

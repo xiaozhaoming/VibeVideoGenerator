@@ -1,11 +1,14 @@
 import type { AudioStyleId, SceneAudioMode, SceneRole, StyleThemeId } from '../types/vibe';
 
+export type VocalVowel = 'ooh' | 'ah' | 'mm';
+
 export interface AudioStylePreset {
   id: AudioStyleId;
   name: string;
   subtitle: string;
   instruments: string;
   foleyStyle: string;
+  vocalVowel: VocalVowel;
   recommendedBpm: number;
   baseRootMidi: number;
   scaleIntervals: number[]; // Semitones above chord root
@@ -18,58 +21,62 @@ export interface AudioStylePreset {
 export const AUDIO_STYLE_PRESETS: Record<AudioStyleId, AudioStylePreset> = {
   'monument-valley': {
     id: 'monument-valley',
-    name: '纪念碑谷 · 建筑共鸣',
-    subtitle: '五声音阶马林巴拨弦、温暖模拟铺底与石质几何转场拟音',
-    instruments: 'Kalimba · Warm Pad · Bell',
+    name: '纪念碑谷 · 圣殿合奏',
+    subtitle: '手碟/竖琴立体拨弦、温暖弦乐铺底与空灵无字人声吟唱 (Ooh)',
+    instruments: 'Handpan · Harp · Strings · Vocal Ooh',
     foleyStyle: '石块旋转 · 空灵钟鸣',
+    vocalVowel: 'ooh',
     recommendedBpm: 96,
     baseRootMidi: 62, // D4 (classic Monument Valley D Lydian/Pentatonic warmth)
     scaleIntervals: [0, 2, 4, 7, 9, 12, 14, 16], // Major pentatonic across 1.5 octaves
     chordProgression: [0, -3, -5, -7, 2, 0], // I -> vi -> V -> IV -> II -> I
-    reverbMix: 0.42,
-    reverbDecaySec: 2.3,
+    reverbMix: 0.44,
+    reverbDecaySec: 2.5,
     subdivision: 2,
   },
   'prometheus-epic': {
     id: 'prometheus-epic',
-    name: '黑金史诗 · 机械星图',
-    subtitle: '精密腕表 1/8 机械滴答、深沉次低音脉冲与纪录片呼吸推力',
-    instruments: 'Chronograph · Sub Braam · Fifths',
-    foleyStyle: '机械棘轮 · 低频冲击',
+    name: '黑金史诗 · 交响星图',
+    subtitle: '史诗铜管号角、定音鼓、精密腕表滴答与大教堂人声咏叹 (Ah)',
+    instruments: 'Brass · Timpani · Strings · Choir Ah',
+    foleyStyle: '机械棘轮 · 史诗铜锣',
+    vocalVowel: 'ah',
     recommendedBpm: 112,
     baseRootMidi: 50, // D3 minor/epic anchor
     scaleIntervals: [0, 2, 3, 7, 10, 12, 14, 15], // Dorian/minor heroic palette
     chordProgression: [0, 3, -2, 5, -4, 0],
-    reverbMix: 0.36,
-    reverbDecaySec: 2.0,
+    reverbMix: 0.38,
+    reverbDecaySec: 2.2,
     subdivision: 2,
   },
   'minimal-glass': {
     id: 'minimal-glass',
-    name: '数理极简 · 毡音钢琴',
-    subtitle: '柔和弱音钢琴、欧几里得循环分解和弦与清澈玻璃泛音',
-    instruments: 'Felt Piano · Glass Harmonics',
+    name: '数理极简 · 室内乐诗',
+    subtitle: '弱音三角钢琴、大提琴弦乐长音、玻璃泛音与轻柔闭口哼鸣 (Mm)',
+    instruments: 'Felt Piano · Cello · Harp · Vocal Mm',
     foleyStyle: '晶振泛音 · 轻柔翻页',
+    vocalVowel: 'mm',
     recommendedBpm: 104,
     baseRootMidi: 60, // C4 Lydian brightness
     scaleIntervals: [0, 2, 4, 6, 7, 9, 11, 12], // Lydian contemplative mode
     chordProgression: [0, 5, 7, 4, 2, 0],
-    reverbMix: 0.34,
-    reverbDecaySec: 1.85,
+    reverbMix: 0.36,
+    reverbDecaySec: 2.0,
     subdivision: 2,
   },
   'kinetic-synth': {
     id: 'kinetic-synth',
-    name: '高能电子 · 赛博脉冲',
-    subtitle: '紧凑底鼓军鼓律动、FM 科技拨弦与强卡点空间扫频',
-    instruments: 'FM Pluck · Punch Kick · Bass',
+    name: '高能电子 · 空间脉冲',
+    subtitle: '深沉合成脉冲低音、竖琴切分拨弦与飘渺雾化人声铺底 (Ooh)',
+    instruments: 'FM Pluck · Sub Kick · Pad · Vocal Ooh',
     foleyStyle: '气压扫频 · 卡点冲击',
+    vocalVowel: 'ooh',
     recommendedBpm: 122,
     baseRootMidi: 57, // A3 electronic minor pentatonic
     scaleIntervals: [0, 3, 5, 7, 10, 12, 15, 19],
     chordProgression: [0, 5, 3, 7, -2, 0],
-    reverbMix: 0.24,
-    reverbDecaySec: 1.35,
+    reverbMix: 0.28,
+    reverbDecaySec: 1.5,
     subdivision: 2,
   },
 };
@@ -80,6 +87,36 @@ export const AUDIO_STYLE_LIST: AudioStylePreset[] = [
   AUDIO_STYLE_PRESETS['minimal-glass'],
   AUDIO_STYLE_PRESETS['kinetic-synth'],
 ];
+
+export interface FormantBand {
+  freq: number;
+  q: number;
+  gain: number;
+}
+
+export function getVocalFormants(vowel: VocalVowel): FormantBand[] {
+  switch (vowel) {
+    case 'ah':
+      return [
+        { freq: 710, q: 5.2, gain: 0.9 },
+        { freq: 1120, q: 6.5, gain: 0.62 },
+        { freq: 2550, q: 8.0, gain: 0.24 },
+      ];
+    case 'mm':
+      return [
+        { freq: 260, q: 4.8, gain: 1.0 },
+        { freq: 960, q: 7.0, gain: 0.34 },
+        { freq: 2200, q: 8.5, gain: 0.14 },
+      ];
+    case 'ooh':
+    default:
+      return [
+        { freq: 320, q: 5.0, gain: 1.0 },
+        { freq: 790, q: 6.5, gain: 0.45 },
+        { freq: 2450, q: 8.5, gain: 0.18 },
+      ];
+  }
+}
 
 export function midiToFreq(midi: number): number {
   return 440 * Math.pow(2, (midi - 69) / 12);
