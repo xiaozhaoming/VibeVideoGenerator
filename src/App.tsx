@@ -107,11 +107,11 @@ export default function App() {
   const [project, setProject] = useState<VibeProject>(() => loadSavedProject());
   const [hasCreativePreviewLoaded, setHasCreativePreviewLoaded] = useState(false);
   const [hasCompleteProjectLoaded, setHasCompleteProjectLoaded] = useState(
-    () => SEAT_DRIVEN_MODE && project.id !== DEMO_PROJECT.id
+    () => project.id !== DEMO_PROJECT.id
   );
-  // All AI transports start at the same first step; transport must not define workflow position.
+  // New projects start at step 1; a previously saved project resumes in the editor.
   const [stage, setStage] = useState<StudioStage>(() =>
-    SEAT_DRIVEN_MODE && project.id !== DEMO_PROJECT.id ? 'studio' : 'discuss'
+    project.id !== DEMO_PROJECT.id ? 'studio' : 'discuss'
   );
   const [undoStack, setUndoStack] = useState<VibeProject[]>([]);
   const [redoStack, setRedoStack] = useState<VibeProject[]>([]);
