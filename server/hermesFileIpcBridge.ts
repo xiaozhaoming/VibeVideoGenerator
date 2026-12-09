@@ -24,7 +24,7 @@ export class HermesFileIpcBridge implements HermesRuntimeBridge {
     await mkdir(this.options.inboundDir, { recursive: true });
     await mkdir(this.options.outboundDir, { recursive: true });
     const names = [...await readdir(this.options.inboundDir), ...await readdir(this.options.outboundDir)];
-    const ids = names.map(name => /(?:请求|响应)-(\d+)\\.md$/.exec(name)?.[1]).filter(Boolean).map(Number);
+    const ids = names.map(name => /(?:请求|响应)-(\d+)\.md$/.exec(name)?.[1]).filter(Boolean).map(Number);
     let n = Math.max(0, ...ids) + 1;
     let handle: FileHandle;
     for (;;) {
