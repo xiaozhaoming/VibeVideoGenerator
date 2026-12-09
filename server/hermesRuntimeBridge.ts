@@ -3,7 +3,8 @@
  * VibeFrame release: 0.5.0 | Bridge protocol: 1.0.0
  * Contract only: no undocumented Hermes endpoint or CLI is assumed.
  */
-export const HERMES_BRIDGE_CONTRACT_VERSION = "1.0.0";
+/** Pinned to a literal type so request/event payloads cannot drift from the contract. */
+export const HERMES_BRIDGE_CONTRACT_VERSION = '1.0.0' as const;
 
 export type HermesTaskState =
   | "queued" | "accepted" | "running" | "awaiting_input"

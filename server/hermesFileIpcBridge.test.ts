@@ -32,3 +32,35 @@ test("cancel removes pending request and does not claim runtime completion", asy
     assert.equal((await bridge.getStatus(taskId)).state, "failed");
   } finally { await rm(root, { recursive: true, force: true }); }
 });
+
+test("sequence numbering advances past 999 and ignores unrelated filenames", async () => {
+  const root = await mkdtemp(path.join(os.tmpdir(), "hermes-ipc-seq-"));
+  const inboundDir = path.join(root, "inbound"), outboundDir = path.join(root, "outbound");
+  try {
+    await mkdir(inboundDir, { recursive: true });
+    await mkdir(outboundDir, { recursive: true });
+    // Highest existing id lives in outbound; junk files must not derail parsing.
+    await writeFile(path.join(inboundDir, "请求-009.md"), "x");
+    await writeFile(path.join(inboundDir, "notes.md"), "junk");
+    await writeFile(path.join(inboundDir, "请求-abc.md"), "junk");
+    await writeFile(path.join(outboundDir, "响应-999.md"), "x");
+
+    const bridge = new HermesFileIpcBridge({ inboundDir, outboundDir });
+    const request = {
+      protocolVersion: HERMES_BRIDGE_CONTRACT_VERSION,
+      taskId: "caller",
+      createdAt: new Date(0).toISOString(),
+      kind: "creative_plan" as const,
+      input: {},
+      expectedArtifacts: [],
+      correlation: { idempotencyKey: "seq-1000" },
+    };
+
+    const first = await bridge.submit(request);
+    assert.equal(first.taskId, "hermes-ipc-1000");
+    const second = await bridge.submit(request);
+    assert.equal(second.taskId, "hermes-ipc-1001");
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
