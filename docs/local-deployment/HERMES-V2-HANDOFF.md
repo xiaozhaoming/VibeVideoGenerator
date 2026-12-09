@@ -6,15 +6,18 @@
 
 ## 1. 接管前检查
 
+**不要切换张三当前正在部署的工作目录，也不要在同一个 worktree 里并行改代码。** 建议给 Hermes 建立独立 worktree：
+
 ```bash
 git fetch origin
+git worktree list
+git worktree add ../VibeVideoGenerator-hermes-v2 -b feat/creative-system-v2 origin/feat/creative-system-v2
+cd ../VibeVideoGenerator-hermes-v2
 git status --short
-git branch --show-current
 git log --oneline --decorate -8
-git switch --track -c feat/creative-system-v2 origin/feat/creative-system-v2
 ```
 
-如果本地已经有同名分支，先核对 HEAD 和未提交改动；不要 reset、clean 或覆盖用户工作区。
+如果本地已存在同名分支或该 worktree，请先核对其路径和 HEAD，再选择一个空目录；不要 reset、clean 或覆盖用户工作区。张三正在使用的原目录保持不动。
 
 ## 2. 本轮已落地内容
 
