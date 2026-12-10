@@ -14,7 +14,13 @@ let cachedApiKey = '';
 function getTtsClient(): GoogleGenAI {
   const apiKey = process.env.GEMINI_API_KEY || process.env.API_KEY || '';
   if (!apiKey) {
-    throw new Error('缺少 GEMINI_API_KEY，无法生成 AI 旁白配音');
+    // Explicit capability gap, never a silent substitution: the Hermes gateway
+    // serves text/JSON generation only. Voice synthesis needs an audio-capable
+    // provider, so the caller must be told rather than handed fake audio.
+    throw new Error(
+      'AI 旁白配音需要音频合成能力，当前 Hermes 网关只提供文本/JSON 生成，无法替代。' +
+        '如需配音请设置 GEMINI_API_KEY（仅此一路保留 Gemini），或关闭配音轨导出。',
+    );
   }
   if (!cachedTtsAi || cachedApiKey !== apiKey) {
     cachedApiKey = apiKey;
