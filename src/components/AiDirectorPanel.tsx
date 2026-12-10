@@ -88,6 +88,20 @@ export function AiDirectorPanel({
           </label>
           <span className="text-[11px] text-slate-500">内容优先 · 导演自主编排</span>
         </div>
+        <div className="rounded-xl border border-amber-400/25 bg-amber-500/[0.06] p-3 space-y-2.5" aria-label="三步创作向导">
+          <div className="text-[11px] font-bold tracking-wide text-amber-200">创作向导 · 按顺序完成</div>
+          {[
+            { n: 1, title: '定选题与观点', detail: '输入主题 → 讨论观众价值、核心观点和事实', active: stage === 'discuss' },
+            { n: 2, title: '选创作方向', detail: '生成 3 个差异化方向 → 比较叙事、视觉与音乐 → 确认', active: stage === 'mock_styles' },
+            { n: 3, title: '编辑并导出', detail: '检查时间轴和每镜画面 → 修改不满意镜头 → 导出 MP4', active: stage === 'studio' },
+          ].map((step) => (
+            <div key={step.n} className={`flex items-start gap-2.5 rounded-lg px-2 py-2 ${step.active ? 'bg-amber-400/10 ring-1 ring-amber-300/20' : 'bg-black/10'}`}>
+              <span className={`mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[10px] font-bold ${step.active ? 'bg-amber-400 text-slate-950' : 'bg-white/10 text-slate-400'}`}>{step.n}</span>
+              <div className="min-w-0"><div className={`text-xs font-semibold ${step.active ? 'text-amber-100' : 'text-slate-300'}`}>{step.title}{step.active ? ' · 当前' : ''}</div><p className="mt-0.5 text-[10px] leading-4 text-slate-500">{step.detail}</p></div>
+            </div>
+          ))}
+          <p className="text-[10px] leading-4 text-slate-400">{stage === 'discuss' ? '现在只需填写主题并发送；讨论完成后点击下方「第 2 步：生成 3 个创作方向」。' : stage === 'mock_styles' ? '在中间区域选定方向，再点击「确认方向并生成完整工程」。' : '拖动时间轴逐镜检查；点击镜头后输入修改意见，满意后导出。'}</p>
+        </div>
         <input
           id="project-topic-input"
           type="text"
