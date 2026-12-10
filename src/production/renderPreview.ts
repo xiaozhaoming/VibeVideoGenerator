@@ -1,6 +1,8 @@
 import type { CreativeProjectSpecV3, Shot } from '../domain/creativeProjectV3';
 import { createProductionRegistries } from './registries';
 
+const productionRegistries = createProductionRegistries();
+
 export interface CreativeFrameResult {
   status: 'rendered' | 'blocked';
   shotId?: string;
@@ -51,7 +53,7 @@ export function renderCreativeProjectFrame(
     drawBlockedFrame(ctx, width, height, reason);
     return { status: 'blocked', shotId: shot.id, reason };
   }
-  const adapter = createProductionRegistries().renderers.get(binding.rendererId);
+  const adapter = productionRegistries.renderers.get(binding.rendererId);
   if (!adapter || adapter.manifest.version !== binding.rendererVersion) {
     const reason = 'Pinned renderer adapter is not installed at the version required by this project: ' + binding.rendererId + '@' + binding.rendererVersion;
     drawBlockedFrame(ctx, width, height, reason);

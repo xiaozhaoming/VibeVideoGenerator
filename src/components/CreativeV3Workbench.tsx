@@ -6,6 +6,7 @@ import type {
 import { validateCreativeProjectSpecV3 } from '../domain/creativeProjectV3';
 import { renderCreativeProjectFrame } from '../production/renderPreview';
 import { createProductionRegistries } from '../production/registries';
+import { exportCreativeProjectV3, type CreativeExportProgress } from '../production/exporter';
 import {
   addCreativeShot, deleteCreativeShot, duplicateCreativeShot, moveCreativeShot, updateCreativeShot,
 } from '../domain/creativeProjectEditor';
@@ -81,6 +82,8 @@ export function CreativeV3Workbench({ onSwitchToLegacy }: Props) {
   const [isPreviewPlaying, setIsPreviewPlaying] = useState(false);
   const [audioState, setAudioState] = useState<'idle' | 'generating' | 'playing' | 'stopped'>('idle');
   const [selectedShotId, setSelectedShotId] = useState('');
+  const [exporting, setExporting] = useState(false);
+  const [exportProgress, setExportProgress] = useState<CreativeExportProgress | null>(null);
   const previewCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const previewTimeRef = useRef(0);
   const audioContextRef = useRef<AudioContext | null>(null);
@@ -228,6 +231,24 @@ export function CreativeV3Workbench({ onSwitchToLegacy }: Props) {
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : '生成分镜失败。');
     } finally { setBusy(false); setBusyLabel(''); }
+  };
+
+  const exportVideo = async () => {
+    if (!project) return;
+    if (project.productionPlan.status !== 'ready') {
+      setError('当前项目仍有未解决的生产能力，不能导出视频。');
+      return;
+    }
+    setExporting(true); setError('');
+    try {
+      const result = await exportCreativeProjectV3(project, { onProgress: setExportProgress });
+      const url = URL.createObjectURL(result.blob);
+      const anchor = document.createElement('a');
+      anchor.href = url; anchor.download = result.filename; anchor.click();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1200);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'V3 视频导出失败。');
+    } finally { setExporting(false); }
   };
 
   const importProject = async (file?: File) => {
@@ -435,8 +456,17 @@ export function CreativeV3Workbench({ onSwitchToLegacy }: Props) {
                 <h1 className="text-2xl font-semibold md:text-3xl">{project.title}</h1>
                 <p className="mt-2 text-sm text-slate-400">{project.brief.topic} · {project.storyboard.shots.length} 镜 · {project.timeline.durationSec.toFixed(1)} 秒</p>
               </div>
-              <button type="button" onClick={() => downloadJson('creative-project-v3.json', project)} className="inline-flex items-center gap-2 rounded-xl bg-amber-400 px-4 py-3 text-sm font-semibold text-slate-950 hover:bg-amber-300"><Download size={15}/>导出 V3 工程 JSON</button>
+              <div className="flex flex-wrap gap-2">
+                <button type="button" onClick={() => downloadJson('creative-project-v3.json', project)} className="inline-flex items-center gap-2 rounded-xl border border-white/10 px-4 py-3 text-sm font-medium text-slate-200 hover:border-white/25"><Download size={15}/>导出工程 JSON</button>
+                <button type="button" disabled={exporting || project.productionPlan.status !== 'ready'} title={project.productionPlan.status !== 'ready' ? '先解决 Renderer / Composer 能力缺口' : '按已确认 RenderPlan / ComposerPlan 导出'} onClick={() => void exportVideo()} className="inline-flex items-center gap-2 rounded-xl bg-amber-400 px-4 py-3 text-sm font-semibold text-slate-950 hover:bg-amber-300 disabled:cursor-not-allowed disabled:opacity-40"><Film size={15}/>{exporting ? '正在导出…' : '导出视频'}</button>
+              </div>
             </div>
+            {exportProgress && (
+              <div className="rounded-xl border border-white/10 bg-[#111722] px-4 py-3">
+                <div className="flex items-center justify-between gap-3 text-xs"><span className="text-slate-300">{exportProgress.message}</span><span className="tabular-nums text-amber-200">{exportProgress.percent}%</span></div>
+                <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-white/10"><div className="h-full rounded-full bg-amber-400 transition-all" style={{ width: exportProgress.percent + '%' }}/></div>
+              </div>
+            )}
             <div className="grid gap-4 md:grid-cols-3">
               <div className="rounded-xl border border-white/10 bg-[#111722] p-4"><div className="text-xs text-slate-500">内容观点</div><p className="mt-2 text-sm leading-6 text-slate-200">{project.direction.editorialThesis}</p></div>
               <div className="rounded-xl border border-white/10 bg-[#111722] p-4"><div className="text-xs text-slate-500">视觉 Grammar</div><p className="mt-2 break-all text-sm text-sky-200">{project.visualSpec.masterSystem.grammarId}</p><p className="mt-2 text-xs text-slate-500">{project.visualSpec.masterSystem.intent}</p></div>
