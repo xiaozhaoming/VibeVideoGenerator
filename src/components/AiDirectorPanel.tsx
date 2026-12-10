@@ -86,7 +86,7 @@ export function AiDirectorPanel({
           <label htmlFor="project-topic-input" className="text-xs font-semibold text-slate-300">
             视频选题需求
           </label>
-          <span className="text-[11px] text-slate-500">无旁白 · 卡点视觉流</span>
+          <span className="text-[11px] text-slate-500">内容优先 · 导演自主编排</span>
         </div>
         <input
           id="project-topic-input"
@@ -174,7 +174,7 @@ export function AiDirectorPanel({
                 ? activeTaskLabel || '正在处理中...'
                 : stage === 'mock_styles'
                   ? '用 AI 刷新风格卡片钩子文案'
-                  : '下一步：生成 3 套创作方向'}
+                  : '第 2 步：生成 3 个创作方向'}
             </span>
           </button>
         </div>
@@ -287,7 +287,7 @@ export function AiDirectorPanel({
           type="text"
           value={chatInput}
           onChange={(e) => setChatInput(e.target.value)}
-          placeholder="和 AI 导演沟通钩子、比喻或事实..."
+          placeholder="告诉导演你的观点、受众、叙事/视觉/声音偏好..."
           aria-label="和 AI 导演对话"
           className="flex-1 min-w-0 rounded-lg bg-[#151A24] border border-white/10 px-3 py-2 text-xs text-slate-100 placeholder:text-slate-500 focus:outline-none focus:border-amber-400/70"
         />
