@@ -176,8 +176,9 @@ bun run build
 
 1. `POST /api/creative/v3/brief`: CreativeBrief → ResearchPack + ConceptArchitecture.
 2. `POST /api/creative/v3/directions`: generates three editorially distinct proposals. Every proposal contains an independent VisualSpec and AudioSpec.
-3. `POST /api/creative/v3/storyboard`: accepts one confirmed proposal, builds content-derived shots and multi-track timeline, resolves executable adapters, and saves the project.
-4. `GET /api/creative/v3/projects`, `GET /api/creative/v3/projects/:id`, `POST /api/creative/v3/projects`, `DELETE /api/creative/v3/projects/:id`: local project repository operations.
+3. `POST /api/creative/v3/direction-preview`: generates an ephemeral one-shot sample for a candidate direction using the real Renderer Registry.
+4. `POST /api/creative/v3/storyboard`: accepts one confirmed proposal, builds content-derived shots and multi-track timeline, resolves executable adapters, and saves the project.
+5. `GET /api/creative/v3/projects`, `GET /api/creative/v3/projects/:id`, `POST /api/creative/v3/projects`, `DELETE /api/creative/v3/projects/:id`: local project repository operations.
 
 ### Current real local capabilities
 

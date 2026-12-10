@@ -271,6 +271,37 @@ export function createCreativeV3Router(options: CreativeV3RouteOptions): express
     }
   });
 
+  router.post('/api/creative/v3/direction-preview', async (req, res) => {
+    try {
+      const sourceBrief = validateBrief(req.body?.brief);
+      const previewBrief: CreativeBrief = { ...sourceBrief, targetDurationSec: Math.min(8, sourceBrief.targetDurationSec) };
+      const researchPack = req.body?.researchPack as ResearchPack;
+      const conceptArchitecture = req.body?.conceptArchitecture as ConceptArchitecture;
+      const proposal = req.body?.proposal as CreativeDirectionProposal;
+      if (!isObject(researchPack) || !isObject(conceptArchitecture)) throw new Error('生成方向样片必须提交 ResearchPack 和 ConceptArchitecture。');
+      validateDirections({ directions: [proposal] }, 1);
+      const output = await generate<{ title: string; storyboard: Storyboard }>(
+        options,
+        '方向视觉样片 Brief：\n' + JSON.stringify(previewBrief, null, 2)
+          + '\nConceptArchitecture：\n' + JSON.stringify(conceptArchitecture, null, 2)
+          + '\n候选 Direction + VisualSpec：\n' + JSON.stringify({ direction: proposal.direction, visualSpec: proposal.visualSpec }, null, 2),
+        '你是视觉导演。只为候选方向生成一个代表性单镜头样片。必须忠实继承候选 VisualSpec 的 grammarId 和 requiredCapabilities，不得把 3D/物理模拟要求偷换为 Canvas。只输出一个镜头，体现内容观点与构图、材质、排版、运动、摄影机、灯光和视觉语义。这只是方向比较样片，不是最终分镜。',
+        storyboardSchema,
+      );
+      validateStoryboard(output);
+      if (output.storyboard.shots.length !== 1) throw new Error('方向预览必须且只能生成一个代表性镜头。');
+      const previewProject = assembleCreativeProjectV3({
+        title: output.title, brief: previewBrief, researchPack, conceptArchitecture, proposal, storyboard: output.storyboard,
+      });
+      previewProject.direction.selectedByUser = false;
+      previewProject.title = output.title + ' · 方向视觉样片';
+      previewProject.qualityReport.warnings.push('这是方向比较用的单镜头草稿，不是最终分镜或成片。');
+      res.json({ previewProject, persisted: false });
+    } catch (error) {
+      res.status(400).json({ error: error instanceof Error ? error.message : '方向视觉样片生成失败。' });
+    }
+  });
+
   router.post('/api/creative/v3/storyboard', async (req, res) => {
     try {
       const brief = validateBrief(req.body?.brief);

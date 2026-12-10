@@ -56,6 +56,15 @@ async function main() {
   }
   console.log('[V3 Smoke] Three independent Visual / Audio directions: OK');
 
+  const visualSample = await post<Record<string, any>>('/api/creative/v3/direction-preview', {
+    ...brief, proposal: directionResult.directions[0],
+  });
+  if (visualSample.persisted !== false || visualSample.previewProject?.direction?.selectedByUser !== false
+    || visualSample.previewProject?.storyboard?.shots?.length !== 1) {
+    throw new Error('Direction-level visual preview must be one-shot and ephemeral.');
+  }
+  console.log('[V3 Smoke] Candidate visual sample with real renderer resolution: OK');
+
   const selected = directionResult.directions[0];
   const storyboardResult = await post<Record<string, any>>('/api/creative/v3/storyboard', {
     ...brief,

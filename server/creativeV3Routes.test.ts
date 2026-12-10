@@ -62,6 +62,27 @@ const researchAndConcept = {
     conceptMap: [], argumentPath: [], emotionalArc: [], analogyBoundaries: [],
   },
 };
+const generatedPreviewStoryboard = {
+  title: 'Visual direction sample',
+  storyboard: {
+    totalDurationSec: 8, pacingNotes: ['Representative single shot'],
+    shots: [{
+      id: 'preview-shot', order: 1, purpose: 'Represent the visual metaphor',
+      narrationOrText: 'The arrow of time emerges from change.',
+      visualDescription: 'A single editorial composition that makes irreversible diffusion visible.',
+      durationSec: 8,
+      visualIntent: {
+        grammarId: 'studio.editorial.1',
+        parameters: { composition: 'asymmetric', material: 'paper', motion: 'slow reveal' },
+        requiredCapabilities: ['canvas-2d', 'typography', 'motion-2d', 'editorial-layout'],
+        preferredRendererIds: ['renderer.editorial-canvas-2d'],
+        previewFidelity: 'native',
+      },
+      audioCues: [], annotations: { previewOnly: true },
+    }],
+  },
+};
+
 const generatedStoryboard = {
   title: 'The direction of time',
   storyboard: {
@@ -87,7 +108,8 @@ test('V3 HTTP flow completes Brief → Directions → single approved Storyboard
     models: {
       generateContent: async (params: { contents: string }) => {
         let response: unknown;
-        if (params.contents.includes('已确认 Direction')) response = generatedStoryboard;
+        if (params.contents.includes('方向视觉样片 Brief')) response = generatedPreviewStoryboard;
+        else if (params.contents.includes('已确认 Direction')) response = generatedStoryboard;
         else if (params.contents.includes('ConceptArchitecture')) response = { ...researchAndConcept, directions: proposals };
         else response = researchAndConcept;
         return { text: JSON.stringify(response) };
@@ -123,6 +145,16 @@ test('V3 HTTP flow completes Brief → Directions → single approved Storyboard
     assert.equal(directionsResponse.status, 200);
     const directionsPayload = await directionsResponse.json() as Record<string, any>;
     assert.equal(directionsPayload.directions.length, 3);
+
+    const previewResponse = await fetch(baseUrl + '/api/creative/v3/direction-preview', {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ ...briefPayload, proposal: directionsPayload.directions[0] }),
+    });
+    const previewPayload = await previewResponse.json() as Record<string, any>;
+    assert.equal(previewResponse.status, 200, JSON.stringify(previewPayload));
+    assert.equal(previewPayload.persisted, false);
+    assert.equal(previewPayload.previewProject.direction.selectedByUser, false);
+    assert.equal(previewPayload.previewProject.storyboard.shots.length, 1);
 
     const storyboardResponse = await fetch(baseUrl + '/api/creative/v3/storyboard', {
       method: 'POST', headers: { 'content-type': 'application/json' },

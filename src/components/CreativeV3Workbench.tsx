@@ -86,6 +86,7 @@ export function CreativeV3Workbench({ onSwitchToLegacy }: Props) {
   const [directions, setDirections] = useState<CreativeDirectionProposal[]>([]);
   const [selectedDirectionId, setSelectedDirectionId] = useState('');
   const [project, setProject] = useState<CreativeProjectSpecV3 | null>(() => loadSavedProject());
+  const [directionPreviewProject, setDirectionPreviewProject] = useState<CreativeProjectSpecV3 | null>(null);
   const [step, setStep] = useState<1 | 2 | 3>(() => loadSavedProject() ? 3 : 1);
   const [busy, setBusy] = useState(false);
   const [busyLabel, setBusyLabel] = useState('');
@@ -101,6 +102,7 @@ export function CreativeV3Workbench({ onSwitchToLegacy }: Props) {
   const [savedProjects, setSavedProjects] = useState<Array<{ id: string; title: string; updatedAt: string; status: string }>>([]);
   const saveQueueRef = useRef<Promise<void>>(Promise.resolve());
   const previewCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const directionPreviewCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const previewTimeRef = useRef(0);
   const audioContextRef = useRef<AudioContext | null>(null);
   const audioSourceRef = useRef<AudioBufferSourceNode | null>(null);
@@ -166,6 +168,19 @@ export function CreativeV3Workbench({ onSwitchToLegacy }: Props) {
   useEffect(() => {
     previewTimeRef.current = previewTime;
   }, [previewTime]);
+
+  useEffect(() => {
+    const canvas = directionPreviewCanvasRef.current;
+    if (!canvas || step !== 2 || !directionPreviewProject || directionPreviewProject.direction.id !== selectedDirectionId) return;
+    const dimensions: Record<CreativeBrief['aspectRatio'], [number, number]> = {
+      '16:9': [1280, 720], '9:16': [720, 1280], '3:4': [900, 1200], '1:1': [900, 900],
+    };
+    const [width, height] = dimensions[directionPreviewProject.brief.aspectRatio];
+    canvas.width = width; canvas.height = height;
+    const context = canvas.getContext('2d');
+    if (!context) return;
+    renderCreativeProjectFrame(context, directionPreviewProject, Math.min(2.5, directionPreviewProject.storyboard.shots[0]?.durationSec ?? 0), width, height);
+  }, [directionPreviewProject, step, selectedDirectionId]);
 
   useEffect(() => {
     const canvas = previewCanvasRef.current;
@@ -311,6 +326,23 @@ export function CreativeV3Workbench({ onSwitchToLegacy }: Props) {
       setStep(2);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : '创作策划失败。');
+    } finally { setBusy(false); setBusyLabel(''); }
+  };
+
+  const buildDirectionVisualPreview = async (proposal: CreativeDirectionProposal) => {
+    if (!briefData) return;
+    setBusy(true); setBusyLabel('生成代表性视觉镜头并解析真实 Renderer'); setError('');
+    setDirectionPreviewProject(null);
+    try {
+      const result = await requestJson<{ previewProject: CreativeProjectSpecV3; persisted: false }>(
+        '/api/creative/v3/direction-preview', { ...briefData, proposal },
+      );
+      const validation = validateCreativeProjectSpecV3(result.previewProject);
+      if (!validation.valid) throw new Error('方向样片未通过 V3 契约校验：' + validation.issues.map(issue => issue.path).join('、'));
+      if (result.previewProject.direction.selectedByUser) throw new Error('方向样片不应被标记为已确认工程。');
+      setDirectionPreviewProject(result.previewProject);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : '方向视觉样片生成失败。');
     } finally { setBusy(false); setBusyLabel(''); }
   };
 
@@ -521,7 +553,7 @@ export function CreativeV3Workbench({ onSwitchToLegacy }: Props) {
                 const selected = item.direction.id === selectedDirectionId;
                 return (
                   <div key={item.direction.id} className="space-y-2">
-                    <button type="button" onClick={() => setSelectedDirectionId(item.direction.id)} className={`w-full rounded-2xl border p-5 text-left transition ${selected ? 'border-amber-400/70 bg-amber-400/[0.07] shadow-lg shadow-amber-950/20' : 'border-white/10 bg-[#111722] hover:border-white/25'}`}>
+                    <button type="button" onClick={() => { setSelectedDirectionId(item.direction.id); setDirectionPreviewProject(null); }} className={`w-full rounded-2xl border p-5 text-left transition ${selected ? 'border-amber-400/70 bg-amber-400/[0.07] shadow-lg shadow-amber-950/20' : 'border-white/10 bg-[#111722] hover:border-white/25'}`}>
                     <div className="flex items-center justify-between">
                       <span className="text-[10px] uppercase tracking-[0.18em] text-slate-500">DIRECTION 0{index+1}</span>
                       <span className={`flex h-5 w-5 items-center justify-center rounded-full border ${selected ? 'border-amber-300 bg-amber-300 text-slate-950' : 'border-white/20 text-transparent'}`}><Check size={12}/></span>
@@ -545,6 +577,39 @@ export function CreativeV3Workbench({ onSwitchToLegacy }: Props) {
                 );
               })}
             </div>
+            {selectedProposal && (
+              <div className="grid gap-4 lg:grid-cols-[minmax(0,1.2fr)_minmax(280px,.8fr)]">
+                <div className="rounded-2xl border border-sky-400/20 bg-[#101923] p-5">
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div><div className="text-[10px] uppercase tracking-[0.18em] text-sky-300">VISUAL DIRECTION PREVIEW</div><h3 className="mt-1 text-sm font-semibold">候选方案视觉样片</h3></div>
+                    <button type="button" disabled={busy} onClick={() => void buildDirectionVisualPreview(selectedProposal)} className="rounded-lg bg-sky-300 px-3 py-2 text-xs font-semibold text-slate-950 disabled:opacity-40">生成此方向样片</button>
+                  </div>
+                  {directionPreviewProject?.direction.id === selectedProposal.direction.id ? (
+                    <>
+                      <canvas ref={directionPreviewCanvasRef} className="mt-3 block w-full rounded-xl border border-white/10 bg-black"/>
+                      <div className="mt-2 flex flex-wrap justify-between gap-2 text-[10px] text-slate-500">
+                        <span>{directionPreviewProject.productionPlan.renderPlan?.shotBindings[0]?.rendererId ?? '视觉能力尚未匹配'}</span>
+                        <span>{directionPreviewProject.visualSpec.previewFidelity}</span>
+                      </div>
+                      {!directionPreviewProject.productionPlan.renderPlan && <p className="mt-2 text-xs text-rose-200">该方向需要当前机器未实现的视觉能力；不会用其他画面替代。</p>}
+                    </>
+                  ) : (
+                    <div className="mt-3 flex min-h-48 items-center justify-center rounded-xl border border-dashed border-white/10 bg-black/20 px-6 text-center text-xs leading-6 text-slate-500">生成代表性镜头，真实调用已注册 Renderer。它是方向比较样片，不是最终分镜。</div>
+                  )}
+                </div>
+                <div className="rounded-2xl border border-violet-400/20 bg-[#171421] p-5">
+                  <div className="flex items-center gap-2 text-sm font-semibold text-violet-200"><Music2 size={16}/>独立音乐方案</div>
+                  <p className="mt-3 text-sm leading-6 text-slate-300">{selectedProposal.audioSpec.narrativePurpose}</p>
+                  <div className="mt-3 grid gap-2 text-xs text-slate-400">
+                    <div>Grammar：{selectedProposal.audioSpec.grammar.id}</div>
+                    <div>和声：{String(selectedProposal.audioSpec.grammar.parameters.harmonicLanguage ?? '开放定义')}</div>
+                    <div>音色：{String(selectedProposal.audioSpec.grammar.parameters.texture ?? '开放定义')}</div>
+                    <div>速度：{selectedProposal.audioSpec.tempo.strategy}{selectedProposal.audioSpec.tempo.bpm ? ' · ' + selectedProposal.audioSpec.tempo.bpm + ' BPM' : ''}</div>
+                    <div>人声策略：{selectedProposal.audioSpec.voice.strategy}</div>
+                  </div>
+                </div>
+              </div>
+            )}
             {selectedProposal && (
               <div className="grid gap-4 lg:grid-cols-2">
                 <div className="rounded-2xl border border-sky-400/20 bg-[#101923] p-5">
