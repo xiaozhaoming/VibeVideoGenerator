@@ -343,7 +343,7 @@ export function CreativeV3Workbench({ onSwitchToLegacy }: Props) {
               </div>
             </div>
             <div className="flex flex-wrap gap-3">
-              <button type="button" onClick={() => setStep(2)} className="rounded-lg border border-white/10 px-4 py-2 text-xs text-slate-300 hover:border-white/25">返回创作方向</button>
+              {directions.length > 0 && <button type="button" onClick={() => setStep(2)} className="rounded-lg border border-white/10 px-4 py-2 text-xs text-slate-300 hover:border-white/25">返回创作方向</button>}
               <button type="button" onClick={reset} className="rounded-lg border border-white/10 px-4 py-2 text-xs text-slate-300 hover:border-white/25">创建新项目</button>
             </div>
           </section>

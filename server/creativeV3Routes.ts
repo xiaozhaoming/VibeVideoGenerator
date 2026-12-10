@@ -205,12 +205,20 @@ export function createCreativeV3Router(options: CreativeV3RouteOptions): express
         options,
         'Brief：\n' + JSON.stringify(brief, null, 2) + '\nResearchPack：\n' + JSON.stringify(researchPack, null, 2) +
           '\nConceptArchitecture：\n' + JSON.stringify(conceptArchitecture, null, 2),
-        '你是跨媒介创意总监。输出 3 个真正不同的创作方向。差异必须体现在编辑观点、观众收益和叙事方法，不得只是换色。每个方向分别设计 VisualSpec 和 AudioSpec；二者不能互相推导，只能共同服务内容内核、情绪和节奏目标。VisualSpec描述构图、材质、排版、运动、摄影机、灯光和能力要求；AudioSpec描述流派、和声、音色、配器、情绪曲线、节奏、动机、拟音、人声、段落和混音目标。Grammar ID 均为开放字符串，不得限制在内置预设。未实现的 3D、物理模拟、外部采样或 AI 音乐能力要如实列明，不能冒称可执行。',
+        '你是跨媒介创意总监。输出 3 个真正不同的创作方向。差异必须体现在编辑观点、观众收益和叙事方法，不得只是换色。每个方向分别设计 VisualSpec 和 AudioSpec；二者不能互相推导，只能共同服务内容内核、情绪和节奏目标。VisualSpec描述构图、材质、排版、运动、摄影机、灯光和能力要求；AudioSpec描述流派、和声、音色、配器、情绪曲线、节奏、动机、拟音、人声、段落和混音目标。Grammar ID 均为开放字符串，不得限制在内置预设。当前真实可执行视觉能力包括 canvas-2d、typography、motion-2d、editorial-layout、vector-geometry、data-diagram；执行器为 renderer.editorial-canvas-2d 与 renderer.knowledge-diagram-2d。当前真实可执行音乐能力包括 procedural-synth、basic-harmonic-synthesis、envelope-automation、stereo-mix、synthesized-foley；执行器为 composer.procedural-web-audio。优先在不牺牲内容表达的前提下使用这些能力；若方向确实需要 3D/物理模拟、真实采样库、TTS/人声或 AI 音乐，必须把缺口写入 requiredCapabilities，不得冒称可执行。',
         directionSchema,
       );
       validateDirections(output);
       const ids = new Set(output.directions.map(item => item.direction.id));
       if (ids.size !== output.directions.length) throw new Error('模型返回重复 direction ID，请重新生成。');
+      const editorialSignatures = output.directions.map(item =>
+        [item.direction.editorialThesis, item.direction.audienceOutcome, item.direction.narrativeApproach]
+          .map(value => value.trim().toLowerCase().replace(/[\\s，。；;,.!?！？]+/g, ''))
+          .join('|')
+      );
+      if (new Set(editorialSignatures).size !== editorialSignatures.length) {
+        throw new Error('模型返回的方向在观点、受众收益和叙事方法上存在重复，请重新生成。');
+      }
       res.json({ schemaVersion: 3, directions: output.directions });
     } catch (error) {
       res.status(400).json({ error: error instanceof Error ? error.message : 'V3 方向生成失败' });

@@ -2,6 +2,7 @@ import type {
   AudioCue, CreativeDirectionProposal, CreativeProjectSpecV3, ResearchPack,
   CreativeBrief, ConceptArchitecture, Storyboard, TimelineTrack, TimelineClip,
 } from './creativeProjectV3';
+import { resolveProductionPlan } from '../production/planner';
 
 export interface AssembleCreativeProjectInput {
   id?: string;
@@ -126,6 +127,12 @@ export function assembleCreativeProjectV3(input: AssembleCreativeProjectInput): 
       blockers: ['No V3 renderer/composer adapter has been executed for this project.'],
       warnings: ['A CreativeSpec and timeline are planning outputs, not a rendered video or generated soundtrack.'],
     },
+  };
+  const resolved = resolveProductionPlan(project);
+  project.productionPlan = resolved.productionPlan;
+  project.qualityReport = {
+    ...resolved.qualityReport,
+    checks: [...project.qualityReport.checks.slice(0, 2), ...resolved.qualityReport.checks],
   };
   return project;
 }
