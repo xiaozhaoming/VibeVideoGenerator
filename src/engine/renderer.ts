@@ -468,10 +468,12 @@ function renderCinemaTypography(
   const textPrimary = isLight ? '#1C1917' : '#F8FAFC';
   const textSecondary = isLight ? '#57534E' : 'rgba(226, 232, 240, 0.76)';
 
-  // Crisp fast entrance & smooth exit for 2.2-3.5s beats
-  const exitFade = state.sceneProgress > 0.88 ? clamp01((1 - state.sceneProgress) / 0.12) : 1;
-  const titleReveal = staggeredReveal(state.localTime, 0.04, 0.36) * exitFade;
-  const subReveal = staggeredReveal(state.localTime, 0.14, 0.38) * exitFade;
+  // Asymmetric Anti-PPT typography easing: fast-in settle, slow-start accelerate whip-out
+  const exitRaw = state.sceneProgress > 0.87 ? clamp01((state.sceneProgress - 0.87) / 0.13) : 0;
+  const exitWhip = exitRaw * exitRaw * exitRaw;
+  const exitFade = 1 - exitWhip;
+  const titleReveal = staggeredReveal(state.localTime, 0.04, 0.34) * exitFade;
+  const subReveal = staggeredReveal(state.localTime, 0.14, 0.36) * exitFade;
 
   // Soft legibility bottom scrim (dark studios only — light paper needs zero scrim)
   if (!isLight) {

@@ -176,7 +176,7 @@ async function startServer() {
     })();
   });
 
-  // 1B. Async Job-Based Stage 3 Production Build Pipeline
+  // 1B. Async Job-Based Stage 3 Production Build Pipeline (supports fast 10s 3-scene pilotMode)
   app.post('/api/creative/jobs/build', (req, res) => {
     const {
       topic,
@@ -185,6 +185,7 @@ async function startServer() {
       aspectRatio = '9:16',
       targetDurationSec = 60,
       bgmAnalysis = null,
+      pilotMode = false,
     } = req.body as {
       topic: string;
       researchBrief?: ResearchBrief | null;
@@ -192,6 +193,7 @@ async function startServer() {
       aspectRatio?: AspectRatio;
       targetDurationSec?: number;
       bgmAnalysis?: BgmAnalysis | null;
+      pilotMode?: boolean;
     };
 
     if (!topic || !selectedDirection) {
@@ -214,6 +216,7 @@ async function startServer() {
           aspectRatio,
           targetDurationSec,
           bgmAnalysis,
+          pilotMode: Boolean(pilotMode),
           emit: (signal) => jobStore.pushSignal(job.id, signal),
         });
         jobStore.completeJob(job.id, result);
@@ -680,11 +683,13 @@ ${PROCEDURAL_DRAW_GUIDE}`
 
       const response = await generateContentWithRetry(ai, {
         model: tier.model,
-        contents: `请随机生成 4 个风格迥异、反常识、极适合做成 1 分钟爆款视觉科普/人文短片的选题（分别覆盖：生活物理或自然现象、心理学或人际关系、商业或历史冷知识、科技或认知哲学）。${avoidLine}
+        contents: `请随机生成 4 个冷门但极易爆款的视觉科普/人文短片选题（聚焦冷门科普、历史典故、寓言故事、小众心理学，严禁泛泛的大众通识），并严格按以下两种爆款结构各生成 2 个：
+- 2 个【提问两难型】：开头直接抛出让人停下手指的灵魂提问或反常识两难选择（类似电车难题）；
+- 2 个【量化计算型】：把习以为常的事算成令人震惊的具体数字/概率/时间（类似遇到另一半的概率、和父母相处的有效天数）。${avoidLine}
 要求：
 1. label 控制在 6~11 个汉字，像好玩的短视频标题标签；
 2. prompt 是一句完整的引导提问（16~38 个汉字），具体有画面感、通俗易懂，不含学术黑话；
-3. 严禁重复老套选题（如不要老是写雪花或富兰克林效应）。`,
+3. 严禁重复老套选题（不要老写雪花或富兰克林效应）。`,
         config: {
           thinkingConfig: { thinkingLevel: tier.thinkingLevel },
           systemInstruction:

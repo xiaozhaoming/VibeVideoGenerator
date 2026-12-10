@@ -209,6 +209,7 @@ export interface ResearchModelBoundary {
 }
 
 export interface NarrativeBridge {
+  narrativeStructure?: 'dilemma-question' | 'quantified-calculation' | 'reversal-story';
   humanHook: string;
   coreMetaphor: string;
   emotionalArc: string;
@@ -375,6 +376,7 @@ export interface VibeScene {
   metaphorFocus?: string;
   visualEvent?: SceneVisualEvent; // Concrete visual event happening in this beat
   visualBrief?: string; // Concrete beat-specific imagery & label plan driving bespoke drawCode
+  carryOverElement?: string; // Core visual element inherited & evolved from previous scene (anti-PPT continuity)
   visualLayers?: ScenePrimitiveLayer[]; // Composable Scene Graph layers (backdrop/fallback)
   metricCallout?: MetricCallout; // Optional kinetic hero number callout
   svgCode?: string; // Rich layered open-world SVG artwork composited over the cinema world
@@ -406,6 +408,7 @@ export interface VibeProject {
   voiceoverEnabled?: boolean;
   bpm: number;
   targetDurationSec?: number;
+  isPilotSample?: boolean;
   pacingArc?: PacingArc;
   etherealVocal?: boolean;
   customBeatTimesSec?: number[];

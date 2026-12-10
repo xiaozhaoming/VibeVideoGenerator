@@ -53,10 +53,10 @@ export const BESPOKE_SVG_ART_GUIDE = `
 4. **开放世界无限题材精绘（12～32 个精致图层元素）**：
    - 不要敷衍画几个圆圈或简笔画！用贝塞尔曲线（\`<path>\`）、多层阴影面、高光切面、细节结构（如六角分形冰晶枝杈、覆冰弯曲的高压铁塔与瓷瓶绝缘子、满载彩色瓦楞集装箱的巨轮与岸桥、古籍书页与羽毛笔、解剖切面/神经元突触、建筑天际线剪影、精致双人剪影/服饰轮廓等）把这一镜台词里的【真实物体与世界场景】画到电影概念图级别！
    - 善用前/中/后景层次（远景低透明度剪影 + 中景渐变主体 + 前景高光细节与精致标注线）。
-5. **明暗摄影棚色板严格适配**：
-   - 暗夜电影/工业蓝图棚（\`isLight=false\`）：主结构用深琉璃蓝/玄墨灰（\`#0F172A\` / \`#1E293B\` / \`#334155\`）配透光高光边，主发光色用暖金（\`#F5C451\` / \`#FBBF24\`）、冰青（\`#38BDF8\` / \`#7DD3FC\`）、琥珀橙（\`#FB923C\`）与象牙白（\`#F8FAFC\`），高对比且克制高级。
-   - 暖白宣纸摄影棚（\`isLight=true\`）：主线条与剪影用温润炭墨（\`#1C1917\` / \`#292524\` / \`#44403C\`），辅以朱砂陶红（\`#B45309\` / \`#C2410C\`）、靛蓝（\`#1E3A5F\`）与低饱和水彩晕染（\`opacity="0.22~0.85"\`）。
-6. **构图安全与严禁重复字幕**：主体集中在 \`x: 70..730, y: 35..540\`（底部留白保护字幕区）；严禁把底部主字幕 \`headline\` 抄写进 SVG！最多可放 1～2 个极简数据/年代锚点（如 \`"0.002 g"\`、\`"1956"\`、\`"30 吨"\`），字体清晰克制。优先画具象结构图解、剖面图、比例尺对比、人物故事场景，严禁用空洞抽象粒子糊弄！严禁任何 \`<script>\`、事件属性、\`<foreignObject>\` 或外链图片。`;
+5. **克制双色高级感纪律（绝不花哨！）**：
+   - 暗夜电影/蓝图光学棚（\`isLight=false\`）：严格遵守「1 深底结构 + 最多 2 种高亮主色」的克制双色原则（例如只选 暖金 \`#F5C451\` + 冰青 \`#38BDF8\`，或 琥珀橙 \`#FB923C\` + 象牙白 \`#F8FAFC\`），配合深蓝灰结构面（\`#0F172A\` / \`#1E293B\`），严禁同时堆砌 4～5 种彩虹杂色，保留顶级科技感与神秘感！
+   - 暖白宣纸摄影棚（\`isLight=true\`）：炭墨线条（\`#1C1917\`）为主，仅配 1～2 种克制点缀色（朱砂红 \`#C2410C\` 或 靛蓝 \`#1E3A5F\`）与低饱和水彩晕染。
+6. **跨镜元素承接与安全区**：如果本镜指定了「承接上一镜元素（carryOverElement）」，必须让该核心图形从上一镜自然变形/放大/拆分演化而来，杜绝像 PPT 翻页一样每镜凭空换图！主体集中在 \`x: 70..730, y: 35..540\`（底部留白保护字幕区）；严禁把底部主字幕 \`headline\` 抄写进 SVG！最多可放 1～2 个极简数据/年代锚点（如 \`"0.002 g"\`、\`"1956"\`、\`"30 吨"\`），字体清晰克制。优先画具象结构图解、剖面图、比例尺对比、人物故事场景，严禁用空洞抽象粒子糊弄！严禁任何 \`<script>\`、事件属性、\`<foreignObject>\` 或外链图片。`;
 
 export const BESPOKE_DRAW_CODE_GUIDE = `
 【Canvas 2D 动态叠层代码规范（与分层 SVG 协同演出，专注“活起来的电影动效”！）】
@@ -196,7 +196,7 @@ ${variationHint ? `本次重新作曲特别要求：${variationHint}` : ''}
 完整分镜节拍（共 ${scenes.length} 镜，索引 0 到 ${scenes.length - 1}）：
 ${beatList}
 
-请输出 3～4 个覆盖 0 到 ${scenes.length - 1} 镜的独立乐章（sections），每个乐章要有截然不同的主旋律音符序列（melodyPattern 包含合理的休止符 -1 让旋律有呼吸感）、专属和弦进行（chords）、低音走向（bassPattern）与打击乐质感（percussionStyle），并在高潮前可留出轻柔或停顿呼吸。`,
+请输出 3～4 个覆盖 0 到 ${scenes.length - 1} 镜的独立乐章（sections），构建「三波递进小高潮（密集鼓点/琴声拉高期待 → 瞬间蓄力停顿 → 高能释放砸出震撼结论）」的上头听感结构：每个乐章要有截然不同的主旋律音符序列（melodyPattern 包含合理的休止符 -1 让旋律有呼吸感）、专属和弦进行（chords）、低音走向（bassPattern）与逐步递增的打击乐质感（percussionStyle），让每次能量释放刚好托起该段最炸裂的结论！`,
     config: {
       thinkingConfig: { thinkingLevel: tier.thinkingLevel },
       systemInstruction:
@@ -289,7 +289,7 @@ export async function authorBespokeDrawCodeForScenes(params: {
     const specLines = batch
       .map(
         ({ index, scene }) =>
-          `- index ${index} | 角色:${scene.role} | 事件:${scene.visualEvent || 'appear'} | 台词:「${scene.headline}」 | 画面意图: ${scene.visualBrief || scene.headline}${scene.metricCallout?.value ? ` | 核心数字:${scene.metricCallout.value}${scene.metricCallout.unit || ''}${scene.metricCallout.note ? `(${scene.metricCallout.note})` : ''}` : ''}`
+          `- index ${index} | 角色:${scene.role} | 事件:${scene.visualEvent || 'appear'} | 台词:「${scene.headline}」 | 画面意图: ${scene.visualBrief || scene.headline}${scene.carryOverElement ? ` | 承接上一镜演化元素:${scene.carryOverElement}` : ''}${scene.metricCallout?.value ? ` | 核心数字:${scene.metricCallout.value}${scene.metricCallout.unit || ''}${scene.metricCallout.note ? `(${scene.metricCallout.note})` : ''}` : ''}`
       )
       .join('\n');
 

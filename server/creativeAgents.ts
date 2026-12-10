@@ -156,6 +156,10 @@ export const SCENE_SCHEMA = {
       type: Type.STRING,
       description: 'Concrete Chinese visual staging direction describing exact objects/people/stages/labels to draw matching this beat headline (e.g. "左画蹒跚学步幼儿与1岁标签，右画持杖长者与年轮时钟，中段用时间轴串联")',
     },
+    carryOverElement: {
+      type: Type.STRING,
+      description: 'Core visual element inherited and evolved from the previous scene so cuts morph continuously instead of jumping like PPT slides (leave empty only on scene 1)',
+    },
     visualLayers: {
       type: Type.ARRAY,
       items: VISUAL_LAYER_SCHEMA,
@@ -532,6 +536,10 @@ ${JSON.stringify(researchBrief)}
           responseSchema: {
             type: Type.OBJECT,
             properties: {
+              narrativeStructure: {
+                type: Type.STRING,
+                description: 'Must choose one viral structure: dilemma-question (提问两难型，开场抛出直击灵魂的选择或反常识发问) | quantified-calculation (量化计算型，把日常现象算成震撼人心的数字/概率/时间) | reversal-story (反常识故事型)',
+              },
               humanHook: {
                 type: Type.STRING,
                 description: '1句从普通人日常体验切入的共情发问或反常识钩子（<=35字）',
@@ -551,10 +559,11 @@ ${JSON.stringify(researchBrief)}
               },
               storyboardContract: {
                 type: Type.STRING,
-                description: '全局视觉契约（类似 STORYBOARD.md）：固定视觉风格、配色情绪过渡、必须画出的具象物体、严禁出现的无关元素与动作切镜原则',
+                description: '全局视觉契约（类似 STORYBOARD.md）：固定克制双色深浅配色方案、必须画出的具象物体、严禁出现的无关元素与跨镜元素承接演化原则',
               },
             },
             required: [
+              'narrativeStructure',
               'humanHook',
               'coreMetaphor',
               'emotionalArc',
@@ -566,9 +575,16 @@ ${JSON.stringify(researchBrief)}
       });
       const parsedStory = parseJsonLenient<ResearchBrief['narrativeBridge']>(storyResp.text, undefined);
       if (parsedStory?.humanHook && parsedStory?.coreMetaphor) {
+        const validStruct =
+          parsedStory.narrativeStructure === 'dilemma-question' ||
+          parsedStory.narrativeStructure === 'quantified-calculation' ||
+          parsedStory.narrativeStructure === 'reversal-story'
+            ? parsedStory.narrativeStructure
+            : 'reversal-story';
         researchBrief = {
           ...researchBrief,
           narrativeBridge: {
+            narrativeStructure: validStruct,
             humanHook: parsedStory.humanHook.trim(),
             coreMetaphor: parsedStory.coreMetaphor.trim(),
             emotionalArc: (parsedStory.emotionalArc || '').trim(),
@@ -908,6 +924,7 @@ export async function runProductionBuildPipeline(params: {
   aspectRatio: AspectRatio;
   targetDurationSec: number;
   bgmAnalysis?: BgmAnalysis | null;
+  pilotMode?: boolean;
   emit: SignalEmitter;
 }): Promise<{
   title: string;
@@ -927,12 +944,13 @@ export async function runProductionBuildPipeline(params: {
     aspectRatio,
     targetDurationSec,
     bgmAnalysis,
+    pilotMode = false,
     emit,
   } = params;
 
-  const safeDur = clampTargetDurationSec(targetDurationSec);
-  const tolSec = getDurationToleranceSec(safeDur);
-  const sceneCount = recommendSceneCountForDuration(safeDur, 'classic-arc');
+  const safeDur = pilotMode ? 10 : clampTargetDurationSec(targetDurationSec);
+  const tolSec = pilotMode ? 2 : getDurationToleranceSec(safeDur);
+  const sceneCount = pilotMode ? 3 : recommendSceneCountForDuration(safeDur, 'classic-arc');
   const avgSceneSec = Number((safeDur / sceneCount).toFixed(1));
   const bgmContext = buildBgmPromptContext(bgmAnalysis);
 
@@ -940,7 +958,9 @@ export async function runProductionBuildPipeline(params: {
   emit({
     phase: 'world',
     status: 'running',
-    label: 'Production Agent 正在建立全片统一的视觉世界与节奏骨架',
+    label: pilotMode
+      ? 'Production Agent 正在快速生成 10 秒开场样片（3 镜实机验证）'
+      : 'Production Agent 正在建立全片统一的视觉世界与节奏骨架',
     detail: `围绕「${selectedDirection.visualMetaphor}」规划 ${sceneCount} 镜 · 目标 ${safeDur} 秒...`,
   });
 
@@ -999,9 +1019,10 @@ ${researchBrief?.narrativeBridge ? `人文科普叙事桥与视觉契约（请�
 ${factsLines.join('\n') || '无补充'}
 
 请严格仅输出一个合法 JSON 对象，确保：
-1. 生成精确 ${sceneCount} 个连续推进的故事节拍（每镜 2.0~4.0 秒，高潮骤停或结尾可放宽至 4.2 秒）；
-2. 每一镜都有明确的 \`visualEvent\` 和量身组合的 1~2 个 \`visualLayers\`（充分利用 14 种原语，相邻镜头必须有画面事件变化，绝不连续几镜原地不动！）；
-3. 全程讲人话！每镜 \`headline\` 是一句 6~18 字的口语接力故事台词，绝大多数镜头 \`subline\` 填空字符串 \`""\`，严禁学术黑话与翻译腔！`,
+1. 生成精确 ${sceneCount} 个连续推进的故事节拍（每镜 2.0~4.0 秒，高潮骤停或结尾可放宽至 4.2 秒）；${pilotMode ? '\n   （当前为【10 秒开场样片试跑模式】：3 镜分别为 第 1 镜灵魂提问/反常识钩子 → 第 2 镜具象递进/量化冲击 → 第 3 镜首波高潮结论，方便创作者快速验证动效、双色质感与音乐卡点！）' : '\n   （全片请构建【三波“蓄力→释放”小高潮】：在全片约 28%、60%、86% 位置各砸出一个震撼数字或反转结论，并与音乐节拍咬合！）'}
+2. 从第 2 镜开始，每一镜都必须填写 \`carryOverElement\`，明确说明本镜画面是如何从上一镜已有核心图形自然变形/放大/演化而来的，杜绝 PPT 式凭空换图；
+3. 每一镜都有明确的 \`visualEvent\` 和量身组合的 1~2 个 \`visualLayers\`（充分利用 14 种原语，相邻镜头必须有画面事件变化，绝不连续几镜原地不动！）；
+4. 全程讲人话！每镜 \`headline\` 是一句 6~18 字的口语接力故事台词，绝大多数镜头 \`subline\` 填空字符串 \`""\`，严禁学术黑话与翻译腔！`,
     config: {
       thinkingConfig: { thinkingLevel: prodTier.thinkingLevel },
       systemInstruction: skillRegistry.composeSystemPrompt(

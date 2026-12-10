@@ -398,12 +398,16 @@ export function renderSvgArtworkLayer(
   }
 
   const p = clamp01(state.sceneProgress);
-  // Action-driven cut pacing: snap/accelerate enter crisply instead of slow dissolve
+  // Asymmetric Anti-PPT Easing:
+  // - Entrance: fast-start, slow-settle (easeOutExpo)
+  // - Exit: slow-start, rapid whip-out acceleration (easeInCubic)
   const isHardCut = visualEvent === 'snap' || visualEvent === 'accelerate';
-  const enterDur = isHardCut ? 0.16 : 0.36;
+  const enterDur = isHardCut ? 0.16 : 0.34;
   const enter = easeOutExpo(clamp01(state.localTime / enterDur));
-  const exit = p > 0.91 ? clamp01((1 - p) / 0.09) : 1;
-  const alpha = isHardCut ? clamp01(enter * exit) : clamp01(enter * exit * state.sceneAlpha);
+  const exitRaw = p > 0.87 ? clamp01((p - 0.87) / 0.13) : 0;
+  const exitWhip = exitRaw * exitRaw * exitRaw; // easeInCubic: slow start -> rapid accelerate out
+  const exitAlpha = 1 - exitWhip;
+  const alpha = isHardCut ? clamp01(enter * exitAlpha) : clamp01(enter * exitAlpha * state.sceneAlpha);
   if (alpha <= 0.01) return false;
 
   const isPortrait = h > w * 1.1;
@@ -425,23 +429,27 @@ export function renderSvgArtworkLayer(
   const dirSign = state.sceneIndex % 2 === 0 ? 1 : -1;
   const eased = easeInOutCubic(p);
 
-  // Event-driven 2.5D camera motion (replaces uniform dissolve feel)
-  let eventScale = 1.0 + eased * 0.032;
+  // Event-driven continuous 2.5D camera motion (camera is NEVER frozen)
+  let eventScale = 1.0 + eased * 0.036;
   if (visualEvent === 'zoom-in') {
-    eventScale = 0.96 + eased * 0.075;
+    eventScale = 0.955 + eased * 0.08;
   } else if (visualEvent === 'zoom-out' || visualEvent === 'reveal') {
-    eventScale = 1.045 - eased * 0.05;
+    eventScale = 1.05 - eased * 0.055;
   } else if (visualEvent === 'snap') {
-    eventScale = 1.04 - enter * 0.035 + state.beatPulse * 0.015;
+    eventScale = 1.045 - enter * 0.038 + state.beatPulse * 0.015;
   }
 
-  const scale = (0.97 + enter * 0.03) * (eventScale + state.beatPulse * 0.008);
-  const driftX = (eased - 0.5) * Math.min(w, h) * 0.02 * dirSign;
+  // Asymmetric scale & directional whip on exit (accelerates cleanly out of frame)
+  const exitScaleBoost = 1 + exitWhip * 0.045;
+  const scale = (0.965 + enter * 0.035) * (eventScale + state.beatPulse * 0.008) * exitScaleBoost;
+  const exitWhipX = exitWhip * Math.min(w, h) * 0.055 * dirSign;
+  const driftX = (eased - 0.5) * Math.min(w, h) * 0.022 * dirSign + exitWhipX;
   const floatY = Math.sin(state.globalTime * 1.3 + state.sceneIndex) * Math.min(w, h) * 0.004;
-  const enterLiftY = isHardCut ? 0 : (1 - enter) * Math.min(w, h) * 0.018;
+  const enterLiftY = isHardCut ? 0 : (1 - enter) * Math.min(w, h) * 0.022;
+  const exitLiftY = -exitWhip * Math.min(w, h) * 0.02;
 
   const centerX = w * 0.5 + driftX;
-  const centerY = stageTop + stageH * 0.5 + floatY + enterLiftY;
+  const centerY = stageTop + stageH * 0.5 + floatY + enterLiftY + exitLiftY;
 
   ctx.save();
   // Hard clip above subtitle safe zone so SVG zoom/float can NEVER overlap text
