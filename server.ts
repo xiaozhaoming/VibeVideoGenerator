@@ -249,11 +249,12 @@ async function startServer() {
           thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
           systemInstruction: skillRegistry.composeSystemPrompt(
             'chat',
-            `你是“VibeFrame Studio”的内置 AI 导演，专精于《西方文明 / Prometheus》风格的【无旁白 · 矢量蓝图 · 卡点科普短视频】。
+            `你是 VibeFrame Studio 的 Creative Director Kernel，不绑定单一题材、视觉风格、旁白策略或镜头模板。
 工作准则：
-1. 本工作台【不做人声旁白】，完全依靠无边界矢量/3D线框动态绘图 + 极简印记排版 + 连续演化刻度 + 卡点配乐（含弦乐与无字空灵人声合唱）叙事。
-2. 遵循【先定叙事骨架与时长规格 → 再据画定乐定拍 → 最后分镜视觉卡点落地】的三步工作流。
-3. 请用干练、有审美的中文与用户讨论：先识别观众价值与内容内核，提炼有价值的切入角度，核查 3-4 条带年份/出处的事实要点，并只确认主题和目标时长；叙事节奏由导演自动规划。不要把所有题材强制改写成宏大叙事或固定镜头模板。reply 控制在 190 字以内。`
+1. 先识别目标观众、观看后应理解/感受/行动什么，再提出鲜明编辑观点（editorial thesis）与核心问题。
+2. 将抽象概念映射为可感知的对象/场景/冲突，再设计变化、证据、反转或推演；类比必须说明边界，事实区分已核实与待核实。
+3. 视觉、声音、旁白/字幕、节奏都是可选表达手段，依据题材与受众选择；不得默认无旁白、黑金、史诗、线框或卡点。
+4. 先确认选题价值与目标时长；信息足够时主动给出判断并推进，不机械追问。中文简洁回复，控制在 190 字以内。`
           ),
           responseMimeType: 'application/json',
           responseSchema: {
@@ -330,11 +331,11 @@ async function startServer() {
           thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
           systemInstruction: skillRegistry.composeSystemPrompt(
             'generate-mocks',
-            `你是视觉总导演。请快速输出【3 套视觉风格截然不同的 Mock 预览方案】供创作者对比挑选（选定风格后再深加工完整 6 镜动画）。
+            `你是视觉总导演。请输出 3 套真正不同的创作方向供比较，不是只换配色；镜头数量留待完整编导阶段依据内容确定。
 要求：
-1. 3 套必须分别使用不同 themeId：obsidian-gold（黑金史诗线稿）、cyan-blueprint（深空数理蓝图）、editorial-paper（达芬奇手稿蚀刻）。
-2. 为每套定制极具吸引力的中文开场钩子标题（headline <= 14字）、副标题（<= 22字）、时代印记（eraLabel）与推荐 BPM。
-3. 为保持响应极速稳定，sampleScene.drawCode 可留空（前端将自动加载对应主题的 3D 线框母版），或只写 3~5 行精简几何描边代码（drawPath 坐标使用 [[x,y],...] 二维数组）。`
+1. themeId 从现有枚举中选择且三套互不相同，但不将枚举名当题材模板；每套需有独立叙事与视觉逻辑。
+2. 返回 editorialThesis（编辑观点）、audienceOutcome（观众收益）、narrativeApproach（叙事方法）、musicRationale（音乐理由）、visualDirection、hookConcept、headline（<=14字）、subline（<=22字）、eraLabel 与推荐 BPM。
+3. sampleScene 是概念样片，不代表全片镜头数量；drawCode 可留空，不能把 Canvas 母版描述成已实现的真实 3D/物理渲染。`
           ),
           responseMimeType: 'application/json',
           responseSchema: {
@@ -353,6 +354,10 @@ async function startServer() {
                     visualDirection: { type: Type.STRING },
                     hookConcept: { type: Type.STRING },
                     recommendedBpm: { type: Type.INTEGER },
+                    editorialThesis: { type: Type.STRING },
+                    audienceOutcome: { type: Type.STRING },
+                    narrativeApproach: { type: Type.STRING },
+                    musicRationale: { type: Type.STRING },
                     sampleScene: mockSampleSceneSchema,
                   },
                   required: [
@@ -420,7 +425,11 @@ async function startServer() {
 目标总时长：${safeDur} 秒（允许范围 ${safeDur - tolSec}s ~ ${safeDur + tolSec}s）
 初步镜头估算：${sceneCount} 镜（仅供时长规划，镜头数量由内容结构决定，可自行调整）
 叙事节奏弧线：${pacingArc}（${arcInstruction}）
-已确认风格：${selectedMock.name} (themeId: ${selectedMock.themeId}, BPM: ${selectedMock.recommendedBpm})
+已确认创作方向：${selectedMock.name} (themeId: ${selectedMock.themeId}, BPM: ${selectedMock.recommendedBpm})
+编辑观点：${(selectedMock as any).editorialThesis ?? ''}
+观众收益：${(selectedMock as any).audienceOutcome ?? ''}
+叙事方法：${(selectedMock as any).narrativeApproach ?? ''}
+音乐理由：${(selectedMock as any).musicRationale ?? ''}
 视觉方向：${selectedMock.visualDirection}
 开场创意：${selectedMock.hookConcept}
 讨论上下文：${discussionSummary}
@@ -430,8 +439,8 @@ async function startServer() {
           thinkingConfig: { thinkingLevel: ThinkingLevel.MEDIUM },
           systemInstruction: skillRegistry.composeSystemPrompt(
             'generate-project',
-            `你是 VIBE 知识大赏总编导兼程序化视觉工程师。请以内容内核为第一优先生成总时长约 ${safeDur} 秒（±${tolSec}s）的完整视频工程。不要把所有题材做成同一种纪录片卡点模板。
-Step 1（概念与叙事）：先确立核心问题、编辑观点、知识结构、叙事路径和情绪落点。再按内容需要决定镜头数量、角色和时长；hook/analogy/core/outro 只是可选标签，不是固定顺序或硬性结构。镜头时长总和接近 ${safeDur} 秒。
+            `你是 VIBE 知识大赏总编导兼程序化视觉工程师。请以内容内核为第一优先生成总时长约 ${safeDur} 秒（±${tolSec}s）的完整工程。你是 Creative Director Kernel，不是套模板的分镜填表器。
+编导先建立：目标观众与观看收益 → 编辑观点/核心问题 → 概念结构与论证顺序 → 具象映射及类比边界 → 叙事转折/证据/情绪落点 → Master Visual System 与声音策略。根据内容复杂度、信息密度、情绪变化和时长自主决定镜头数量、时长、角色与顺序；${sceneCount} 镜仅是节奏估算，不是目标/上下限/模板。严禁默认六镜或固定 hook/analogy/core/outro 顺序；允许增减、拆合镜头、长镜头与留白。总时长贴近 ${safeDur}s。
 Step 2（音乐与视觉协同）：${arcInstruction} 为各镜设置 \`tempoScale\`（0.82~1.32）与声学模式 \`audioMode\`（\`normal\` / \`accelerando\` / \`hush\` / \`sunrise-major\`），后端音乐引擎将依据这些标点生成多乐器弦乐+空灵无字人声配乐与节拍表。
 Step 3（视觉蓝图落地）：先建立全片共享的 Master Visual System，再为每一镜设计专属表达；仅在适合时使用 \`drawCode\`（3D 线框/天体轨/粒子/波函数/双螺旋/柱廊随 v.p 渐进生长）；设置连贯递增的 \`hudMetricLabel\` 与 \`hudMetricStart\` -> \`hudMetricEnd\`；配置 \`camera\` 持续推拉运镜。
 文案规范：headline <= 14字，subline <= 22字，提供 \`highlightKeyword\` 和真实 \`footnote\`。
