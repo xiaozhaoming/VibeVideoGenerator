@@ -251,3 +251,9 @@ export function deleteCreativeAudioSection(project: CreativeProjectSpecV3, secti
   if (arrangement.length === project.audioSpec.arrangement.length) throw new Error('Audio arrangement section not found: ' + sectionId);
   return updateCreativeAudioSpec(project, { arrangement });
 }
+
+
+/** Rebuild the canonical V3 timeline and production plan after V2 scene edits. */
+export function synchronizeCreativeProjectShots(project: CreativeProjectSpecV3, shots: Shot[]): CreativeProjectSpecV3 {
+  return withShots(project, shots);
+}

@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { Check, Sparkles, RefreshCw, ArrowRight, Loader2, Wand2 } from 'lucide-react';
-import { getDurationToleranceSec, recommendSceneCountForDuration } from '../engine/beatMap';
+
 import { renderMockPreview } from '../engine/renderer';
+import { renderCreativeProjectFrame } from '../production/renderPreview';
 import { createDefaultRendererRegistry, resolveSceneRenderer } from '../engine/creativeRegistry';
 import { getResolutionDimensions } from '../engine/layout';
 import { AudioStyleSelector } from './AudioStyleSelector';
@@ -68,8 +69,6 @@ export function MockStyleGallery({
 }: MockStyleGalleryProps) {
   const [refineText, setRefineText] = useState('');
   const selectedMock = mocks.find((m) => m.id === selectedMockId) ?? mocks[0];
-  const toleranceSec = getDurationToleranceSec(targetDurationSec);
-  const plannedScenes = recommendSceneCountForDuration(targetDurationSec, pacingArc);
 
   const handleRefine = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -123,7 +122,7 @@ export function MockStyleGallery({
         </div>
       </div>
 
-      {/* Fixed Style Preview Cards */}
+      {/* Case-specific creative direction cards */}
       <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
         {mocks.map((mock, idx) => {
           const isSelected = selectedMock?.id === mock.id;
@@ -140,12 +139,25 @@ export function MockStyleGallery({
           const previewResolution = effectiveVisualSelection
             ? resolveSceneRenderer(effectiveVisualSelection, aspectRatio, PREVIEW_RENDERERS)
             : PREVIEW_RENDERERS.resolve({ requiredCapabilities: ['canvas-2d'], aspectRatio });
-          const previewUnavailable = effectiveVisualSelection
-            ? previewResolution.status === 'unmatched' || previewFidelity === 'concept-only'
-            : previewResolution.status === 'unmatched';
+          const isV3Direction = Boolean(mock.creativeProposal);
+          const previewUnavailable = isV3Direction
+            ? !mock.creativePreviewProject?.productionPlan.renderPlan
+            : effectiveVisualSelection
+              ? previewResolution.status === 'unmatched' || previewFidelity === 'concept-only'
+              : previewResolution.status === 'unmatched';
           // Separate the real cause so the card does not blame the renderer when
           // the blocking issue is actually an aspect-ratio scope mismatch.
           const previewBlockReason = (() => {
+            if (isV3Direction) {
+              const gaps = mock.creativePreviewProject?.productionPlan.unresolvedCapabilities
+                .map(item => item.capability).filter(Boolean) ?? [];
+              return {
+                title: mock.creativePreviewError ? '方向样片暂未生成' : '当前执行环境无法渲染此方向',
+                detail: mock.creativePreviewError
+                  ?? (gaps.length ? '缺少执行能力：' + gaps.join('、') : '该方向尚未返回可执行的 RendererPlan。'),
+                showRawReason: false,
+              };
+            }
             const policyMismatch =
               previewResolution.status === 'unmatched' &&
               /constraint:/.test(previewResolution.reason);
@@ -197,7 +209,7 @@ export function MockStyleGallery({
                       {previewBlockReason.detail && (
                         <span className="text-[11px] text-slate-400">{previewBlockReason.detail}</span>
                       )}
-                      {previewResolution.status === 'unmatched' && previewBlockReason.showRawReason && (
+                      {!isV3Direction && previewResolution.status === 'unmatched' && previewBlockReason.showRawReason && (
                         <span className="text-[10px] text-slate-500">{previewResolution.reason}</span>
                       )}
                       <span className="text-[10px] text-slate-500">不会用 Canvas 草图冒充该视觉方案的真实样片</span>
@@ -277,8 +289,8 @@ export function MockStyleGallery({
             type="text"
             value={refineText}
             onChange={(e) => setRefineText(e.target.value)}
-            placeholder="可选：输入文案/切入点调整意见，让 AI 更新卡片上的开场钩子..."
-            aria-label="对 Mock 风格提调整意见"
+            placeholder="可选：补充观点、叙事、视觉或声音方面的修改意见..."
+            aria-label="对创作方向提出调整意见"
             className="flex-1 min-w-[200px] rounded-lg bg-[#141822] border border-white/10 px-3 py-2 text-xs text-slate-100 placeholder:text-slate-500 focus:outline-none focus:border-amber-400"
           />
           <button
@@ -300,7 +312,7 @@ export function MockStyleGallery({
             className="px-3 py-2 rounded-lg bg-white/[0.06] hover:bg-white/[0.12] border border-white/10 text-xs font-medium text-slate-300 inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 disabled:opacity-45"
           >
             <Wand2 className="w-3.5 h-3.5 text-amber-400" aria-hidden="true" />
-            <span>AI 定制钩子文案</span>
+            <span>按意见重新探索方向</span>
           </button>
         </form>
 
@@ -314,7 +326,7 @@ export function MockStyleGallery({
               onClick={() => onApplyStyleToStudio(selectedMock)}
               className="px-4 py-2.5 rounded-lg bg-white/[0.08] hover:bg-white/[0.15] border border-white/15 text-slate-100 text-xs font-semibold inline-flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors"
             >
-              <span>应用风格返回精修（免等待）</span>
+              <span>采用该方向返回工程精修</span>
               <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
             </button>
             )}
@@ -340,7 +352,7 @@ export function MockStyleGallery({
                   <Sparkles className="w-4 h-4" aria-hidden="true" />
                 )}
                 <span>
-                  {isBusy ? activeTaskLabel || '正在处理中...' : seatDrivenMode ? '确认方向并导出制作单' : `生成约 ${targetDurationSec}s 成片（${plannedScenes} 镜卡点对齐）`}
+                  {isBusy ? activeTaskLabel || '正在处理中...' : seatDrivenMode ? '确认方向并导出制作单' : mock.creativeProposal ? '确认方向并生成完整分镜工程' : `生成约 ${targetDurationSec}s 成片`}
                 </span>
               </button>
             )}
@@ -380,13 +392,22 @@ function MockCanvasThumb({
     const paint = (now: number) => {
       if (now - lastPaintAt >= frameIntervalMs) {
         const localTimeSec = ((now - startedAt) / 1000) % 6;
-        renderMockPreview(ctx, mock, aspectRatio, canvas.width, canvas.height, localTimeSec);
+        if (mock.creativePreviewProject) {
+          const duration = Math.max(1, mock.creativePreviewProject.timeline.durationSec);
+          renderCreativeProjectFrame(ctx, mock.creativePreviewProject, localTimeSec % duration, canvas.width, canvas.height);
+        } else {
+          renderMockPreview(ctx, mock, aspectRatio, canvas.width, canvas.height, localTimeSec);
+        }
         lastPaintAt = now;
       }
       animationFrameId = requestAnimationFrame(paint);
     };
 
-    renderMockPreview(ctx, mock, aspectRatio, canvas.width, canvas.height, 0.02);
+    if (mock.creativePreviewProject) {
+      renderCreativeProjectFrame(ctx, mock.creativePreviewProject, 0.02, canvas.width, canvas.height);
+    } else {
+      renderMockPreview(ctx, mock, aspectRatio, canvas.width, canvas.height, 0.02);
+    }
     animationFrameId = requestAnimationFrame(paint);
     return () => cancelAnimationFrame(animationFrameId);
   }, [mock, aspectRatio]);

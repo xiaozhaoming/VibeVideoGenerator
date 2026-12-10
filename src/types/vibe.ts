@@ -1,5 +1,12 @@
 import type { CreativeSpecV2, SceneVisualIntent, VisualGrammarSelection } from './creativeSystem';
 import type { AspectRatio } from './common';
+import type {
+  CreativeBrief,
+  CreativeDirectionProposal,
+  CreativeProjectSpecV3,
+  ConceptArchitecture,
+  ResearchPack,
+} from '../domain/creativeProjectV3';
 export type { AspectRatio } from './common';
 
 export type StyleThemeId =
@@ -140,6 +147,8 @@ export interface VibeProject {
   updatedAt: number;
   /** Durable creative intent metadata; absent in legacy VibeProject JSON. */
   creativeSpec?: CreativeSpecV2;
+  /** Canonical V3 creative/production project for projects created by the new pipeline. */
+  creativeProjectV3?: CreativeProjectSpecV3;
 }
 
 export interface MockStyleOption {
@@ -159,6 +168,13 @@ export interface MockStyleOption {
   audienceOutcome?: string;
   narrativeApproach?: string;
   musicRationale?: string;
+  /** V3 planning context. Kept intact while the V2 workbench renders and edits the project. */
+  creativeBrief?: CreativeBrief;
+  researchPack?: ResearchPack;
+  conceptArchitecture?: ConceptArchitecture;
+  creativeProposal?: CreativeDirectionProposal;
+  creativePreviewProject?: CreativeProjectSpecV3;
+  creativePreviewError?: string;
 }
 
 export interface ChatMessage {

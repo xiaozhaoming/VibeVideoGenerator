@@ -11,6 +11,7 @@ import {
 } from './layout';
 import { STYLE_THEMES } from './presets';
 import { compileSceneScript, createVibeHelpers, hexToRgba } from './sandbox';
+import { renderCreativeProjectFrame } from '../production/renderPreview';
 import type {
   AspectRatio,
   BeatMapData,
@@ -62,6 +63,14 @@ export function renderProjectFrame(
   const beatPulse = getBeatPulseFromMap(beatMap, timeSec, project.bpm);
 
   ctx.save();
+  if (project.creativeProjectV3) {
+    // New projects use the canonical V3 RenderPlan and pinned executable adapter.
+    // Legacy drawCode stays available only for projects that do not yet have V3 data.
+    renderCreativeProjectFrame(ctx, project.creativeProjectV3, timeSec, width, height);
+    if (options.showSafeZones) drawSafeZoneOverlay(ctx, project.aspectRatio, width, height);
+    ctx.restore();
+    return;
+  }
   drawCinematicBackdrop(ctx, theme, width, height, timeSec, project.bpm, beatPulse);
 
   if (match) {
