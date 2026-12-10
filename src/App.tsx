@@ -106,7 +106,9 @@ async function parseApiResponse<T = Record<string, unknown>>(
 export default function App() {
   // V2 remains the product workbench; new creative capabilities are integrated behind its existing flow.
   return <LegacyApp />;
-} {
+}
+
+function LegacyApp() {
   const [project, setProject] = useState<VibeProject>(() => loadSavedProject());
   const [hasCreativePreviewLoaded, setHasCreativePreviewLoaded] = useState(false);
   const [hasCompleteProjectLoaded, setHasCompleteProjectLoaded] = useState(

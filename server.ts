@@ -118,14 +118,14 @@ const sceneSchema = {
   type: Type.OBJECT,
   properties: {
     id: { type: Type.STRING },
-    role: { type: Type.STRING }
-    durationSec: { type: Type.NUMBER }
-    eraLabel: { type: Type.STRING }
-    headline: { type: Type.STRING }
-    subline: { type: Type.STRING }
+    role: { type: Type.STRING },
+    durationSec: { type: Type.NUMBER },
+    eraLabel: { type: Type.STRING },
+    headline: { type: Type.STRING },
+    subline: { type: Type.STRING },
     highlightKeyword: { type: Type.STRING, description: 'Short substring inside headline to highlight' },
     footnote: { type: Type.STRING, description: 'Factual source or year citation' },
-    hudMetricLabel: { type: Type.STRING }
+    hudMetricLabel: { type: Type.STRING },
     hudMetricStart: { type: Type.NUMBER },
     hudMetricEnd: { type: Type.NUMBER },
     camera: {
@@ -146,8 +146,8 @@ const sceneSchema = {
       description:
         'Optional executable Canvas payload using the supported ctx/v interface. Leave empty when the chosen implementation does not require custom Canvas code.',
     },
-    beatIntensity: { type: Type.NUMBER }
-    tempoScale: { type: Type.NUMBER }
+    beatIntensity: { type: Type.NUMBER },
+    tempoScale: { type: Type.NUMBER },
     audioMode: {
       type: Type.STRING,
       description: 'Optional project-specific audio behaviour marker; the selected audio executor must declare its support.',
@@ -166,7 +166,7 @@ Canvas code must be deterministic and use only the provided ctx and v interface.
 Never approximate an unsupported medium or capability while claiming the original intent was executed. Return the missing capability clearly so Hermes can choose another implementation or request a new decision.
 `;
 
-async function startServer()async function startServer() {
+async function startServer() {
   const app = express();
   app.use(express.json({ limit: '2mb' }));
   app.use(createHermesRuntimeRouter(process.env, hermesRuntimeBridge));
@@ -311,8 +311,8 @@ async function startServer()async function startServer() {
       id: { type: Type.STRING },
       role: { type: Type.STRING },
       durationSec: { type: Type.NUMBER },
-      eraLabel: { type: Type.STRING }
-      headline: { type: Type.STRING }
+      eraLabel: { type: Type.STRING },
+      headline: { type: Type.STRING },
       subline: { type: Type.STRING }
       highlightKeyword: { type: Type.STRING },
       footnote: { type: Type.STRING },
@@ -443,7 +443,7 @@ async function startServer()async function startServer() {
         model: MODEL_NAME,
         contents: `选题：${topic}
 目标总时长：${safeDur} 秒（允许范围 ${safeDur - tolSec}s ~ ${safeDur + tolSec}s）
-初步镜头估算：${sceneCount} 镜（仅供时长规划，镜头数量由内容结构决定，可自行调整）
+镜头数量、拆分方式和单镜时长由内容结构及表达需要自主判断，不以代码估算或既有工程作为创作模板。
 叙事节奏弧线：${pacingArc}（${arcInstruction}）
 已确认创作方向：${selectedMock.name} (themeId: ${selectedMock.themeId}, BPM: ${selectedMock.recommendedBpm})
 编辑观点：${(selectedMock as any).editorialThesis ?? ''}
