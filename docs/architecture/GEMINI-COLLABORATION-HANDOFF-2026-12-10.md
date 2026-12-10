@@ -1,8 +1,8 @@
 # VibeVideoGenerator — Gemini 协作同步说明
 
 **日期：2026-12-10**  
-**代码基线：** \`feat/creative-system-v2\` @ \`ae806b859a4c3283a8f34eb0761f8d96c74489ae\`  
-**产品版本：** \`0.22.0\`  
+**代码基线：** `feat/creative-system-v2` @ `ae806b859a4c3283a8f34eb0761f8d96c74489ae`  
+**产品版本：** `0.22.0`  
 **PR：** [#2 — feat(creative): 开放式 Skill / Visual Grammar / Renderer 架构 V2](https://github.com/xiaozhaoming/VibeVideoGenerator/pull/2)  
 **文档用途：** 给 Gemini 在线版协作者同步业务背景、架构讨论、参考材料、当前实现状态与待解决问题。本文是截至上述代码基线的状态快照，不代表所有规划均已完成。
 
@@ -42,7 +42,7 @@
 - **允许不同：** LLM Provider、Agent Runtime、任务传输方式、任务状态体验、文件交接、联网能力、权限模型和一些具体 UI 动线。
 - **不要强行统一：** Gemini 在线版不需要伪装成 Hermes；本地版也不能为了复用在线版接口而绕过 Hermes。相同的业务目标可以有不同执行适配器。
 - **不能混淆：** 本地请求经 Hermes 兼容模型 HTTP Endpoint，不等于 Hermes Agent Runtime；当前本地架构目标是 Agent Runtime + 本机 IPC，而不是直接把 Prompt 发给一个模型地址。
-- **Gemini 额度恢复的意义：** 在线版可以继续用于创意质量实验、输出合同比较和架构评审；但本地版本的正式执行链仍以 Hermes Runtime 为准。除非明确切换 \`AI_MODE=gemini\`，否则本地创意任务不能悄悄绕过 Hermes 改走 Gemini API。
+- **Gemini 额度恢复的意义：** 在线版可以继续用于创意质量实验、输出合同比较和架构评审；但本地版本的正式执行链仍以 Hermes Runtime 为准。除非明确切换 `AI_MODE=gemini`，否则本地创意任务不能悄悄绕过 Hermes 改走 Gemini API。
 
 ### 版本协作建议
 
@@ -65,7 +65,7 @@
 
 > 参考作品是供模型研究、拆解和比较的素材，不是供模型服从和复刻的模板。每个项目应从当前内容本身出发，重新发现自己的表达方式。
 
-这也要求把全局 Prompt 中具体作品的风格要求、具体构图和视觉元素清单清除。代码中的 \`DRAW_CODE_GUIDE\` 已从 Prometheus 等具名参考风格改为技术执行合同：说明 Canvas 代码的安全边界、Renderer 的能力边界和不可静默降级原则，而不再指导模型选择什么审美形式。
+这也要求把全局 Prompt 中具体作品的风格要求、具体构图和视觉元素清单清除。代码中的 `DRAW_CODE_GUIDE` 已从 Prometheus 等具名参考风格改为技术执行合同：说明 Canvas 代码的安全边界、Renderer 的能力边界和不可静默降级原则，而不再指导模型选择什么审美形式。
 
 ### 2.2 从“固定流水线”，转向由 Hermes 动态组织 Agent
 
@@ -92,26 +92,26 @@ Hermes 应该拥有这些决策权：
 
 ### 2.3 Agent 角色目录（当前代码已定义）
 
-当前 \`server/agentRoles.ts\` 内置了以下角色示例：
+当前 `server/agentRoles.ts` 内置了以下角色示例：
 
 | Role ID | 角色职责 |
 |---|---|
-| \`creative-director\` | 理解目标、形成总创意判断、协调专业任务 |
-| \`research-analyst\` | 搜索资料、整理证据、核对出处与不确定性 |
-| \`editorial-strategist\` | 寻找编辑观点、组织概念和论证 |
-| \`scriptwriter\` | 将确认的内容意图转化为剧本与表达 |
-| \`visual-director\` | 研究视觉参考，形成项目级视觉系统与逐镜头意图 |
-| \`audio-director\` | 设计音乐、声音、静默和音画协同 |
-| \`technical-artist\` | 把视觉/音频意图转成可执行、可测试的技术实现 |
-| \`production-engineer\` | 管理资产、时间轴、合成、渲染和交付 |
-| \`critic-qa\` | 独立发现内容、视觉、音频和交付问题 |
-| \`distribution-editor\` | 负责最终发布物料 |
+| `creative-director` | 理解目标、形成总创意判断、协调专业任务 |
+| `research-analyst` | 搜索资料、整理证据、核对出处与不确定性 |
+| `editorial-strategist` | 寻找编辑观点、组织概念和论证 |
+| `scriptwriter` | 将确认的内容意图转化为剧本与表达 |
+| `visual-director` | 研究视觉参考，形成项目级视觉系统与逐镜头意图 |
+| `audio-director` | 设计音乐、声音、静默和音画协同 |
+| `technical-artist` | 把视觉/音频意图转成可执行、可测试的技术实现 |
+| `production-engineer` | 管理资产、时间轴、合成、渲染和交付 |
+| `critic-qa` | 独立发现内容、视觉、音频和交付问题 |
+| `distribution-editor` | 负责最终发布物料 |
 
 这些是可复用的角色定义，不是每个项目都必须创建的固定小组。Registry 允许运行时定义新角色。角色约束的是专业责任和工作质量，不应规定固定镜头数、镜头时长、构图、色彩、音乐类型或某一种叙事公式。
 
 ### 2.4 系统逻辑结构
 
-\`\`\`text
+```text
                     人类创作者
         需求 / 方向选择 / 审查 / 编辑 / 验收
                          |
@@ -142,7 +142,7 @@ Hermes 应该拥有这些决策权：
                          |
                          v
               QA / Preview / Export / Archive
-\`\`\`
+```
 
 这是逻辑边界，不要求每一层都成为独立进程。核心是应用和 Hermes 之间的职责清晰，创作任务不在前端执行。
 
@@ -251,38 +251,38 @@ README 里有两部视频的时长、帧率、音频采样率、响度、动态�
 
 ### 5.1 V2 工作台作为交互基础
 
-- 当前 \`src/App.tsx\` 仍组装 V2 的 AiDirectorPanel、CanvasStage、MockStyleGallery、SceneInspector、SceneTimeline、TopBar 等组件。
-- V3 创作数据通过 \`creativeProjectV3Bridge\` 映射到 V2 编辑器数据，用户继续在既有编辑和时间轴体验中工作。
+- 当前 `src/App.tsx` 仍组装 V2 的 AiDirectorPanel、CanvasStage、MockStyleGallery、SceneInspector、SceneTimeline、TopBar 等组件。
+- V3 创作数据通过 `creativeProjectV3Bridge` 映射到 V2 编辑器数据，用户继续在既有编辑和时间轴体验中工作。
 - V2 与 V3 是当前的兼容/升级关系，不是要求用户切换两套工作台。V2 组件仍需继续完善动作引导和工作流反馈。
 
 ### 5.2 本地创意任务统一指向 Hermes Agent Runtime
 
-当前 \`server.ts\` 的本地执行路径：
-- \`AI_MODE=hermes\` 为本地默认；
-- \`getAiClient(roleId, taskKind)\` 返回 \`HermesAgentGenerateContentClient\`，底层调用 \`HermesAgentOrchestrator\`；
-- Runtime 通过 \`HERMES_IPC_INBOUND_DIR\` / \`HERMES_IPC_OUTBOUND_DIR\` 对接本机文件 IPC；
+当前 `server.ts` 的本地执行路径：
+- `AI_MODE=hermes` 为本地默认；
+- `getAiClient(roleId, taskKind)` 返回 `HermesAgentGenerateContentClient`，底层调用 `HermesAgentOrchestrator`；
+- Runtime 通过 `HERMES_IPC_INBOUND_DIR` / `HERMES_IPC_OUTBOUND_DIR` 对接本机文件 IPC；
 - IPC 未配置时 fail-closed，不回退到 Gemini 或 OpenAI-compatible 模型 HTTP；
-- \`AI_MODE=gemini\` 只有显式启用才进入 GoogleGenAI 兼容路径；
-- \`AI_MODE=seat\` 是手动 JSON 交接，不在工作台内部执行 LLM。
+- `AI_MODE=gemini` 只有显式启用才进入 GoogleGenAI 兼容路径；
+- `AI_MODE=seat` 是手动 JSON 交接，不在工作台内部执行 LLM。
 
 V2 五个现有创作接口的角色分配：
-- \`/api/ai/chat\` → Creative Director
-- \`/api/ai/generate-mocks\` → Visual Director
-- \`/api/ai/generate-project\` → Scriptwriter
-- \`/api/ai/patch-scene\` → Technical Artist
-- \`/api/ai/publish-pack\` → Distribution Editor
+- `/api/ai/chat` → Creative Director
+- `/api/ai/generate-mocks` → Visual Director
+- `/api/ai/generate-project` → Scriptwriter
+- `/api/ai/patch-scene` → Technical Artist
+- `/api/ai/publish-pack` → Distribution Editor
 
-V3 Brief / Directions / Direction Preview / Storyboard 也通过注入的同一个 \`getAiClient(roleId, taskKind)\` 进入 Runtime 路径。
+V3 Brief / Directions / Direction Preview / Storyboard 也通过注入的同一个 `getAiClient(roleId, taskKind)` 进入 Runtime 路径。
 
 ### 5.3 Hermes 任务合同
 
 应用交给 Hermes 的任务不仅是纯 Prompt 文本，还包括：
-- \`input.orchestration.agentRole\`：Role 的使命、职责、边界、工具偏好、质量标准和委派策略；
-- \`input.orchestration.modelSelection\`：由 Hermes 管理模型选择；
-- \`input.orchestration.toolSelection\`：由 Hermes 根据角色能力选择工具；
-- \`input.assignment.objective\`：当前具体任务；
-- \`input.assignment.context\`：项目上下文、原始输入、系统指令和输出结构；
-- \`input.assignment.outputContract\`：结构化交付合同；
+- `input.orchestration.agentRole`：Role 的使命、职责、边界、工具偏好、质量标准和委派策略；
+- `input.orchestration.modelSelection`：由 Hermes 管理模型选择；
+- `input.orchestration.toolSelection`：由 Hermes 根据角色能力选择工具；
+- `input.assignment.objective`：当前具体任务；
+- `input.assignment.context`：项目上下文、原始输入、系统指令和输出结构；
+- `input.assignment.outputContract`：结构化交付合同；
 - 项目 ID、父任务 ID、预期产物与幂等键等追踪信息。
 
 Hermes 可以根据任务进一步创建、排序或并行化专业子任务。应用并不要求每个项目都创建全部角色。
@@ -298,9 +298,9 @@ Hermes 可以根据任务进一步创建、排序或并行化专业子任务。�
 ### 5.5 已存在的真实媒体执行能力（注意范围）
 
 当前 V3 Production Registry 只登记实际有实现的 Adapter：
-- \`renderer.editorial-canvas-2d\`：排版、文字和 2D 动态表达；
-- \`renderer.knowledge-diagram-2d\`：节点关系、向量几何和知识图解；
-- \`composer.procedural-web-audio\`：参数化 Web Audio 和弦、音色包络、基础节奏与简单合成拟音。
+- `renderer.editorial-canvas-2d`：排版、文字和 2D 动态表达；
+- `renderer.knowledge-diagram-2d`：节点关系、向量几何和知识图解；
+- `composer.procedural-web-audio`：参数化 Web Audio 和弦、音色包络、基础节奏与简单合成拟音。
 
 这些是实质实现，但仍然是 2D Canvas / 程序化音频能力，不代表已拥有完整的多媒体生成能力。
 
@@ -313,7 +313,7 @@ Hermes 可以根据任务进一步创建、排序或并行化专业子任务。�
 ### P0 — 本机 Hermes Gatekeeper 端到端仍需实测
 
 代码已经构造任务并通过文件 IPC 提交，但目标 Mac 上的常驻 Gatekeeper 必须真实做到：
-1. 读取 inbound 请求并解析 \`input.orchestration.agentRole\` 与 \`input.assignment\`；
+1. 读取 inbound 请求并解析 `input.orchestration.agentRole` 与 `input.assignment`；
 2. 把角色边界、当前目标、项目上下文、输出合同交给 Hermes；
 3. 由 Hermes 自主选择推理模型、MCP/工具和专业角色，必要时真正进行委派；
 4. 运行需要的搜索、文件、代码生成、代码执行与测试；
@@ -336,10 +336,10 @@ Hermes 可以根据任务进一步创建、排序或并行化专业子任务。�
 ### P0 — 创意开放性还有旧逻辑残留
 
 虽然全局视觉 Guide 已清理，但旧生成路径仍有一些遗留字段与提示：
-- V2 兼容工程仍有 \`themeId\`、\`visualType\`、\`drawCode\` 等字段；
+- V2 兼容工程仍有 `themeId`、`visualType`、`drawCode` 等字段；
 - 旧 Renderer 仍以 Canvas 2D 为主要执行路径；
 - V3 → V2 Bridge 为了复用旧编辑器，会把开放式 V3 项目映射为旧版主题/镜头字段；这只能是兼容视图，不能反过来限制 V3 canonical project；
-- \`/api/ai/chat\` 的提示仍存在按目标时长给出“建议镜头数”的逻辑。它不一定是硬上限，但会对模型形成不必要的数量锚定，需要重新评估或改成真正由内容自适应；
+- `/api/ai/chat` 的提示仍存在按目标时长给出“建议镜头数”的逻辑。它不一定是硬上限，但会对模型形成不必要的数量锚定，需要重新评估或改成真正由内容自适应；
 - 视觉方案不能因当前 Renderer 容易实现，就反过来改变内容表达目标。
 
 这些旧字段可以在过渡期保留，但必须明确只用于旧编辑器适配，不再成为未来创作系统的核心分类。
@@ -415,11 +415,11 @@ V2 UI 是基础，不应成为新一轮重构的中心。优先优化：
 ## 8. 当前 Git / CI 状态
 
 - Repository: [xiaozhaoming/VibeVideoGenerator](https://github.com/xiaozhaoming/VibeVideoGenerator)
-- Branch: \`feat/creative-system-v2\`
-- Baseline commit: \`ae806b859a4c3283a8f34eb0761f8d96c74489ae\`
-- Version: \`0.22.0\`
+- Branch: `feat/creative-system-v2`
+- Baseline commit: `ae806b859a4c3283a8f34eb0761f8d96c74489ae`
+- Version: `0.22.0`
 - PR: [#2](https://github.com/xiaozhaoming/VibeVideoGenerator/pull/2)
-- PR 状态：Open / Draft，base 为 \`feat/local-seat-workbench-v1\`；尚未合并到 main。
+- PR 状态：Open / Draft，base 为 `feat/local-seat-workbench-v1`；尚未合并到 main。
 - 最新基线的 GitHub Actions：Typecheck、Tests、Build 均成功（2026-12-10）。[CI Run](https://github.com/xiaozhaoming/VibeVideoGenerator/actions/runs/48460932137)
 
 **未验证：** 目标 Mac 的 Gatekeeper 实际任务消费、Hermes 推理/委派/工具链、端到端 V2/V3 真实任务、本地浏览器交互、视频导出与重启恢复。不得把这些写成已通过。
@@ -432,7 +432,7 @@ V2 UI 是基础，不应成为新一轮重构的中心。优先优化：
 
 1. **先确认事实。** 阅读当前 PR #2 和上述关键代码，核实本文哪些实现已经存在、哪些只是协议/设计、哪些描述需要更正。
 2. **重点审查 Agent 组织。** Role 定义是否足以让 Hermes 理解专业任务？任务合同是否丢失上下文？是否需要改成更可追踪的 parent/child task 与 artifact 协议？Hermes 实际怎样理解并消费该 envelope？
-3. **审查本地真实执行链。** Gatekeeper 需要如何消费 \`agentRole\`、\`assignment\`、\`modelSelection\` 和 \`toolSelection\`？怎样确保不退回直接模型 API？怎样在任务超时、重试、取消和等待用户输入时保持一致？
+3. **审查本地真实执行链。** Gatekeeper 需要如何消费 `agentRole`、`assignment`、`modelSelection` 和 `toolSelection`？怎样确保不退回直接模型 API？怎样在任务超时、重试、取消和等待用户输入时保持一致？
 4. **审查创作开放性。** 找出还在暗示固定分镜数、固定叙事、固定视觉/音乐风格和固定 Renderer 的 Prompt、Schema、UI 或数据适配代码。不要只改一处全局 Prompt。
 5. **审查 Gemini 在线版与 Hermes 本地版的合理分工。** 哪些领域合同可共享，哪些 Provider / Runtime / UI 交互必须分别实现？不要强行让两版执行行为完全一致。
 6. **提出按文件、按调用链的落地任务单。** 每一项需说明：现状证据、具体改哪些文件、为什么、验收方式、依赖项和风险。先完成最影响真实落地的链路，不要继续增加只有类型和文档的空架构。
