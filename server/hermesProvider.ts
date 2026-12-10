@@ -181,7 +181,7 @@ export function buildJsonContract(schema: JsonSchema | undefined, mimeType: stri
 }
 
 /** Pulls the first JSON object out of a model reply that may add prose or fences. */
-export export function extractJsonObject(raw: string): unknown {
+export function extractJsonObject(raw: string): unknown {
   const trimmed = raw.trim();
   const unfenced = trimmed
     .replace(/^```(?:json)?\s*/i, '')

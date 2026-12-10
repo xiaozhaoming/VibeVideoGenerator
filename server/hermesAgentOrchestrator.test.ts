@@ -40,10 +40,12 @@ test("orchestrator builds an open role-aware task envelope and returns structure
   });
   assert.equal(outcome.taskId, "hermes-ipc-007");
   assert.deepEqual(outcome.result, { thesis: "A case-specific thesis", scenes: [{ id: "s1" }] });
-  assert.equal(bridge.request?.input.orchestration.mode, "dynamic-specialist-orchestration");
-  assert.equal(bridge.request?.input.orchestration.modelSelection, "hermes-managed");
-  assert.equal((bridge.request?.input.orchestration.agentRole as Record<string, unknown>).id, "visual-researcher/custom");
-  assert.equal((bridge.request?.input.assignment as Record<string, unknown>).objective,
+  const orchestration = bridge.request?.input.orchestration as Record<string, unknown> | undefined;
+  const assignment = bridge.request?.input.assignment as Record<string, unknown> | undefined;
+  assert.equal(orchestration?.mode, "dynamic-specialist-orchestration");
+  assert.equal(orchestration?.modelSelection, "hermes-managed");
+  assert.equal((orchestration?.agentRole as Record<string, unknown>).id, "visual-researcher/custom");
+  assert.equal((assignment?.objective),
     "Research and propose the appropriate expression for this project.");
   assert.equal(bridge.request?.correlation.projectId, "project-1");
   assert.equal(bridge.request?.kind, "project_generation");

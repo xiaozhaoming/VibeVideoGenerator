@@ -41,8 +41,12 @@ test("legacy-shaped generateContent call is fulfilled by Agent Runtime and schem
   } as never);
   assert.deepEqual(JSON.parse(response.text ?? "{}"), { title: "A case-specific work", count: 3 });
   assert.equal(bridge.request?.kind, "project_generation");
-  assert.equal((bridge.request?.input.orchestration.agentRole as Record<string, unknown>).id, "scriptwriter");
-  assert.equal((bridge.request?.input.assignment as Record<string, any>).context.responseSchema.required[0], "title");
+  const orchestration = bridge.request?.input.orchestration as Record<string, unknown> | undefined;
+  const assignment = bridge.request?.input.assignment as Record<string, unknown> | undefined;
+  const context = assignment?.context as Record<string, unknown> | undefined;
+  const responseSchema = context?.responseSchema as { required?: string[] } | undefined;
+  assert.equal((orchestration?.agentRole as Record<string, unknown>).id, "scriptwriter");
+  assert.equal(responseSchema?.required?.[0], "title");
 });
 
 test("Agent Runtime structured result must satisfy the endpoint output contract", async () => {
