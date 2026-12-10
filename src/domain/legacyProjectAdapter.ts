@@ -16,7 +16,7 @@ const idFactory = (prefix: string) => `${prefix}-${Math.random().toString(36).sl
 function makeShot(scene: VibeScene, order: number): Shot {
   return {
     id: scene.id,
-    order,
+    order: order + 1,
     purpose: scene.role,
     narrationOrText: [scene.headline, scene.subline].filter(Boolean).join('\n'),
     visualDescription: scene.drawCode ? 'Legacy Canvas drawCode scene (preserved as provenance metadata).' : scene.visualType,
