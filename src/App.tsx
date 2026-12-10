@@ -21,18 +21,22 @@ import {
 } from './engine/layout';
 import {
   buildFixedStyleOptions,
+  buildCreativeSpecIntentOption,
   DEMO_MOCK_STYLES,
   DEMO_PROJECT,
   STYLE_THEMES,
 } from './engine/presets';
 import {
+  fitSceneDurationsToTarget,
   getDurationToleranceSec,
   quantizeScenesToBeatMap,
-  recommendSceneCountForDuration,
 } from './engine/beatMap';
 import { getRecommendedAudioStyleForTheme } from './engine/audioStyles';
 import { parseSeatImport } from './engine/seatImport';
+import { canNavigateToStage } from './engine/workflow';
 import { SeatBriefPanel } from './components/SeatBriefPanel';
+import type { CreativeBrief, CreativeDirectionProposal, CreativeProjectSpecV3, ConceptArchitecture, ResearchPack } from './domain/creativeProjectV3';
+import { creativeProjectV3ToVibeProject, synchronizeVibeProjectToCreativeProjectV3 } from './domain/creativeProjectV3Bridge';
 import type {
   AspectRatio,
   AudioStyleId,
@@ -54,7 +58,7 @@ const INITIAL_MESSAGES: ChatMessage[] = [
     id: 'welcome-1',
     role: 'assistant',
     content:
-      '你好，我是 VibeFrame 内置导演。本工作台采用【程序化 3D/矢量蓝图 + 无旁白卡点节奏】引擎。\n\n请在上方输入你的选题需求（或点选示例），我们先对齐切入角度与事实，再输出 3 套不同风格的 Mock 预览图供你确认，随后深加工成片。',
+      '你好，我是 VibeFrame 创作协作助手。我们先理解选题、整理资料并明确本次作品的核心观点，再由专业 Agent 结合内容探索合适的叙事、视觉和声音表达。你可以参与比较、修改和最终制作。',
     timestamp: Date.now(),
     facts: DEMO_PROJECT.factsSummary,
   },
@@ -102,13 +106,25 @@ async function parseApiResponse<T = Record<string, unknown>>(
 }
 
 export default function App() {
-  const [stage, setStage] = useState<StudioStage>(SEAT_DRIVEN_MODE ? 'discuss' : 'studio');
+  // V2 remains the product workbench; new creative capabilities are integrated behind its existing flow.
+  return <LegacyApp />;
+}
+
+function LegacyApp() {
   const [project, setProject] = useState<VibeProject>(() => loadSavedProject());
+  const [hasCreativePreviewLoaded, setHasCreativePreviewLoaded] = useState(false);
+  const [hasCompleteProjectLoaded, setHasCompleteProjectLoaded] = useState(
+    () => project.id !== DEMO_PROJECT.id
+  );
+  // New projects start at step 1; a previously saved project resumes in the editor.
+  const [stage, setStage] = useState<StudioStage>(() =>
+    project.id !== DEMO_PROJECT.id ? 'studio' : 'discuss'
+  );
   const [undoStack, setUndoStack] = useState<VibeProject[]>([]);
   const [redoStack, setRedoStack] = useState<VibeProject[]>([]);
 
   const [topicInput, setTopicInput] = useState<string>(project.topic);
-  const [verifiedFacts, setVerifiedFacts] = useState<string[]>(project.factsSummary);
+  const [researchFactNotes, setVerifiedFacts] = useState<string[]>(project.factsSummary);
   const [messages, setMessages] = useState<ChatMessage[]>(INITIAL_MESSAGES);
 
   const [mocks, setMocks] = useState<MockStyleOption[]>(DEMO_MOCK_STYLES);
@@ -228,7 +244,14 @@ export default function App() {
     (nextProject: VibeProject) => {
       setUndoStack((prev) => [...prev.slice(-19), cloneProject(project)]);
       setRedoStack([]);
-      setProject(nextProject);
+      const synchronizedProject = nextProject.creativeProjectV3
+        ? {
+            ...nextProject,
+            creativeProjectV3: synchronizeVibeProjectToCreativeProjectV3(nextProject),
+            updatedAt: Date.now(),
+          }
+        : nextProject;
+      setProject(synchronizedProject);
     },
     [project]
   );
@@ -257,7 +280,10 @@ export default function App() {
 
     setAuditioningStyleId(null);
     audioEngineRef.current?.setMuted(isMuted);
-    audioEngineRef.current?.start(project, currentTimeRef.current, () => currentTimeRef.current);
+    void audioEngineRef.current?.start(project, currentTimeRef.current, () => currentTimeRef.current).catch((err) => {
+      const message = err instanceof Error ? err.message : '音频预览生成失败';
+      setErrorMessage(message);
+    });
 
     let rafId = 0;
     let lastPerf = performance.now();
@@ -363,22 +389,40 @@ export default function App() {
     setIsPlaying(false);
     setIsCanvasExpanded(false);
     const fixed = buildFixedStyleOptions(project, topicInput);
+    setHasCreativePreviewLoaded(true);
     setMocks(fixed);
     const matched = fixed.find((m) => m.themeId === project.themeId);
     if (matched) setSelectedMockId(matched.id);
     setStage('mock_styles');
-    showToast('info', '已加载 5 套固定风格母版（秒切零等待）');
+    showToast('info', '已载入旧版固定视觉参考；它只供比较，不会替代 AI 创作方向。');
   }, [project, topicInput, showToast]);
 
   const handleStageSwitch = useCallback(
     (nextStage: StudioStage) => {
-      if (nextStage === 'mock_styles') {
-        handleOpenFixedStyles();
+      const allowed = canNavigateToStage(nextStage, {
+        hasCreativePreview: hasCreativePreviewLoaded,
+        hasCompleteProject: hasCompleteProjectLoaded,
+        currentStage: stage,
+      });
+      if (!allowed) {
+        // The guidance must match the mode the user is actually in: in seat mode
+        // artifacts arrive by importing Hermes JSON; otherwise the app generates
+        // them locally and the user just needs to run the previous step.
+        const unlockHint =
+          nextStage === 'mock_styles'
+            ? SEAT_DRIVEN_MODE
+              ? '第 2 步还需要方案预览：请先在第 1 步导出创作需求单，交给 Hermes 生成后从右上角导入 JSON。'
+              : '第 2 步还需要方案预览：请先点击左侧「AI 定制创作方向」，或导入已有创作方案。'
+            : SEAT_DRIVEN_MODE
+              ? '第 3 步还需要完整工程：请先在第 2 步确认方向并导出制作单，交给 Hermes 生成后导入 JSON。'
+              : '第 3 步还需要完整工程：请先在第 2 步选定一个方案并确认生成成片。';
+        showToast('info', unlockHint);
         return;
       }
       setStage(nextStage);
+      setIsPlaying(false);
     },
-    [handleOpenFixedStyles]
+    [hasCreativePreviewLoaded, hasCompleteProjectLoaded, showToast, stage]
   );
 
   const handleSelectMockCard = useCallback(
@@ -441,7 +485,7 @@ export default function App() {
         });
         const data = await parseApiResponse<{
           extractedTopic?: string;
-          verifiedFacts?: string[];
+          factCandidates?: string[];
           reply?: string;
           readyForMocks?: boolean;
         }>(res, '对话请求失败');
@@ -449,17 +493,14 @@ export default function App() {
         if (data.extractedTopic) {
           setTopicInput(data.extractedTopic);
         }
-        if (Array.isArray(data.verifiedFacts) && data.verifiedFacts.length > 0) {
-          setVerifiedFacts(data.verifiedFacts);
-        }
 
         const aiMsg: ChatMessage = {
           id: `a-${Date.now()}`,
           role: 'assistant',
-          content: data.reply || '已整理好切入角度与事实要点，可直接挑选固定风格或 AI 定制文案。',
+          content: data.reply || '已整理好切入角度与待研究线索，可以继续形成创作方向。',
           timestamp: Date.now(),
           suggestedAction: data.readyForMocks ? 'ready_for_mocks' : undefined,
-          facts: data.verifiedFacts,
+          facts: data.factCandidates,
         };
         setMessages((prev) => [...prev, aiMsg]);
         return 'AI 导演已完成策划推敲';
@@ -470,105 +511,246 @@ export default function App() {
   const handleGenerateMocks = async (refineFeedback = '') => {
     if (!topicInput.trim()) return;
     setIsPlaying(false);
-
-    const discussionSummary = messages
-      .slice(-6)
-      .map((m) => `${m.role}: ${m.content}`)
-      .join('\n');
+    const discussionSummary = messages.slice(-6).map((m) => m.role + ': ' + m.content).join('\n');
 
     await runTrackedTask(
       'generate-mocks',
-      refineFeedback ? '正在按意见刷新风格卡片文案' : 'AI 正在定制风格卡片钩子',
-      ['提取高点击开场钩子与时代印记', '匹配 3 套视觉配色与推荐 BPM', '同步渲染固定风格预览画布'],
+      refineFeedback ? '正在结合反馈重新研究和比较创作方向' : '正在研究选题并形成创作方向',
+      [
+        'Hermes 研究资料、事实和待核验问题',
+        '形成核心问题、编辑观点和概念关系',
+        '探索不同的叙事、视觉与声音表达',
+      ],
       async () => {
-        const res = await fetch('/api/ai/generate-mocks', {
+        const brief: CreativeBrief = {
+          topic: topicInput,
+          audience: '由 Hermes 根据本次选题和上下文识别',
+          intendedOutcome: '由 Hermes 根据本次受众与内容确定',
+          targetDurationSec,
+          aspectRatio: project.aspectRatio,
+          constraints: [discussionSummary, refineFeedback].filter(Boolean),
+          platform: 'short-form video',
+        };
+        const briefRes = await fetch('/api/creative/v3/brief', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ brief }),
+        });
+        const researched = await parseApiResponse<{
+          brief: CreativeBrief;
+          researchPack: ResearchPack;
+          conceptArchitecture: ConceptArchitecture;
+        }>(briefRes, '选题研究与内容架构生成失败');
+
+        const directionsRes = await fetch('/api/creative/v3/directions', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
-            topic: topicInput,
-            discussionSummary,
-            feedback: refineFeedback,
+            brief: researched.brief,
+            researchPack: researched.researchPack,
+            conceptArchitecture: researched.conceptArchitecture,
           }),
         });
-        const data = await parseApiResponse<{ mocks?: Array<Omit<MockStyleOption, 'palettePreview'>> }>(
-          res,
-          'Mock 风格生成失败'
+        const directionData = await parseApiResponse<{ directions: CreativeDirectionProposal[] }>(
+          directionsRes,
+          '创作方向生成失败',
         );
-
-        const rawMocks = (data.mocks || []) as Array<Omit<MockStyleOption, 'palettePreview'>>;
-        if (!rawMocks.length) {
-          throw new Error('模型未返回有效的 Mock 方案，请重试。');
+        if (!Array.isArray(directionData.directions) || directionData.directions.length === 0) {
+          throw new Error('Hermes 没有返回可比较的创作方向。');
         }
 
-        const fixedBase = buildFixedStyleOptions(project, topicInput);
-        const byTheme = new Map<StyleThemeId, MockStyleOption>();
-        for (const base of fixedBase) {
-          byTheme.set(base.themeId, base);
-        }
-
-        rawMocks.forEach((m, idx) => {
-          const theme = STYLE_THEMES[m.themeId] ?? STYLE_THEMES['obsidian-gold'];
-          const fallbackDemo =
-            DEMO_MOCK_STYLES.find((d) => d.themeId === theme.id) ??
-            DEMO_MOCK_STYLES[idx % DEMO_MOCK_STYLES.length];
-          const sampleScene: VibeScene = {
-            ...fallbackDemo.sampleScene,
-            ...m.sampleScene,
-            drawCode:
-              m.sampleScene?.drawCode && m.sampleScene.drawCode.trim().length > 16
-                ? m.sampleScene.drawCode
-                : fallbackDemo.sampleScene.drawCode,
-          };
-          byTheme.set(theme.id, {
-            ...m,
-            id: m.id || fallbackDemo.id,
-            themeId: theme.id,
-            recommendedAudioStyleId:
-              m.recommendedAudioStyleId ?? getRecommendedAudioStyleForTheme(theme.id),
-            palettePreview: [theme.bg, theme.accent, theme.secondaryAccent],
-            sampleScene,
+        const previewResults = await Promise.allSettled(directionData.directions.map(async proposal => {
+          const previewRes = await fetch('/api/creative/v3/direction-preview', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              brief: researched.brief,
+              researchPack: researched.researchPack,
+              conceptArchitecture: researched.conceptArchitecture,
+              proposal,
+            }),
           });
+          const previewData = await parseApiResponse<{ previewProject: CreativeProjectSpecV3 }>(
+            previewRes,
+            '创作方向样片生成失败',
+          );
+          return previewData.previewProject;
+        }));
+
+        const activeTheme = STYLE_THEMES[project.themeId] ?? STYLE_THEMES['obsidian-gold'];
+        const generatedOptions: MockStyleOption[] = directionData.directions.map((proposal, index) => {
+          const previewResult = previewResults[index];
+          const previewProject = previewResult?.status === 'fulfilled' ? previewResult.value : undefined;
+          const previewError = previewResult?.status === 'rejected'
+            ? (previewResult.reason instanceof Error ? previewResult.reason.message : '样片生成失败')
+            : undefined;
+          const direction = proposal.direction;
+          const visualSpec = proposal.visualSpec;
+          const visualGrammar = {
+            id: visualSpec.masterSystem.grammarId,
+            version: visualSpec.masterSystem.grammarVersion,
+            parameters: visualSpec.masterSystem.parameters,
+            requiredCapabilities: visualSpec.requiredCapabilities,
+            preferredRendererIds: visualSpec.preferredRendererIds,
+            previewFidelity: visualSpec.previewFidelity,
+          };
+          const sampleShot = previewProject?.storyboard.shots[0];
+          const textLines = (sampleShot?.narrationOrText ?? '').split('\n').map(line => line.trim()).filter(Boolean);
+          const sampleScene: VibeScene = {
+            id: sampleShot?.id ?? ('direction-' + direction.id),
+            role: 'core',
+            durationSec: sampleShot?.durationSec ?? 6,
+            headline: textLines[0] ?? direction.name,
+            subline: textLines.slice(1).join('\n') || sampleShot?.visualDescription || direction.rationale,
+            visualType: 'procedural',
+            visualIntent: {
+              ...visualGrammar,
+              scenePurpose: sampleShot?.purpose ?? direction.rationale,
+            },
+            beatIntensity: 0.5,
+            visualProps: {},
+          };
+          const missingCapabilities = previewProject?.productionPlan.unresolvedCapabilities
+            .map(item => item.capability).filter(Boolean) ?? [];
+          return {
+            id: direction.id || ('direction-' + (index + 1)),
+            name: direction.name || ('创作方向 ' + (index + 1)),
+            // themeId is only a V2 workbench compatibility palette, never the direction's visual language.
+            themeId: project.themeId,
+            recommendedAudioStyleId: selectedAudioStyleId,
+            visualDirection: visualSpec.masterSystem.intent,
+            hookConcept: direction.rationale,
+            recommendedBpm: Number(proposal.audioSpec.tempo.bpm) || project.bpm,
+            sampleScene,
+            palettePreview: [activeTheme.bg, activeTheme.accent, activeTheme.secondaryAccent],
+            visualGrammar,
+            editorialThesis: direction.editorialThesis,
+            audienceOutcome: direction.audienceOutcome,
+            narrativeApproach: direction.narrativeApproach,
+            musicRationale: proposal.audioSpec.narrativePurpose,
+            creativeBrief: researched.brief,
+            researchPack: researched.researchPack,
+            conceptArchitecture: researched.conceptArchitecture,
+            creativeProposal: proposal,
+            creativePreviewProject: previewProject,
+            creativePreviewError: previewError
+              ?? (missingCapabilities.length ? '当前渲染环境尚不具备：' + missingCapabilities.join('、') : undefined),
+          };
         });
 
-        const merged = Array.from(byTheme.values());
-        setMocks(merged);
-        setSelectedMockId(merged[0].id);
+        setMocks(generatedOptions);
+        setHasCreativePreviewLoaded(true);
+        setSelectedMockId(generatedOptions[0].id);
         setStage('mock_styles');
+        setVerifiedFacts(researched.researchPack.facts.map(fact => fact.statement));
 
-        setMessages((prev) => [
+        const previewedCount = generatedOptions.filter(option => option.creativePreviewProject?.productionPlan.renderPlan).length;
+        setMessages(prev => [
           ...prev,
           {
-            id: `a-mock-${Date.now()}`,
+            id: 'a-directions-' + Date.now(),
             role: 'assistant',
-            content: refineFeedback
-              ? `已根据你的意见「${refineFeedback}」刷新风格预览文案，可直接点选切换或生成完整 6 镜。`
-              : `已为「${topicInput}」定制好开场钩子并同步到风格卡片，点击即可实时切换。`,
+            content: '已完成「' + topicInput + '」的资料研究和概念整理，形成 ' + generatedOptions.length
+              + ' 个可比较的创作方向。'
+              + (previewedCount ? '其中 ' + previewedCount + ' 个方向已生成可执行的代表性视觉样片。'
+                : '当前视觉执行能力暂不能呈现这些方向的真实样片，缺失能力已标注，不会用旧模板代替。')
+              + '请选择更符合内容内核的方向，再进入完整剧本与分镜编排。',
             timestamp: Date.now(),
             suggestedAction: 'mocks_generated',
+            facts: researched.researchPack.facts.map(fact => fact.statement),
           },
         ]);
-        return refineFeedback ? '已按意见更新风格预览文案' : '已为风格卡片定制开场钩子';
-      }
+        return '已完成研究并形成 ' + generatedOptions.length + ' 个创作方向';
+      },
     );
   };
 
   const handleConfirmMockAndBuild = async (mock: MockStyleOption) => {
     setIsPlaying(false);
 
+    if (mock.creativeProposal && mock.creativeBrief && mock.researchPack && mock.conceptArchitecture) {
+      await runTrackedTask(
+        'generate-project',
+        '正在按「' + mock.name + '」完成剧本与分镜编排',
+        [
+          'Hermes 根据已确认方向组织内容与叙事',
+          '生成由内容结构决定的完整分镜和音画提示',
+          '核对项目结构与实际渲染能力',
+        ],
+        async () => {
+          const res = await fetch('/api/creative/v3/storyboard', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              brief: mock.creativeBrief,
+              researchPack: mock.researchPack,
+              conceptArchitecture: mock.conceptArchitecture,
+              proposal: mock.creativeProposal,
+            }),
+          });
+          const data = await parseApiResponse<{
+            project?: CreativeProjectSpecV3;
+            persistence?: { persisted?: boolean };
+          }>(res, '完整剧本与分镜生成失败');
+          if (!data.project || data.project.schemaVersion !== 3 || !data.project.storyboard.shots.length) {
+            throw new Error('Hermes 返回的 V3 项目不完整，未进入工程编辑。');
+          }
+
+          const nextProject = creativeProjectV3ToVibeProject(data.project, {
+            themeId: project.themeId,
+            audioStyleId: selectedAudioStyleId,
+            etherealVocal: project.etherealVocal,
+            customBeatTimesSec: project.customBeatTimesSec,
+          });
+          if (!nextProject.scenes.length) throw new Error('项目转换后没有可编辑镜头。');
+
+          audioEngineRef.current?.stop();
+          setAuditioningStyleId(null);
+          commitProjectChange(nextProject);
+          setVerifiedFacts(nextProject.factsSummary);
+          setHasCompleteProjectLoaded(true);
+          setSelectedSceneId(nextProject.scenes[0].id);
+          setCurrentTime(0);
+          setPublishPack(null);
+          setStage('studio');
+
+          const actualTotal = getTotalDuration(nextProject.scenes);
+          const gaps = data.project.productionPlan.unresolvedCapabilities;
+          const message = '已完成「' + mock.name + '」的创作工程，包含 ' + nextProject.scenes.length
+            + ' 个镜头（' + actualTotal.toFixed(1) + 's）。'
+            + (gaps.length ? '当前执行能力尚有待处理项：' + gaps.map(gap => gap.capability).join('、')
+              + '。相关镜头不会被伪装成已渲染。' : '项目已绑定可执行渲染器。')
+            + '你可以在原有时间轴和镜头面板继续编辑。';
+          setMessages(prev => [
+            ...prev,
+            {
+              id: 'a-build-v3-' + Date.now(),
+              role: 'assistant',
+              content: message,
+              timestamp: Date.now(),
+              suggestedAction: 'project_generated',
+            },
+          ]);
+          return '已生成 V3 创作工程（' + nextProject.scenes.length + ' 镜，' + actualTotal.toFixed(1) + 's）';
+        },
+      );
+      return;
+    }
+
+
     const discussionSummary = messages
       .slice(-6)
       .map((m) => `${m.role}: ${m.content}`)
       .join('\n');
-    const plannedScenes = recommendSceneCountForDuration(targetDurationSec, pacingArc);
     const tolSec = getDurationToleranceSec(targetDurationSec);
 
     await runTrackedTask(
       'generate-project',
-      `正在按 Beat Map 生成约 ${targetDurationSec}s 成片（${plannedScenes} 镜）`,
+      `正在按创作方向编排约 ${targetDurationSec}s 内容`,
       [
-        `Step 1 · 拆解 ${plannedScenes} 镜无旁白叙事骨架`,
-        'Step 2 · 生成多乐器+空灵人声 Beat Map 节拍表',
-        'Step 3 · 3D 线框与矢量动画磁吸对齐音乐小节',
+        '根据选定方向完善内容结构与剧本',
+        '按叙事和信息表达需要决定镜头拆分与时长',
+        '为本次内容确定合适的视觉、声音和制作方式',
       ],
       async () => {
         const res = await fetch('/api/ai/generate-project', {
@@ -577,7 +759,7 @@ export default function App() {
           body: JSON.stringify({
             topic: topicInput || project.topic,
             selectedMock: mock,
-            factsSummary: verifiedFacts,
+            factsSummary: researchFactNotes,
             aspectRatio: project.aspectRatio,
             discussionSummary,
             targetDurationSec,
@@ -597,11 +779,7 @@ export default function App() {
         }
 
         const effectiveBpm = Number(data.bpm) || mock.recommendedBpm || 110;
-        const nextScenes = quantizeScenesToBeatMap(rawScenes, effectiveBpm, {
-          targetDurationSec,
-          toleranceSec: tolSec,
-          customBeatTimesSec: project.customBeatTimesSec,
-        });
+        const nextScenes = fitSceneDurationsToTarget(rawScenes, targetDurationSec, tolSec);
 
         const nextProject: VibeProject = {
           id: `proj-${Date.now()}`,
@@ -615,7 +793,25 @@ export default function App() {
           pacingArc,
           etherealVocal: project.etherealVocal !== false,
           customBeatTimesSec: project.customBeatTimesSec,
-          factsSummary: Array.isArray(data.factsSummary) ? data.factsSummary : verifiedFacts,
+          factsSummary: Array.isArray(data.factsSummary) ? data.factsSummary : researchFactNotes,
+          // Persist the chosen editorial kernel output instead of reducing it to a theme color.
+          creativeSpec: {
+            kind: 'creative-spec',
+            schemaVersion: 2,
+            brief: { topic: topicInput || project.topic, targetDurationSec },
+            direction: {
+              editorialThesis: mock.editorialThesis || mock.hookConcept,
+              audienceOutcome: mock.audienceOutcome || '理解并记住本片核心观点',
+              narrativeApproach: mock.narrativeApproach,
+              conceptualArchitecture: discussionSummary,
+              skillIds: mock.skillIds,
+            },
+            visual: {
+              grammarSelections: mock.visualGrammar ? [mock.visualGrammar] : [],
+              preferredRendererIds: mock.visualGrammar?.preferredRendererIds,
+            },
+            production: { allowPostExportReframe: true },
+          },
           scenes: nextScenes,
           updatedAt: Date.now(),
         };
@@ -623,6 +819,7 @@ export default function App() {
         audioEngineRef.current?.stop();
         setAuditioningStyleId(null);
         commitProjectChange(nextProject);
+        setHasCompleteProjectLoaded(true);
         setSelectedSceneId(nextProject.scenes[0].id);
         setCurrentTime(0.6);
         setPublishPack(null);
@@ -634,7 +831,7 @@ export default function App() {
           {
             id: `a-build-${Date.now()}`,
             role: 'assistant',
-            content: `已基于「${mock.name}」完成三步音画对齐，生成 ${nextProject.scenes.length} 镜成片（实测 ${actualTotal.toFixed(1)}s，符合 ${targetDurationSec}s ±${tolSec}s 规格）。点击时间轴任意镜头即可局部改稿或导出 MP4。`,
+            content: `已基于「${mock.name}」完成内容与镜头编排，生成 ${nextProject.scenes.length} 镜成片（实测 ${actualTotal.toFixed(1)}s，符合 ${targetDurationSec}s ±${tolSec}s 规格）。点击时间轴任意镜头即可局部改稿或导出 MP4。`,
             timestamp: Date.now(),
             suggestedAction: 'project_generated',
           },
@@ -726,6 +923,8 @@ export default function App() {
         setSelectedMockId(preview.options[0].id);
         setTopicInput(preview.topic);
         setTargetDurationSec(preview.targetDurationSec);
+        setHasCreativePreviewLoaded(true);
+        setHasCompleteProjectLoaded(false);
         if (preview.options[0].recommendedAudioStyleId) {
           setSelectedAudioStyleId(preview.options[0].recommendedAudioStyleId);
         }
@@ -747,7 +946,18 @@ export default function App() {
       setSelectedSceneId(imported.scenes[0].id);
       setCurrentTime(0);
       setPublishPack(null);
-      setStage('studio');
+      const intentOption = buildCreativeSpecIntentOption(imported);
+      setHasCompleteProjectLoaded(true);
+      if (intentOption) {
+        // Surface declared capability needs instead of silently dropping them.
+        setMocks([intentOption, ...buildFixedStyleOptions(imported, imported.topic)]);
+        setSelectedMockId(intentOption.id);
+        setHasCreativePreviewLoaded(true);
+        setStage('mock_styles');
+      } else {
+        setHasCreativePreviewLoaded(false);
+        setStage('studio');
+      }
       setIsPlaying(false);
       showToast('success', '已导入「' + imported.title + '」· ' + imported.scenes.length + ' 镜，可直接预览和导出');
     } catch (error) {
@@ -760,22 +970,39 @@ export default function App() {
   const handleDownloadCreativeBrief = () => {
     const brief = {
       kind: 'creative-brief',
+      schemaVersion: 2,
       topic: topicInput.trim(),
       targetDurationSec,
       aspectRatio: null,
-      aspectRatioPolicy: '创意预览前不锁定画幅；预览阶段选择，成片后仍可重新输出其他受支持比例。',
+      aspectRatioPolicy: {
+        mode: 'creator-selects-at-preview',
+        availableOutputRatios: ['16:9', '9:16', '3:4', '1:1'],
+        allowPostExportReframe: true,
+        skillConstraintsAreScoped: true
+      },
       requestedPreviewOptions: 3,
+      visualSystemPolicy: {
+        grammarAndRendererAreIndependent: true,
+        grammarIdsAreOpenEnded: true,
+        rendererSelectionUsesCapabilities: true,
+        unavailableCapabilitiesMustBeReported: true,
+        neverSilentlyDowngradeAVisualIntent: true
+      },
       previewRequirements: [
         '提供 2–3 个真正不同的内容方向，而不是只更换配色。',
         '每个方向说明核心观点、观众价值、叙事方式、情绪落点和视觉方案。',
-        '每个方向提供一个可由当前 VibeFrame Renderer 执行的 sampleScene drawCode。',
+        '每个方向提供 visualGrammar：开放式 id、版本、参数、requiredCapabilities、preferredRendererIds、fallbackRendererIds。',
+        '每个场景可提供 visualIntent；它描述视觉意图与能力需求，不得把 grammar id 当作 renderer id。',
+        '当前工作台可执行的 Canvas 样片仍提供 sampleScene.drawCode；若目标需要未安装的后端，明确标注 previewFidelity 为 concept-only 或 approximate，不得假装已真实渲染。',
+        '每个方向声明 skillIds；Skill 自己的限制（例如特定画幅、无旁白）只能对该 Skill 生效，不得成为全局限制。',
         '给出适合的音乐风格建议与 AudioStyle ID；音乐 Demo 由工作台提供约 8 秒试听。',
         '输出 creative-preview JSON，供本地工作台导入。'
       ],
       finalProjectRequirements: [
         '待创作者确认方向和音乐后，再生成完整 VibeProject JSON。',
         '内容内核优先，效果服务于内核；不得为了固定镜头数或叙事模板牺牲内容。',
-        '先完成 Research Pack 与 Conceptual Architecture，再制定 Storyboard 和 Master Visual System。'
+        '先完成 Research Pack 与 Conceptual Architecture，再制定 Storyboard 和 Master Visual System。',
+        '新视觉后端必须声明所需能力；如果运行环境没有适配器，必须指出缺口并提出可选替代方案。'
       ]
     };
     const blob = new Blob([JSON.stringify(brief, null, 2)], { type: 'application/json' });
@@ -785,12 +1012,13 @@ export default function App() {
     link.download = 'vibe-creative-brief.json';
     link.click();
     URL.revokeObjectURL(url);
-    showToast('success', '创作需求单已下载，可交给张三生成方向预览');
+    showToast('success', '创作需求单已下载，可交给外部 AI 席位生成方向预览');
   };
 
   const handleExportProductionApproval = (mock: MockStyleOption) => {
     const approval = {
       kind: 'production-approval',
+      schemaVersion: 2,
       topic: topicInput || project.topic,
       targetDurationSec,
       aspectRatio: project.aspectRatio,
@@ -802,6 +1030,8 @@ export default function App() {
         audienceOutcome: mock.audienceOutcome || '',
         narrativeApproach: mock.narrativeApproach || '',
         visualDirection: mock.visualDirection,
+        skillIds: mock.skillIds ?? [],
+        visualGrammar: mock.visualGrammar ?? null,
         sampleScene: mock.sampleScene,
         themeId: mock.themeId,
         palettePreview: mock.palettePreview
@@ -816,7 +1046,10 @@ export default function App() {
         '不要改变已确认的核心观点；发现事实问题时先标注并修正。',
         '先建立全片 Master Visual System，再生成镜头级 Scene Graph 和 drawCode。',
         '镜头数量、节奏与转场由内容决定，不套用固定起承转合。',
-        '工程 JSON 使用 VibeProject 结构并包含非空 scenes。'
+        'Visual Grammar 与 Renderer 必须解耦：按 requiredCapabilities 选择已安装后端，不得把视觉风格名称当成渲染器名称。',
+        'Skill 的固定画幅/无旁白/时长等约束只对已选择的该 Skill 生效；不能扩散为全局产品约束。',
+        '若当前工作台没有目标 Renderer Adapter，明确标注未实现的能力，不要静默降级或声称已完成。',
+        '工程 JSON 使用 VibeProject 结构并包含非空 scenes；可选携带 visualIntent 元数据。'
       ]
     };
     const blob = new Blob([JSON.stringify(approval, null, 2)], { type: 'application/json' });
@@ -826,7 +1059,7 @@ export default function App() {
     link.download = 'vibe-production-approval.json';
     link.click();
     URL.revokeObjectURL(url);
-    showToast('success', '已导出制作确认单，请交给张三生成完整工程 JSON');
+    showToast('success', '已导出制作确认单，请交给外部 AI 席位生成完整工程 JSON');
   };
 
   // --- Instant Zero-LLM Timeline & Scene Operations ---
@@ -884,7 +1117,12 @@ export default function App() {
       setRedoStack([]);
       lastDirectUndoRef.current = now;
     }
-    setProject((prev) => updateSceneInProject(prev, sceneId, updater));
+    setProject((prev) => {
+      const updated = updateSceneInProject(prev, sceneId, updater);
+      if (!updated.creativeProjectV3) return updated;
+      const synchronized = synchronizeVibeProjectToCreativeProjectV3(updated);
+      return synchronized ? { ...updated, creativeProjectV3: synchronized } : updated;
+    });
   };
 
   const handleAddScene = () => {
@@ -893,9 +1131,12 @@ export default function App() {
       id: newId,
       role: 'core',
       durationSec: 5,
-      eraLabel: `CHAPTER 0${project.scenes.length + 1} · MODEL`,
-      headline: '秩序与突变的几何临界点',
-      subline: '在右侧属性栏修改标题与 drawCode，实时驱动 3D 线框演化',
+      ...(project.creativeProjectV3 ? {
+        creativeShotPurpose: '新镜头',
+        creativeVisualDescription: '根据本次创作方向，描述这个镜头需要表达的画面内容。',
+      } : { eraLabel: `CHAPTER 0${project.scenes.length + 1} · MODEL` }),
+      headline: '新镜头',
+      subline: project.creativeProjectV3 ? '补充这个镜头要传达的信息。' : '在右侧属性栏修改标题与 drawCode。',
       highlightKeyword: '临界点',
       footnote: 'CUSTOM PROCEDURAL BLUEPRINT',
       hudMetricLabel: 'K-INDEX',
@@ -973,7 +1214,10 @@ v.drawWireMesh(verts, edges, 0.45, v.t * 0.6, r * 0.92, p, v.accent, 1.8, 0.95);
         }}
         onImportJson={handleImportJsonFile}
         seatDrivenMode={SEAT_DRIVEN_MODE}
-        hasMocks={mocks.length > 0}
+        hasMocks={hasCreativePreviewLoaded}
+        hasCompleteProject={hasCompleteProjectLoaded}
+        appVersion={__APP_VERSION__}
+        gitCommit={__GIT_COMMIT__}
       />
 
       <ActivityFeedbackBanner
@@ -996,7 +1240,7 @@ v.drawWireMesh(verts, edges, 0.45, v.t * 0.6, r * 0.92, p, v.accent, 1.8, 0.95);
           onClick={() => handleStageSwitch('mock_styles')}
           className={`px-2.5 py-1 rounded ${stage === 'mock_styles' ? 'bg-amber-500 text-slate-950 font-semibold' : 'text-slate-400'}`}
         >
-          2. 固定风格与配乐
+          2. 创作方向
         </button>
         <button
           type="button"
@@ -1062,6 +1306,11 @@ v.drawWireMesh(verts, edges, 0.45, v.t * 0.6, r * 0.92, p, v.accent, 1.8, 0.95);
             onRefineMocks={(fb) => handleGenerateMocks(fb)}
             isBusy={isBusy}
             seatDrivenMode={SEAT_DRIVEN_MODE}
+            projectReadyForStudio={SEAT_DRIVEN_MODE && hasCompleteProjectLoaded}
+            onContinueToStudio={() => {
+              setStage('studio');
+              showToast('success', '已进入第 3 步：工程编辑与成片');
+            }}
           />
         ) : (
           <>
@@ -1069,14 +1318,15 @@ v.drawWireMesh(verts, edges, 0.45, v.t * 0.6, r * 0.92, p, v.accent, 1.8, 0.95);
               {stage === 'discuss' && (
                 <div className="px-4 py-1.5 bg-amber-500/10 border-b border-amber-400/25 flex items-center justify-between gap-3 text-xs">
                   <span className="text-amber-200">
-                    正在策划讨论中：可秒开固定风格库挑选配色，或直接让 AI 定制钩子文案。
+                    第 1 步：先与 AI 导演确认主题、核心观点和事实。准备好后根据本次内容形成合适数量的差异化创作方向。
                   </span>
                   <button
                     type="button"
-                    onClick={handleOpenFixedStyles}
-                    className="px-3 py-1 rounded bg-amber-500 hover:bg-amber-400 text-slate-950 font-semibold whitespace-nowrap shrink-0"
+                    disabled={isBusy || !topicInput.trim()}
+                    onClick={() => void handleGenerateMocks('')}
+                    className="px-3 py-1 rounded bg-amber-500 hover:bg-amber-400 text-slate-950 font-semibold whitespace-nowrap shrink-0 disabled:opacity-45"
                   >
-                    秒开对比 5 套固定风格
+                    下一步：探索创作方向
                   </button>
                 </div>
               )}

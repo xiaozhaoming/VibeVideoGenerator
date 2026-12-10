@@ -11,18 +11,17 @@ export interface DurationPreset {
   sec: number;
   label: string;
   toleranceSec: number;
-  recommendedScenes: number;
 }
 
 export const MIN_TARGET_DURATION_SEC = 30;
 export const MAX_TARGET_DURATION_SEC = 300; // 5 minutes max
 
 export const DURATION_PRESETS: DurationPreset[] = [
-  { sec: 30, label: '30秒', toleranceSec: 5, recommendedScenes: 6 },
-  { sec: 60, label: '1分钟', toleranceSec: 10, recommendedScenes: 10 },
-  { sec: 120, label: '2分钟', toleranceSec: 15, recommendedScenes: 14 },
-  { sec: 180, label: '3分钟', toleranceSec: 20, recommendedScenes: 18 },
-  { sec: 300, label: '5分钟', toleranceSec: 30, recommendedScenes: 22 },
+  { sec: 30, label: '30秒', toleranceSec: 5 },
+  { sec: 60, label: '1分钟', toleranceSec: 10 },
+  { sec: 120, label: '2分钟', toleranceSec: 15 },
+  { sec: 180, label: '3分钟', toleranceSec: 20 },
+  { sec: 300, label: '5分钟', toleranceSec: 30 },
 ];
 
 export const PACING_ARC_OPTIONS: Array<{
@@ -54,25 +53,42 @@ export function getDurationToleranceSec(targetDurationSec: number): number {
   return Math.round(20 + ((sec - 180) / 120) * 10);
 }
 
-export function recommendSceneCountForDuration(
+/**
+ * Fit a content-authored shot list to the requested delivery duration without
+ * imposing a shot-count target or snapping cuts to musical bars. Relative timing
+ * is preserved when scaling is necessary; a list already within tolerance is
+ * left exactly as authored.
+ */
+export function fitSceneDurationsToTarget(
+  scenes: VibeScene[],
   targetDurationSec: number,
-  pacingArc: PacingArc = 'classic-arc'
-): number {
-  const sec = clampTargetDurationSec(targetDurationSec);
-  const avgSceneSec =
-    pacingArc === 'fast-kinetic'
-      ? Math.max(4.4, sec / 18)
-      : pacingArc === 'steady-deep'
-        ? Math.max(7.5, sec / 16)
-        : sec <= 45
-          ? 5.0
-          : sec <= 90
-            ? 6.4
-            : Math.max(8.5, sec / 17);
-  const rawCount = Math.round(sec / avgSceneSec);
-  const minCount = sec <= 40 ? 5 : 6;
-  const maxCount = 18;
-  return Math.max(minCount, Math.min(maxCount, rawCount));
+  toleranceSec = getDurationToleranceSec(targetDurationSec)
+): VibeScene[] {
+  if (scenes.length === 0) return scenes;
+  const target = clampTargetDurationSec(targetDurationSec);
+  const validDurations = scenes.every(scene => Number.isFinite(scene.durationSec) && scene.durationSec > 0);
+  const weights = scenes.map(scene => Number.isFinite(scene.durationSec) && scene.durationSec > 0 ? scene.durationSec : 1);
+  const totalWeight = weights.reduce((sum, duration) => sum + duration, 0);
+  if (validDurations && totalWeight >= target - toleranceSec && totalWeight <= target + toleranceSec) return scenes;
+  const fitted: VibeScene[] = [];
+  let remainingDuration = target;
+  let remainingWeight = totalWeight;
+  const minimumStep = Math.min(0.000001, target / (scenes.length * 2));
+  for (let index = 0; index < scenes.length; index++) {
+    let durationSec: number;
+    if (index === scenes.length - 1) {
+      durationSec = remainingDuration;
+    } else {
+      const raw = remainingDuration * weights[index] / remainingWeight;
+      const rounded = Number(raw.toFixed(6));
+      const maxForCurrent = remainingDuration - minimumStep * (scenes.length - index - 1);
+      durationSec = Math.max(minimumStep, Math.min(maxForCurrent, rounded));
+      remainingDuration -= durationSec;
+      remainingWeight -= weights[index];
+    }
+    fitted.push({ ...scenes[index], durationSec: Number(durationSec.toFixed(6)) });
+  }
+  return fitted;
 }
 
 export function getSceneBarDurationSec(

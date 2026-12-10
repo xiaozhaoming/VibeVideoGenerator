@@ -11,6 +11,7 @@ import {
 } from './layout';
 import { STYLE_THEMES } from './presets';
 import { compileSceneScript, createVibeHelpers, hexToRgba } from './sandbox';
+import { renderCreativeProjectFrame } from '../production/renderPreview';
 import type {
   AspectRatio,
   BeatMapData,
@@ -62,6 +63,14 @@ export function renderProjectFrame(
   const beatPulse = getBeatPulseFromMap(beatMap, timeSec, project.bpm);
 
   ctx.save();
+  if (project.creativeProjectV3) {
+    // New projects use the canonical V3 RenderPlan and pinned executable adapter.
+    // Legacy drawCode stays available only for projects that do not yet have V3 data.
+    renderCreativeProjectFrame(ctx, project.creativeProjectV3, timeSec, width, height);
+    if (options.showSafeZones) drawSafeZoneOverlay(ctx, project.aspectRatio, width, height);
+    ctx.restore();
+    return;
+  }
   drawCinematicBackdrop(ctx, theme, width, height, timeSec, project.bpm, beatPulse);
 
   if (match) {
@@ -96,6 +105,19 @@ export function renderProjectFrame(
   ctx.restore();
 }
 
+/** Preview thumbnails loop every N seconds; progress must follow that clock. */
+export const MOCK_PREVIEW_LOOP_SEC = 6;
+
+/**
+ * Maps a preview clock reading to 0..1 progress. Never returns 1 so the loop
+ * wraps cleanly, and it tolerates negative or huge inputs.
+ */
+export function getMockPreviewProgress(timeSec: number, loopSec = MOCK_PREVIEW_LOOP_SEC): number {
+  if (!Number.isFinite(timeSec) || !Number.isFinite(loopSec) || loopSec <= 0) return 0;
+  const wrapped = ((timeSec % loopSec) + loopSec) % loopSec;
+  return wrapped / loopSec;
+}
+
 export function renderMockPreview(
   ctx: CanvasRenderingContext2D,
   mock: MockStyleOption,
@@ -106,6 +128,11 @@ export function renderMockPreview(
 ): void {
   const theme = STYLE_THEMES[mock.themeId] ?? STYLE_THEMES['obsidian-gold'];
   const beatPulse = getBeatPulse(timeSec, mock.recommendedBpm);
+  // Preview thumbnails loop: derive progress from the looping clock so drawCode
+  // that animates on v.p actually moves. A hardcoded progress froze the artwork
+  // at one frame while only the captions kept updating.
+  const loopSec = MOCK_PREVIEW_LOOP_SEC;
+  const progress = getMockPreviewProgress(timeSec, loopSec);
   ctx.save();
   drawCinematicBackdrop(ctx, theme, width, height, timeSec, mock.recommendedBpm, beatPulse);
   renderCinematicScene(
@@ -115,7 +142,7 @@ export function renderMockPreview(
     aspectRatio,
     mock.recommendedBpm,
     timeSec,
-    0.66,
+    progress,
     0,
     6,
     width,

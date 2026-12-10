@@ -36,19 +36,11 @@ export function ActivityFeedbackBanner({
       setElapsedSec(Math.max(0.1, (Date.now() - activeTask.startedAt) / 1000));
     };
     update();
-    const timer = window.setInterval(update, 250);
+    const timer = window.setInterval(update, 1000);
     return () => window.clearInterval(timer);
   }, [activeTask]);
 
-  const stepCount = Math.max(1, activeTask?.steps.length ?? 1);
-  // Advance visual heartbeat step cleanly across elapsed seconds (e.g. 0-1.5s, 1.5-4.5s, 4.5s+)
-  const stepIndex = activeTask
-    ? Math.min(stepCount - 1, elapsedSec < 1.5 ? 0 : elapsedSec < 4.5 ? 1 : 2)
-    : 0;
-  const currentStepText = activeTask?.steps[stepIndex] ?? activeTask?.label ?? '';
-  const progressPct = activeTask
-    ? Math.min(92, Math.round(18 + (1 - Math.exp(-elapsedSec / 4.2)) * 74))
-    : 0;
+  const plannedScope = activeTask?.steps.filter(Boolean) ?? [];
 
   return (
     <>
@@ -67,26 +59,24 @@ export function ActivityFeedbackBanner({
               </span>
             </div>
             <span className="text-[11px] font-mono-tabular text-amber-300 whitespace-nowrap shrink-0">
-              已推进 {elapsedSec.toFixed(1)}s
+              已等待 {elapsedSec.toFixed(1)}s
             </span>
-          </div>
-
-          <div className="h-1.5 w-full rounded-full bg-white/10 overflow-hidden">
-            <div
-              className="h-full bg-amber-400 transition-all duration-300 rounded-full"
-              style={{ width: `${progressPct}%` }}
-            />
           </div>
 
           <div className="flex items-center justify-between gap-2 text-[11px] text-slate-300">
-            <span className="truncate">
-              步骤 {stepIndex + 1}/{stepCount} · {currentStepText}
-            </span>
-            <span className="inline-flex items-center gap-1 text-[10px] text-emerald-300 shrink-0">
-              <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
-              处理中
+            <span className="truncate">正在等待执行结果；尚无实时阶段事件回传</span>
+            <span className="inline-flex items-center gap-1 text-[10px] text-amber-300 shrink-0">
+              <span className="w-1.5 h-1.5 rounded-full bg-amber-400 animate-pulse" />
+              等待回写
             </span>
           </div>
+
+          {plannedScope.length > 0 && (
+            <div className="border-t border-white/8 pt-2 space-y-1">
+              <div className="text-[10px] text-slate-500">任务范围提示 · 非实时进度</div>
+              <div className="text-[11px] leading-5 text-slate-300">{plannedScope.join(' · ')}</div>
+            </div>
+          )}
         </div>
       )}
 

@@ -2,6 +2,8 @@ import type {
   AspectRatio, AudioStyleId, MockStyleOption, PacingArc, SceneAudioMode,
   SceneRole, StyleThemeId, VibeProject, VibeScene, VisualModuleType
 } from '../types/vibe';
+import type { AspectRatioPolicy, CreativeSpecV2, SceneVisualIntent, VisualGrammarSelection } from '../types/creativeSystem';
+import type { AspectRatioToken } from '../types/common';
 
 const THEMES: StyleThemeId[] = ['obsidian-gold', 'cyan-blueprint', 'editorial-paper', 'dark-math', 'kinetic-pulse'];
 const AUDIO: AudioStyleId[] = ['monument-valley', 'prometheus-epic', 'minimal-glass', 'kinetic-synth'];
@@ -37,6 +39,163 @@ function clamp(value: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, value));
 }
 
+function stringList(value: unknown, maxItems = 32): string[] | undefined {
+  if (!Array.isArray(value)) return undefined;
+  const items = value
+    .filter((item): item is string => typeof item === 'string')
+    .map((item) => item.trim())
+    .filter(Boolean);
+  return [...new Set(items)].slice(0, maxItems);
+}
+
+function parseAspectRatioToken(value: unknown, label: string): AspectRatioToken {
+  const ratio = text(value);
+  const parts = ratio.split(':');
+  const valid = parts.length === 2 && parts.every((part) => {
+    const number = Number(part);
+    return part.trim().length > 0 && Number.isFinite(number) && number > 0;
+  });
+  if (!valid) {
+    throw new Error(label + ' 画幅必须使用有效的宽:高比例，例如 16:9、4:5 或 2.35:1。');
+  }
+  return ratio;
+}
+
+function normalizeAspectRatioPolicy(value: unknown, label: string): AspectRatioPolicy | undefined {
+  if (value === undefined || value === null) return undefined;
+  if (!isObj(value)) throw new Error(label + ' aspectRatioPolicy 必须是对象。');
+  const mode = text(value.mode);
+  if (mode === 'fixed') {
+    const ratio = parseAspectRatioToken(value.value, label);
+    return { mode: 'fixed', value: ratio, reason: text(value.reason) || undefined };
+  }
+  if (mode === 'adaptive') {
+    const preferred = value.preferred === undefined
+      ? undefined
+      : parseAspectRatioToken(value.preferred, label);
+    const rawAllowed = stringList(value.allowed, 16);
+    const allowed = rawAllowed?.map((ratio) => parseAspectRatioToken(ratio, label));
+    return {
+      mode: 'adaptive',
+      preferred,
+      allowed,
+      allowReframe: typeof value.allowReframe === 'boolean' ? value.allowReframe : undefined
+    };
+  }
+  if (mode === 'variants') {
+    const rawValues = stringList(value.values, 16);
+    const values = rawValues?.map((ratio) => parseAspectRatioToken(ratio, label));
+    const preferred = value.preferred === undefined
+      ? undefined
+      : parseAspectRatioToken(value.preferred, label);
+    if (!values?.length) throw new Error(label + ' variants 必须声明至少一个比例。');
+    if (preferred && !values.includes(preferred)) throw new Error(label + ' preferred 必须属于 variants。');
+    return {
+      mode: 'variants',
+      values,
+      preferred,
+      allowReframe: typeof value.allowReframe === 'boolean' ? value.allowReframe : undefined
+    };
+  }
+  throw new Error(label + ' aspectRatioPolicy.mode 只支持 adaptive / fixed / variants。');
+}
+
+function normalizeVisualGrammar(
+  value: unknown,
+  label: string
+): SceneVisualIntent | undefined {
+  if (value === undefined || value === null) return undefined;
+  if (!isObj(value)) throw new Error(label + ' visual grammar 必须是对象。');
+  const id = text(value.id);
+  if (!id) throw new Error(label + ' visual grammar 缺少开放式 id。');
+  const previewFidelity = text(value.previewFidelity);
+  if (previewFidelity && !['native', 'approximate', 'concept-only'].includes(previewFidelity)) {
+    throw new Error(label + ' previewFidelity 值无效。');
+  }
+  return {
+    id,
+    version: text(value.version) || undefined,
+    parameters: isObj(value.parameters) ? value.parameters : undefined,
+    requiredCapabilities: stringList(value.requiredCapabilities),
+    preferredRendererIds: stringList(value.preferredRendererIds),
+    fallbackRendererIds: stringList(value.fallbackRendererIds),
+    aspectRatioPolicy: normalizeAspectRatioPolicy(value.aspectRatioPolicy, label),
+    previewFidelity: previewFidelity
+      ? previewFidelity as VisualGrammarSelection['previewFidelity']
+      : undefined,
+    scenePurpose: text(value.scenePurpose) || undefined,
+    transitionIntent: text(value.transitionIntent) || undefined,
+    transitionDurationSec: Number.isFinite(Number(value.transitionDurationSec))
+      ? clamp(Number(value.transitionDurationSec), 0, 5)
+      : undefined
+  };
+}
+
+
+function normalizeCreativeSpec(value: unknown): CreativeSpecV2 | undefined {
+  if (value === undefined || value === null) return undefined;
+  if (!isObj(value) || value.kind !== 'creative-spec' || Number(value.schemaVersion) !== 2) {
+    throw new Error('creativeSpec 必须是 schemaVersion 2 的 creative-spec 对象。');
+  }
+  const brief = isObj(value.brief) ? value.brief : {};
+  const direction = isObj(value.direction) ? value.direction : {};
+  const visual = isObj(value.visual) ? value.visual : {};
+  const production = isObj(value.production) ? value.production : {};
+
+  const topic = text(brief.topic);
+  const editorialThesis = text(direction.editorialThesis);
+  const audienceOutcome = text(direction.audienceOutcome);
+  if (!topic || !editorialThesis || !audienceOutcome) {
+    throw new Error('creativeSpec 缺少 brief.topic、direction.editorialThesis 或 direction.audienceOutcome。');
+  }
+
+  const rawSelections = Array.isArray(visual.grammarSelections) ? visual.grammarSelections : [];
+  if (rawSelections.length > 32) throw new Error('creativeSpec 最多支持 32 个视觉语言选择。');
+  const grammarSelections = rawSelections.map((selection, index) => {
+    const normalized = normalizeVisualGrammar(selection, 'creativeSpec grammarSelections[' + index + ']');
+    if (!normalized) throw new Error('creativeSpec grammarSelections[' + index + '] 无效。');
+    return normalized;
+  });
+
+  const preferredAspectRatio = production.preferredAspectRatio === undefined
+    ? undefined
+    : parseAspectRatioToken(production.preferredAspectRatio, 'creativeSpec production');
+  const outputAspectRatios = Array.isArray(production.outputAspectRatios)
+    ? stringList(production.outputAspectRatios, 16)?.map((ratio) =>
+        parseAspectRatioToken(ratio, 'creativeSpec production'))
+    : undefined;
+
+  return {
+    kind: 'creative-spec',
+    schemaVersion: 2,
+    brief: {
+      topic,
+      targetDurationSec: clamp(num(brief.targetDurationSec, 60), 5, 300),
+      audience: text(brief.audience) || undefined,
+      intendedOutcome: text(brief.intendedOutcome) || undefined,
+    },
+    direction: {
+      editorialThesis,
+      audienceOutcome,
+      narrativeApproach: text(direction.narrativeApproach) || undefined,
+      conceptualArchitecture: text(direction.conceptualArchitecture) || undefined,
+      emotionalArc: text(direction.emotionalArc) || undefined,
+      skillIds: stringList(direction.skillIds, 16),
+    },
+    visual: {
+      grammarSelections,
+      preferredRendererIds: stringList(visual.preferredRendererIds, 16),
+    },
+    production: {
+      preferredAspectRatio,
+      outputAspectRatios,
+      allowPostExportReframe: typeof production.allowPostExportReframe === 'boolean'
+        ? production.allowPostExportReframe
+        : undefined,
+    },
+  };
+}
+
 function normalizeScene(value: unknown, index: number, count: number): VibeScene {
   if (!isObj(value)) throw new Error('第 ' + (index + 1) + ' 镜不是有效对象。');
   const drawCode = text(value.drawCode);
@@ -70,6 +229,7 @@ function normalizeScene(value: unknown, index: number, count: number): VibeScene
     hudMetricDecimals: Number.isFinite(Number(value.hudMetricDecimals)) ? clamp(Number(value.hudMetricDecimals), 0, 4) : undefined,
     camera,
     visualType,
+    visualIntent: normalizeVisualGrammar(value.visualIntent, '第 ' + (index + 1) + ' 镜'),
     drawCode: drawCode || undefined,
     accentOverride: text(value.accentOverride) || undefined,
     beatIntensity: clamp(num(value.beatIntensity, 0.75), 0, 1),
@@ -108,6 +268,7 @@ function parseProject(parsed: Obj, fallback: VibeProject, now: number): VibeProj
     etherealVocal: typeof p.etherealVocal === 'boolean' ? p.etherealVocal : fallback.etherealVocal,
     customBeatTimesSec: beats,
     factsSummary: facts.filter((x): x is string => typeof x === 'string').slice(0, 100),
+    creativeSpec: normalizeCreativeSpec(p.creativeSpec),
     scenes,
     updatedAt: now
   };
@@ -137,6 +298,8 @@ function parsePreview(parsed: Obj): SeatCreativePreview {
       recommendedBpm: clamp(num(entry.recommendedBpm, 100), 45, 180),
       sampleScene: normalizeScene(entry.sampleScene, 0, 1),
       palettePreview,
+      skillIds: stringList(entry.skillIds, 12),
+      visualGrammar: normalizeVisualGrammar(entry.visualGrammar, '第 ' + (i + 1) + ' 个方向'),
       editorialThesis: text(entry.editorialThesis),
       audienceOutcome: text(entry.audienceOutcome),
       narrativeApproach: text(entry.narrativeApproach),

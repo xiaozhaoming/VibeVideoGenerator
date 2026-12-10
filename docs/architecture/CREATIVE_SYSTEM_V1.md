@@ -2,6 +2,8 @@
 
 状态：本地化第一阶段实施基线。日期：2026-12-09。
 
+> V2 的 Skill / Visual Grammar / Renderer 解耦协议见 [CREATIVE_SYSTEM_V2.md](./CREATIVE_SYSTEM_V2.md)。本文件保留 V1 阶段的决策记录，不作为 V2 的完整架构规范。
+
 ## 产品原则
 
 1. 内容内核优先，效果服务于内核。视觉精美不能抵消观点空洞、事实错误或论证不成立。

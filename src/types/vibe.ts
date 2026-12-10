@@ -1,4 +1,13 @@
-export type AspectRatio = '16:9' | '9:16' | '3:4' | '1:1';
+import type { CreativeSpecV2, SceneVisualIntent, VisualGrammarSelection } from './creativeSystem';
+import type { AspectRatio } from './common';
+import type {
+  CreativeBrief,
+  CreativeDirectionProposal,
+  CreativeProjectSpecV3,
+  ConceptArchitecture,
+  ResearchPack,
+} from '../domain/creativeProjectV3';
+export type { AspectRatio } from './common';
 
 export type StyleThemeId =
   | 'obsidian-gold'
@@ -101,6 +110,10 @@ export interface VibeScene {
   role: SceneRole;
   durationSec: number;
   eraLabel?: string; // e.g. "432 BC · ATHENS" or "1865 · CLAUSIUS"
+  /** Canonical V3 shot purpose, projected for editing in the V2 inspector. */
+  creativeShotPurpose?: string;
+  /** Canonical V3 visual description, projected for editing in the V2 inspector. */
+  creativeVisualDescription?: string;
   headline: string;
   subline: string;
   highlightKeyword?: string;
@@ -111,6 +124,8 @@ export interface VibeScene {
   hudMetricDecimals?: number;
   camera?: CameraMotion;
   visualType: VisualModuleType;
+  /** Optional open-ended visual intent; legacy Canvas fields remain supported. */
+  visualIntent?: SceneVisualIntent;
   drawCode?: string; // Procedural JS Canvas 2D/3D drawing body: (ctx, v) => { ... }
   accentOverride?: string;
   beatIntensity: number; // 0 to 1
@@ -134,6 +149,10 @@ export interface VibeProject {
   factsSummary: string[];
   scenes: VibeScene[];
   updatedAt: number;
+  /** Durable creative intent metadata; absent in legacy VibeProject JSON. */
+  creativeSpec?: CreativeSpecV2;
+  /** Canonical V3 creative/production project for projects created by the new pipeline. */
+  creativeProjectV3?: CreativeProjectSpecV3;
 }
 
 export interface MockStyleOption {
@@ -146,10 +165,20 @@ export interface MockStyleOption {
   recommendedBpm: number;
   sampleScene: VibeScene;
   palettePreview: [string, string, string];
+  /** Optional Skill/Grammar metadata; IDs are open-ended, not product enums. */
+  skillIds?: string[];
+  visualGrammar?: VisualGrammarSelection;
   editorialThesis?: string;
   audienceOutcome?: string;
   narrativeApproach?: string;
   musicRationale?: string;
+  /** V3 planning context. Kept intact while the V2 workbench renders and edits the project. */
+  creativeBrief?: CreativeBrief;
+  researchPack?: ResearchPack;
+  conceptArchitecture?: ConceptArchitecture;
+  creativeProposal?: CreativeDirectionProposal;
+  creativePreviewProject?: CreativeProjectSpecV3;
+  creativePreviewError?: string;
 }
 
 export interface ChatMessage {
