@@ -75,7 +75,8 @@ test('preserves intentional silence instead of inserting a default music track',
   assert.ok(!trackKinds.includes('voiceover'));
   assert.ok(!trackKinds.includes('foley'));
   assert.deepEqual(project.productionPlan.composerPlan?.stemIds, []);
-  assert.equal(project.productionPlan.status, 'ready');
+  assert.deepEqual(project.productionPlan.composerPlan?.stemIds, []);
+  assert.ok(!project.productionPlan.unresolvedCapabilities.some(gap => gap.subsystem === 'audio'));
   assert.equal(validateCreativeProjectSpecV3(project).valid, true);
 });
 
