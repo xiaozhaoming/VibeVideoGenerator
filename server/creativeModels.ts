@@ -1,4 +1,5 @@
 import { GoogleGenAI, ThinkingLevel } from '@google/genai';
+import { HermesGeminiCompatClient, resolveHermesConfig } from './hermesProvider.js';
 
 export type CreativeTaskTier =
   | 'fast_chat'
@@ -55,7 +56,32 @@ export const CREATIVE_MODEL_TIERS: Record<CreativeTaskTier, ModelTierConfig> = {
   },
 };
 
+export type AiExecutionMode = 'hermes' | 'gemini';
+
+/**
+ * Which transport serves text/JSON AI calls.
+ *
+ * `hermes` (default) — every call goes to the Hermes LLM gateway, which owns the
+ * credentials and the model choice. The application stores no Gemini API key.
+ * `gemini` — legacy/hosted compatibility only, requires GEMINI_API_KEY.
+ */
+export function resolveAiExecutionMode(): AiExecutionMode {
+  const configured = (process.env.AI_MODE || process.env.VITE_AI_MODE || 'hermes')
+    .trim()
+    .toLowerCase();
+  if (configured === 'hermes' || configured === 'gemini') return configured;
+  throw new Error(
+    `Unsupported AI_MODE "${configured}". Use "hermes" for the local Hermes gateway, ` +
+      `or "gemini" only for explicit legacy hosting.`,
+  );
+}
+
 export function createGeminiClient(): GoogleGenAI {
+  if (resolveAiExecutionMode() === 'hermes') {
+    // Interface-compatible stand-in: same models.generateContent(params) surface,
+    // transport is the Hermes gateway (HERMES_LLM_BASE_URL). No Gemini key needed.
+    return new HermesGeminiCompatClient(resolveHermesConfig()) as unknown as GoogleGenAI;
+  }
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey) {
     throw new Error('未检测到 GEMINI_API_KEY，请在 Secrets 面板配置后重试。');
