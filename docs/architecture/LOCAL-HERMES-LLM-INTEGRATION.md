@@ -154,7 +154,44 @@ const apiKey = env.HERMES_LLM_API_KEY ?? env.ALIYUN_TOKEN_PLAN_KEY ?? '';
 
 ---
 
-## 9. 相关文件
+## 9. 本机环境注意事项（评审者换机器会踩）
+
+这些是在真实机器上验证通过时遇到的问题，未写进代码：
+
+**bun 安装可能失败**
+```
+brew install bun
+Error: Your Command Line Tools (CLT) does not support macOS 27.
+```
+当 CLT 与系统版本不匹配时，brew 装不上 bun。绕过方式（已验证）：
+
+```bash
+npm pack @oven/bun-darwin-aarch64@1.4.5 --registry=https://registry.npmmirror.com
+tar xzf oven-bun-darwin-aarch64-1.4.5.tgz
+cp package/bin/bun ~/.bun/bin/bun && chmod +x ~/.bun/bin/bun
+xattr -dr com.apple.quarantine ~/.bun/bin/bun
+codesign --force --sign - ~/.bun/bin/bun
+```
+
+`codesign` 必须有，否则 macOS 会因签名问题拒绝执行。
+
+**版本号显示滞后**
+`vite.config.ts` 的 `__GIT_COMMIT__` 在**进程启动时**计算一次。`git pull` 后不重启，页面仍显示旧 commit。核对版本时以 `git rev-parse` 为准，或重启 dev server。
+
+**三个关口的真实含义**
+- `tsc --noEmit` 报错时 `vite build` **仍能出包**——只看 build 通过会漏掉类型错误
+- 必须三个都跑：`bun run lint` && `bun run test` && `bun run build`
+
+**验收环境隔离**
+不要和他人共用一个工作目录。用独立 worktree：
+
+```bash
+git worktree add ../<name>-hermes -b <branch> origin/<branch>
+```
+
+---
+
+## 10. 相关文件
 
 ```
 server/hermesProvider.ts          # 兼容客户端、schema→提示词、校验与重试
