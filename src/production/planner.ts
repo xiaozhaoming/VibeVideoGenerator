@@ -32,9 +32,13 @@ export function resolveProductionPlan(project: CreativeProjectSpecV3): Productio
     }
   }
 
-  const voiceRequiresGeneration = !['none', ''].includes(project.audioSpec.voice.strategy);
+  const voiceRequiresGeneration = !['none', ''].includes(project.audioSpec.voice.strategy)
+    || project.timeline.tracks.some(track => track.kind === 'voiceover' && track.clips.length > 0);
+  const foleyRequiresSynthesis = project.audioSpec.foley.length > 0
+    || project.timeline.tracks.some(track => track.kind === 'foley' && track.clips.length > 0);
   const audioRequirements = Array.from(new Set([...project.audioSpec.requiredCapabilities,
-    ...(voiceRequiresGeneration ? ['voiceover-generation'] : [])]));
+    ...(voiceRequiresGeneration ? ['voiceover-generation'] : []),
+    ...(foleyRequiresSynthesis ? ['synthesized-foley'] : [])]));
   const audioResolution = registries.composers.resolve(audioRequirements, project.audioSpec.preferredComposerIds);
   let composerPlan: ProductionPlan['composerPlan'];
   if (audioResolution.status === 'matched' && audioResolution.adapter) {

@@ -83,13 +83,13 @@ export async function composeProceduralAudio(input: AudioComposerContext): Promi
     scheduleTone(offline, master, time, Math.min(0.11, beatSec * 0.3), rootMidi - 24, 'sine', 0.12, 0, 900);
   }
 
-  // Synthesized tonal foley only. Shot timing comes from the V3 video track, not array position.
-  const videoTrack = input.timeline?.tracks.find(track => track.kind === 'video');
-  const shotStartById = new Map((videoTrack?.clips ?? []).map(clip => [clip.sourceId, clip.startSec]));
-  for (const foley of spec.foley) for (const shotId of foley.shotIds) {
-    const shotStart = shotStartById.get(shotId);
-    if (typeof shotStart !== 'number') continue;
-    scheduleTone(offline, master, shotStart + 0.08, 0.18, rootMidi + 12, 'triangle', 0.025, 0.18, 3200);
+  // Synthesized tonal foley follows the V3 foley track. No sample library is implied.
+  const foleyTrack = input.timeline?.tracks.find(track => track.kind === 'foley');
+  for (const clip of foleyTrack?.clips ?? []) {
+    const intent = String(clip.metadata.intent ?? '').toLowerCase();
+    const pitchOffset = intent.includes('impact') || intent.includes('撞') ? 0 : 12;
+    scheduleTone(offline, master, clip.startSec, Math.min(0.22, clip.durationSec), rootMidi + pitchOffset,
+      'triangle', 0.025, 0.18, 3200);
   }
   return offline.startRendering();
 }

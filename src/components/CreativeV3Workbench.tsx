@@ -6,6 +6,9 @@ import type {
 import { validateCreativeProjectSpecV3 } from '../domain/creativeProjectV3';
 import { renderCreativeProjectFrame } from '../production/renderPreview';
 import { createProductionRegistries } from '../production/registries';
+import {
+  addCreativeShot, deleteCreativeShot, duplicateCreativeShot, moveCreativeShot, updateCreativeShot,
+} from '../domain/creativeProjectEditor';
 
 interface Props {
   onSwitchToLegacy: () => void;
@@ -77,10 +80,12 @@ export function CreativeV3Workbench({ onSwitchToLegacy }: Props) {
   const [previewTime, setPreviewTime] = useState(0);
   const [isPreviewPlaying, setIsPreviewPlaying] = useState(false);
   const [audioState, setAudioState] = useState<'idle' | 'generating' | 'playing' | 'stopped'>('idle');
+  const [selectedShotId, setSelectedShotId] = useState('');
   const previewCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const previewTimeRef = useRef(0);
   const audioContextRef = useRef<AudioContext | null>(null);
   const audioSourceRef = useRef<AudioBufferSourceNode | null>(null);
+  const selectedShot = useMemo(() => project?.storyboard.shots.find(shot => shot.id === selectedShotId) ?? project?.storyboard.shots[0] ?? null, [project, selectedShotId]);
   const selectedProposal = useMemo(
     () => directions.find(item => item.direction.id === selectedDirectionId) ?? directions[0] ?? null,
     [directions, selectedDirectionId],
@@ -89,6 +94,12 @@ export function CreativeV3Workbench({ onSwitchToLegacy }: Props) {
   useEffect(() => {
     if (project) window.localStorage.setItem(STORAGE_KEY, JSON.stringify(project));
   }, [project]);
+
+  useEffect(() => {
+    if (project && !project.storyboard.shots.some(shot => shot.id === selectedShotId)) {
+      setSelectedShotId(project.storyboard.shots[0]?.id ?? '');
+    }
+  }, [project, selectedShotId]);
 
   useEffect(() => {
     previewTimeRef.current = previewTime;
@@ -212,6 +223,7 @@ export function CreativeV3Workbench({ onSwitchToLegacy }: Props) {
       const validation = validateCreativeProjectSpecV3(result.project);
       if (!validation.valid) throw new Error('V3 工程校验失败：' + validation.issues.map(issue => issue.path).join('、'));
       setProject(result.project);
+      setSelectedShotId(result.project.storyboard.shots[0]?.id ?? '');
       setPreviewTime(0); previewTimeRef.current = 0; setIsPreviewPlaying(false); setStep(3);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : '生成分镜失败。');
@@ -226,14 +238,25 @@ export function CreativeV3Workbench({ onSwitchToLegacy }: Props) {
       const validation = validateCreativeProjectSpecV3(parsed);
       if (!validation.valid) throw new Error('不是有效的 CreativeProjectSpec V3：' + validation.issues.map(issue => issue.path).join('、'));
       setProject(parsed as CreativeProjectSpecV3);
+      setSelectedShotId((parsed as CreativeProjectSpecV3).storyboard.shots[0]?.id ?? '');
       setPreviewTime(0); previewTimeRef.current = 0; setIsPreviewPlaying(false);
       setTopic((parsed as CreativeProjectSpecV3).brief.topic);
       setStep(3);
     } catch (cause) { setError(cause instanceof Error ? cause.message : '导入失败。'); }
   };
 
+  const updateProjectShot = (shotId: string, patch: Parameters<typeof updateCreativeShot>[2]) => {
+    if (!project) return;
+    try {
+      setProject(updateCreativeShot(project, shotId, patch));
+      setError('');
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : '镜头更新失败。');
+    }
+  };
+
   const reset = () => {
-    setProject(null); setBriefData(null); setDirections([]); setSelectedDirectionId('');
+    setProject(null); setBriefData(null); setDirections([]); setSelectedDirectionId(''); setSelectedShotId('');
     setTopic(''); setStep(1); setError('');
     window.localStorage.removeItem(STORAGE_KEY);
   };
@@ -458,11 +481,11 @@ export function CreativeV3Workbench({ onSwitchToLegacy }: Props) {
               </div>
               <div className="mt-4 space-y-3">
                 {project.storyboard.shots.map(shot => (
-                  <article key={shot.id} className="grid gap-3 rounded-xl border border-white/5 bg-[#0B1018] p-4 md:grid-cols-[60px_minmax(0,1fr)_120px]">
+                  <button key={shot.id} type="button" onClick={() => { setSelectedShotId(shot.id); const clip = project.timeline.tracks.find(track => track.kind === 'video')?.clips.find(item => item.sourceId === shot.id); if (clip) { previewTimeRef.current = clip.startSec; setPreviewTime(clip.startSec); } }} className={`grid w-full gap-3 rounded-xl border p-4 text-left transition md:grid-cols-[60px_minmax(0,1fr)_120px] ${selectedShot?.id === shot.id ? 'border-amber-400/50 bg-amber-400/[0.06]' : 'border-white/5 bg-[#0B1018] hover:border-white/20'}`}>
                     <div className="text-xs text-amber-300">#{String(shot.order).padStart(2,'0')}<div className="mt-1 text-slate-500">{shot.durationSec.toFixed(1)}s</div></div>
                     <div><h3 className="text-sm font-medium text-white">{shot.purpose}</h3><p className="mt-1 text-xs leading-6 text-slate-400">{shot.narrationOrText}</p><p className="mt-2 text-xs leading-5 text-slate-500">{shot.visualDescription}</p><div className="mt-2 text-[10px] text-sky-300/70">{shot.visualIntent?.grammarId ?? '未声明视觉 Grammar'}</div></div>
                     <div className="text-[11px] leading-5 text-slate-500">{shot.audioCues.length} audio cues</div>
-                  </article>
+                  </button>
                 ))}
               </div>
             </div>
@@ -479,6 +502,27 @@ export function CreativeV3Workbench({ onSwitchToLegacy }: Props) {
                 <div className="mt-3 space-y-2">{project.productionPlan.unresolvedCapabilities.map((gap,index)=><div key={gap.capability+index} className="text-xs text-amber-200/80">· {gap.subsystem}：{gap.capability} — {gap.reason}</div>)}</div>
               </div>
             </div>
+            {selectedShot && (
+              <div className="rounded-2xl border border-amber-400/20 bg-[#111722] p-5">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div><div className="text-[10px] uppercase tracking-[0.18em] text-amber-300">SHOT INSPECTOR</div><h2 className="mt-1 text-sm font-semibold">编辑第 {selectedShot.order} 镜</h2></div>
+                  <div className="flex flex-wrap gap-2">
+                    <button type="button" onClick={() => { if (project) setProject(addCreativeShot(project)); }} className="rounded-lg border border-white/10 px-3 py-2 text-xs text-slate-300">加一镜</button>
+                    <button type="button" onClick={() => { if (project) { const next = duplicateCreativeShot(project, selectedShot.id); setProject(next); setSelectedShotId(next.storyboard.shots.find((shot,index) => index > selectedShot.order - 1 && shot.id !== selectedShot.id)?.id ?? selectedShot.id); } }} className="rounded-lg border border-white/10 px-3 py-2 text-xs text-slate-300">复制</button>
+                    <button type="button" disabled={selectedShot.order <= 1} onClick={() => { if (project) setProject(moveCreativeShot(project, selectedShot.id, -1)); }} className="rounded-lg border border-white/10 px-3 py-2 text-xs text-slate-300 disabled:opacity-30">前移</button>
+                    <button type="button" disabled={selectedShot.order >= project.storyboard.shots.length} onClick={() => { if (project) setProject(moveCreativeShot(project, selectedShot.id, 1)); }} className="rounded-lg border border-white/10 px-3 py-2 text-xs text-slate-300 disabled:opacity-30">后移</button>
+                    <button type="button" disabled={project.storyboard.shots.length <= 1} onClick={() => { if (project) { const next = deleteCreativeShot(project, selectedShot.id); setProject(next); setSelectedShotId(next.storyboard.shots[Math.max(0, selectedShot.order - 2)]?.id ?? next.storyboard.shots[0].id); } }} className="rounded-lg border border-rose-400/20 px-3 py-2 text-xs text-rose-200 disabled:opacity-30">删除</button>
+                  </div>
+                </div>
+                <div className="mt-4 grid gap-4 md:grid-cols-2">
+                  <label className="block"><span className="mb-1.5 block text-xs text-slate-500">镜头目的</span><input value={selectedShot.purpose} onChange={event => updateProjectShot(selectedShot.id, { purpose: event.target.value })} className="w-full rounded-lg border border-white/10 bg-[#0A0E15] px-3 py-2 text-sm outline-none focus:border-amber-400/40"/></label>
+                  <label className="block"><span className="mb-1.5 block text-xs text-slate-500">镜头时长（秒）</span><input type="number" min="0.5" max="180" step="0.5" value={selectedShot.durationSec} onChange={event => updateProjectShot(selectedShot.id, { durationSec: Number(event.target.value) })} className="w-full rounded-lg border border-white/10 bg-[#0A0E15] px-3 py-2 text-sm outline-none focus:border-amber-400/40"/></label>
+                  <label className="block md:col-span-2"><span className="mb-1.5 block text-xs text-slate-500">屏幕文字 / 旁白</span><textarea rows={2} value={selectedShot.narrationOrText} onChange={event => updateProjectShot(selectedShot.id, { narrationOrText: event.target.value })} className="w-full rounded-lg border border-white/10 bg-[#0A0E15] px-3 py-2 text-sm leading-6 outline-none focus:border-amber-400/40"/></label>
+                  <label className="block md:col-span-2"><span className="mb-1.5 block text-xs text-slate-500">画面描述</span><textarea rows={2} value={selectedShot.visualDescription} onChange={event => updateProjectShot(selectedShot.id, { visualDescription: event.target.value })} className="w-full rounded-lg border border-white/10 bg-[#0A0E15] px-3 py-2 text-sm leading-6 outline-none focus:border-amber-400/40"/></label>
+                </div>
+                <p className="mt-3 text-[11px] text-slate-500">修改后会同步重算分镜顺序、镜头起止时间、视频/字幕/声音 Cue 轨道，并重新解析 Renderer / Composer 能力。</p>
+              </div>
+            )}
             <div className="flex flex-wrap gap-3">
               {directions.length > 0 && <button type="button" onClick={() => setStep(2)} className="rounded-lg border border-white/10 px-4 py-2 text-xs text-slate-300 hover:border-white/25">返回创作方向</button>}
               <button type="button" onClick={reset} className="rounded-lg border border-white/10 px-4 py-2 text-xs text-slate-300 hover:border-white/25">创建新项目</button>
