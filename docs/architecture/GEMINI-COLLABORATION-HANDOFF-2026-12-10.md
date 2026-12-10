@@ -1,8 +1,8 @@
 # VibeVideoGenerator — Gemini 协作同步说明
 
 **日期：2026-12-10**  
-**代码基线：** `feat/creative-system-v2` @ `ae806b859a4c3283a8f34eb0761f8d96c74489ae`  
-**产品版本：** `0.22.0`  
+**代码基线：** `feat/creative-system-v2` @ `951f251234157e076209f013c4d32698e2f5db26`  
+**产品版本：** `0.25.0`  
 **PR：** [#2 — feat(creative): 开放式 Skill / Visual Grammar / Renderer 架构 V2](https://github.com/xiaozhaoming/VibeVideoGenerator/pull/2)  
 **文档用途：** 给 Gemini 在线版协作者同步业务背景、架构讨论、参考材料、当前实现状态与待解决问题。本文是截至上述代码基线的状态快照，不代表所有规划均已完成。
 
@@ -176,7 +176,7 @@ CreativeSpec 的价值是保存一次创作中已经形成的判断和执行意�
    **当前本地版 Agent Runtime 接入的权威说明。** 解释 Hermes 负责推理/模型选择/委派/工具执行，应用负责任务合同和制作执行，以及文件 IPC 格式和本机验收要求。
 
 4. [Hermes 本地部署接力单](https://github.com/xiaozhaoming/VibeVideoGenerator/blob/feat/creative-system-v2/docs/local-deployment/HERMES-V2-HANDOFF.md)  
-   面向本地 Hermes 执行者的部署、环境变量、验证步骤和目标 Mac 浏览器/导出验收清单。开头的 0.22.0 状态说明覆盖文档中的早期历史段落。
+   面向本地 Hermes 执行者的部署、环境变量、验证步骤和目标 Mac 浏览器/导出验收清单。开头的 0.25.0 状态说明覆盖文档中的早期历史段落。
 
 5. [Creative Intelligence 阶段方案](https://github.com/xiaozhaoming/VibeVideoGenerator/blob/feat/creative-system-v2/docs/architecture/PHASE-B-CREATIVE-INTELLIGENCE.md)  
    研究、概念架构、创作方向与分镜的模型输出合同。
@@ -185,7 +185,7 @@ CreativeSpec 的价值是保存一次创作中已经形成的判断和执行意�
    当前可执行 Renderer、Composer、预览、编辑能力和明确的未完成项。
 
 7. [本地 LLM 接入历史说明](https://github.com/xiaozhaoming/VibeVideoGenerator/blob/feat/creative-system-v2/docs/architecture/LOCAL-HERMES-LLM-INTEGRATION.md)  
-   这份文档保留了早期 Provider HTTP 与 Runtime Bridge 的区别。它有历史内容，不应覆盖最新的 0.22.0 Runtime 说明；重点用于理解为何不能把 Hermes Provider 和 Hermes Agent 混为一谈。
+   这份文档保留了早期 Provider HTTP 与 Runtime Bridge 的区别。它有历史内容，不应覆盖最新的 0.25.0 Runtime 说明；重点用于理解为何不能把 Hermes Provider 和 Hermes Agent 混为一谈。
 
 ### 3.2 关键代码入口
 
@@ -204,6 +204,9 @@ CreativeSpec 的价值是保存一次创作中已经形成的判断和执行意�
 - [ebcea34 — 创作任务转入 Hermes Agent Runtime](https://github.com/xiaozhaoming/VibeVideoGenerator/commit/ebcea345aaf87e01803692bf047ec3392bda274f)
 - [106f8f2 — 将 V2 工作流连接到 V3 Creative Engine](https://github.com/xiaozhaoming/VibeVideoGenerator/commit/106f8f210c3c718ca534183b32fe1f617d89ae1f)
 - [ae806b8 — 完善 V3 Brief 输入与已选方向 UI](https://github.com/xiaozhaoming/VibeVideoGenerator/commit/ae806b859a4c3283a8f34eb0761f8d96c74489ae)
+- [9ea2be3 — 移除旧创作路径的镜头数锚定与自动节拍吸附](https://github.com/xiaozhaoming/VibeVideoGenerator/commit/9ea2be3a8cf2c479ff93817369e2373598cb1dff)
+- [fbcdec2 — 修复工作台阶段切换覆盖 AI 方向的问题](https://github.com/xiaozhaoming/VibeVideoGenerator/commit/fbcdec276abc37a6190ac1fbbc9fbc5fd605daf2)
+- [951f251 — Agent 任务目标由角色使命和任务类型共同生成](https://github.com/xiaozhaoming/VibeVideoGenerator/commit/951f251234157e076209f013c4d32698e2f5db26)
 
 ---
 
@@ -245,7 +248,7 @@ README 里有两部视频的时长、帧率、音频采样率、响度、动态�
 
 ---
 
-## 5. 截至 0.22.0 / ae806b8 已经落地的内容
+## 5. 截至 0.25.0 / 951f251 已经落地的内容
 
 以下是仓库代码中已经存在、且能从本次基线确认的内容。
 
@@ -295,7 +298,17 @@ Hermes 可以根据任务进一步创建、排序或并行化专业子任务。�
 - Research 中未独立核验的内容必须保留待核验状态，不应只因模型生成了“事实”就称为 verified。
 - Visual Grammar 与 Renderer、Audio Grammar 与 Composer 应分离；意图与执行能力不能混淆。
 
-### 5.5 已存在的真实媒体执行能力（注意范围）
+### 5.5 0.23.0–0.25.0：移除创作答案锚定，强化 Agent 任务目标
+
+- 旧 V2 生成路径不再向模型提供按目标时长估算的分镜数量；生成后也不再自动把所有镜头吸附到音乐小节。
+- 新增时长适配函数只在总时长超出交付容差时，按模型给出的相对时长比例缩放每镜；不会改变分镜数量。若总时长已在容差内，则完全保留模型时长。
+- 删除旧的 `recommendSceneCountForDuration` 算法，以及时长预设中 6/10/14/18/22 镜的隐含数量提示。节拍吸附仍可由创作者在编辑阶段主动执行，不再是生成默认规则。
+- V3 的方向输出不再要求恰好三个候选。模型应按 Case 判断一个明确方向是否足够，或是否值得生成多个真正有实质差异的方案。
+- 第 2 步的工作台导航不再自动载入五套静态旧主题，避免覆盖 AI 已经生成的方向。旧主题库只保留为创作者显式打开的视觉参考。
+- 旧聊天接口将模型给出的事实线索标记为 `factCandidates`，不直接作为已核实事实；V3 ResearchPack 中模型生成的事实也会被标记为 `unverified`，需要独立核验。
+- Hermes Agent 的顶层任务目标由 Role Manifest 的 mission 和 task kind 组合生成，避免所有专业角色收到同一句笼统 objective；模型选择、工具选择和专业子任务编排仍属于 Hermes 的职责。
+
+### 5.6 已存在的真实媒体执行能力（注意范围）
 
 当前 V3 Production Registry 只登记实际有实现的 Adapter：
 - `renderer.editorial-canvas-2d`：排版、文字和 2D 动态表达；
@@ -320,11 +333,11 @@ Hermes 可以根据任务进一步创建、排序或并行化专业子任务。�
 5. 原子写回匹配 taskId 的 outbound JSON 响应，并包含结构化 result / 产物引用；
 6. 正确处理 running、awaiting_input、failed、cancelled、timeout 和错误重试。
 
-**现有 GitHub CI 只覆盖软件侧合同和自动化测试，不证明本机 Gatekeeper 已经实际完成以上工作。** 必须完成真实 V2 与 V3 任务 round-trip，并确认本地创作路由没有直接调用模型 Provider HTTP。
+**现有 GitHub CI 只覆盖软件侧合同和自动化测试，不证明本机 Gatekeeper 已经实际完成以上工作。** 必须完成真实 V2 与 V3 任务 round-trip，并确认本地创作路由没有直接调用模型 Provider HTTP。0.25.0 已优化应用传给 Hermes 的任务目标，但尚不能据此宣称 Gatekeeper 已执行模型选择、工具调用或子 Agent 委派。
 
 ### P0 — Agent 组织能力还需要从“单任务包装”验证为“真正协作”
 
-目前应用已有 Role Registry 和 Orchestrator，Orchestrator 会提交一个初始任务，协议允许 Hermes 进一步委派。下一步要验证 Hermes Runtime 是否真正：
+目前应用已有 Role Registry 和 Orchestrator。0.25.0 起，提交给 Hermes 的 objective 会合并 Agent Role mission 与 task kind，并携带职责/边界/工具偏好/质量标准；协议允许 Hermes 进一步委派。下一步要验证 Hermes Runtime 是否真正：
 - 按 Case 判断需要哪些 Agent，而不是始终走固定角色；
 - 为 Research / Editorial / Script / Visual / Audio / Technical / QA 组织多轮协作；
 - 将上游的结论、证据和修改意见传递给下游；
@@ -339,7 +352,7 @@ Hermes 可以根据任务进一步创建、排序或并行化专业子任务。�
 - V2 兼容工程仍有 `themeId`、`visualType`、`drawCode` 等字段；
 - 旧 Renderer 仍以 Canvas 2D 为主要执行路径；
 - V3 → V2 Bridge 为了复用旧编辑器，会把开放式 V3 项目映射为旧版主题/镜头字段；这只能是兼容视图，不能反过来限制 V3 canonical project；
-- `/api/ai/chat` 的提示仍存在按目标时长给出“建议镜头数”的逻辑。它不一定是硬上限，但会对模型形成不必要的数量锚定，需要重新评估或改成真正由内容自适应；
+- 旧 V2 兼容数据仍保留 `themeId`、`visualType`、`drawCode` 等历史字段和 Canvas 执行路径；它们仍需在兼容期中与 CreativeSpec 主模型隔离。旧五套视觉母版现在只作为显式参考入口，阶段导航不会再用它覆盖 AI 生成方向。
 - 视觉方案不能因当前 Renderer 容易实现，就反过来改变内容表达目标。
 
 这些旧字段可以在过渡期保留，但必须明确只用于旧编辑器适配，不再成为未来创作系统的核心分类。
@@ -416,11 +429,11 @@ V2 UI 是基础，不应成为新一轮重构的中心。优先优化：
 
 - Repository: [xiaozhaoming/VibeVideoGenerator](https://github.com/xiaozhaoming/VibeVideoGenerator)
 - Branch: `feat/creative-system-v2`
-- Baseline commit: `ae806b859a4c3283a8f34eb0761f8d96c74489ae`
-- Version: `0.22.0`
+- Baseline commit: `951f251234157e076209f013c4d32698e2f5db26`
+- Version: `0.25.0`
 - PR: [#2](https://github.com/xiaozhaoming/VibeVideoGenerator/pull/2)
 - PR 状态：Open / Draft，base 为 `feat/local-seat-workbench-v1`；尚未合并到 main。
-- 最新基线的 GitHub Actions：Typecheck、Tests、Build 均成功（2026-12-10）。[CI Run](https://github.com/xiaozhaoming/VibeVideoGenerator/actions/runs/48460932137)
+- 0.25.0 基线的 GitHub Actions：Typecheck、Tests、Build 均成功（2026-12-10）。[CI Run](https://github.com/xiaozhaoming/VibeVideoGenerator/actions/runs/48463609401)
 
 **未验证：** 目标 Mac 的 Gatekeeper 实际任务消费、Hermes 推理/委派/工具链、端到端 V2/V3 真实任务、本地浏览器交互、视频导出与重启恢复。不得把这些写成已通过。
 

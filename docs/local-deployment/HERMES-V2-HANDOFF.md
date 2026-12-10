@@ -1,9 +1,9 @@
 # Hermes 接力单：Creative System V2
 
-> **当前权威执行基线（0.22.0，2026-12-10）：** 正式用户工作台保留 V2；本地所有创意推理与执行必须经 Hermes Agent Runtime，而不是模型 Provider HTTP。下文早期关于 V3 默认工作台或 Hermes Provider 直连的历史描述均被本说明覆盖。当前代码要求配置真实的 HERMES_IPC_INBOUND_DIR / HERMES_IPC_OUTBOUND_DIR，并把 input.orchestration.agentRole 与 input.assignment 交给 Hermes。目标 Mac 的 Gatekeeper 解析、任务委派和响应回写仍需实机验收，GitHub CI 不能替代这一步。
+> **当前权威执行基线（0.25.0，2026-12-10）：** 正式用户工作台保留 V2；本地所有创意推理与执行必须经 Hermes Agent Runtime，而不是模型 Provider HTTP。下文早期关于 V3 默认工作台或 Hermes Provider 直连的历史描述均被本说明覆盖。当前代码要求配置真实的 HERMES_IPC_INBOUND_DIR / HERMES_IPC_OUTBOUND_DIR，并把 input.orchestration.agentRole 与 input.assignment 交给 Hermes。任务 objective 已按 Agent Role mission 与 task kind 区分；目标 Mac 的 Gatekeeper 对 envelope 的解析、模型/工具选择、子 Agent 委派和响应回写仍需实机验收，GitHub CI 不能替代这一步。
 
 目标分支：`feat/creative-system-v2`  
-当前 V2 远端验收基线：`2512a238fcb8ce845db3d6ec2b08b28d3def4cb4`（此后还会叠加本轮 UX / 版本提交）。PR #2 继续以 `feat/local-seat-workbench-v1` 为 base。  
+当前远端验收基线：`951f251234157e076209f013c4d32698e2f5db26`（此后还会叠加本轮 UX / 版本提交）。PR #2 继续以 `feat/local-seat-workbench-v1` 为 base。  
 请先比较本地工作树，不要覆盖张三/WorkBuddy 正在使用的本地目录。
 
 ## 1. 接管前检查
