@@ -5,6 +5,21 @@ import { assertShape, extractJsonObject } from "./hermesProvider.js";
 import { HermesAgentOrchestrator } from "./hermesAgentOrchestrator.js";
 
 type JsonSchema = Record<string, unknown>;
+
+function taskPurposeFor(kind: HermesTaskKind): string {
+  switch (kind) {
+    case "creative_plan":
+      return "完成本次创作所需的研究、理解或策划工作";
+    case "preview_directions":
+      return "形成或预览适合本次 Case 的创意方向";
+    case "project_generation":
+      return "完成已确认方向对应的内容与项目交付";
+    case "scene_patch":
+      return "依据创作者反馈精确修改指定场景并保留其余上下文";
+    case "publish_pack":
+      return "根据最终作品准备准确、可信的发布物料";
+  }
+}
 export interface HermesAgentClientOptions {
   roleId: string;
   taskKind: HermesTaskKind;
@@ -26,7 +41,10 @@ export class HermesAgentGenerateContentClient implements GenerateContentClient {
       const userInput = typeof params.contents === "string" ? params.contents : JSON.stringify(params.contents);
       const execution = await this.options.orchestrator.execute<unknown>({
         kind: this.options.taskKind, roleId: this.options.roleId,
-        objective: "完成当前创作阶段的专业任务。理解上下文与验收要求，必要时自主调用工具、研究或委派其他专业角色；交付完整、可验证的结构化结果。",
+        objective: this.options.orchestrator.getRoleMission(this.options.roleId)
+          + " 当前指派：" + taskPurposeFor(this.options.taskKind)
+          + "。依据本次 Case 自主判断工作步骤；必要时搜索、委派、并行协作和复核。"
+          + "输出合同用于验证交付结构，不是创作模板；未实际核验或执行的事项必须如实标记。",
         context: {
           systemInstructions: instructions, userInput,
           responseMimeType: config?.responseMimeType ?? "application/json",

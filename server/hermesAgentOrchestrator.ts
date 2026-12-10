@@ -63,6 +63,10 @@ export class HermesAgentOrchestrator {
     this.sleep = options.sleep ?? defaultSleep;
     this.now = options.now ?? Date.now;
   }
+  getRoleMission(roleId: string): string {
+    return this.roles.get(roleId).mission;
+  }
+
   async execute<T = unknown>(spec: AgentTaskSpec): Promise<AgentTaskResult<T>> {
     if (!spec.objective.trim()) throw new Error("Agent task objective cannot be empty.");
     const role = this.roles.get(spec.roleId);

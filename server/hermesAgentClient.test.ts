@@ -46,6 +46,8 @@ test("legacy-shaped generateContent call is fulfilled by Agent Runtime and schem
   const context = assignment?.context as Record<string, unknown> | undefined;
   const responseSchema = context?.responseSchema as { required?: string[] } | undefined;
   assert.equal((orchestration?.agentRole as Record<string, unknown>).id, "scriptwriter");
+  assert.match(String(assignment?.objective), /Turn the approved editorial intent/);
+  assert.match(String(assignment?.objective), /完成已确认方向对应的内容与项目交付/);
   assert.equal(responseSchema?.required?.[0], "title");
 });
 
