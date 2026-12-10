@@ -413,7 +413,7 @@ function renderBespokeSceneCode(
     w,
     h,
     cx: w * 0.5,
-    cy: h * 0.36,
+    cy: h * 0.40,
     u: unit * 0.84,
     t: state.localTime,
     p: state.sceneProgress,
@@ -424,11 +424,8 @@ function renderBespokeSceneCode(
   });
 
   ctx.save();
-  // Hard-clip bespoke drawCode above the lower-third subtitle zone so graphics never collide with text
-  const drawClipY = h * (isPortrait ? 0.63 : 0.645);
-  ctx.beginPath();
-  ctx.rect(0, 0, w, drawClipY);
-  ctx.clip();
+  // Unclip drawCode so flowing trajectories, optical glows, and ambient energy breathe across 100% height;
+  // Layer 3 cinema typography renders above with a dedicated legibility scrim + shadow.
   ctx.globalAlpha = state.sceneAlpha;
   try {
     compiledFn(ctx, helpers);

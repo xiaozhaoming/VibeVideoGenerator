@@ -411,10 +411,10 @@ export function renderSvgArtworkLayer(
   if (alpha <= 0.01) return false;
 
   const isPortrait = h > w * 1.1;
-  // Strictly isolated upper visual stage (hard-clipped above subtitle zone at 63%)
-  const stageTop = h * (isPortrait ? 0.075 : 0.05);
-  const stageBottom = h * (isPortrait ? 0.59 : 0.61);
-  const clipLimitY = h * (isPortrait ? 0.625 : 0.64);
+  // Balanced upper-to-mid visual stage (restored bottom edge to 0.66 to eliminate hollow middle gap)
+  const stageTop = h * (isPortrait ? 0.085 : 0.055);
+  const stageBottom = h * 0.66;
+  const clipLimitY = h * 0.68;
   const stageH = stageBottom - stageTop;
   const stageW = w * (isPortrait ? 0.88 : 0.78);
 
