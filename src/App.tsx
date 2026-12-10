@@ -35,7 +35,6 @@ import { getRecommendedAudioStyleForTheme } from './engine/audioStyles';
 import { parseSeatImport } from './engine/seatImport';
 import { canNavigateToStage } from './engine/workflow';
 import { SeatBriefPanel } from './components/SeatBriefPanel';
-import { CreativeV3Workbench } from './components/CreativeV3Workbench';
 import type {
   AspectRatio,
   AudioStyleId,
@@ -105,39 +104,9 @@ async function parseApiResponse<T = Record<string, unknown>>(
 }
 
 export default function App() {
-  const [workspaceMode, setWorkspaceMode] = useState<'v3' | 'legacy'>(() => {
-    const savedMode = window.localStorage.getItem('vibeframe_workspace_mode');
-    const explicitLegacyChoice = window.localStorage.getItem('vibeframe_workspace_mode_explicit') === 'true';
-    // Fresh installs and existing V1/V2 projects enter V3; an explicit user choice can still reopen LegacyApp.
-    return savedMode === 'legacy' && explicitLegacyChoice ? 'legacy' : 'v3';
-  });
-
-  useEffect(() => {
-    window.localStorage.setItem('vibeframe_workspace_mode', workspaceMode);
-  }, [workspaceMode]);
-
-  if (workspaceMode === 'v3') {
-    return <CreativeV3Workbench onSwitchToLegacy={() => {
-      window.localStorage.setItem('vibeframe_workspace_mode_explicit', 'true');
-      setWorkspaceMode('legacy');
-    }} />;
-  }
-
-  return (
-    <>
-      <button
-        type="button"
-        onClick={() => { window.localStorage.setItem('vibeframe_workspace_mode_explicit', 'false'); setWorkspaceMode('v3'); }}
-        className="fixed bottom-4 right-4 z-[80] rounded-full border border-amber-300/30 bg-[#151B25] px-4 py-2.5 text-xs font-semibold text-amber-200 shadow-xl shadow-black/40 hover:bg-[#202938]"
-      >
-        切换 V3 创作工作台
-      </button>
-      <LegacyApp />
-    </>
-  );
-}
-
-function LegacyApp() {
+  // V2 remains the product workbench; new creative capabilities are integrated behind its existing flow.
+  return <LegacyApp />;
+} {
   const [project, setProject] = useState<VibeProject>(() => loadSavedProject());
   const [hasCreativePreviewLoaded, setHasCreativePreviewLoaded] = useState(false);
   const [hasCompleteProjectLoaded, setHasCompleteProjectLoaded] = useState(

@@ -105,3 +105,12 @@ Visual Grammar 不指定唯一 Renderer。相同 Grammar 可以有多个实现�
 - V1 JSON 仍然能够导入。
 - 当前只宣称 Canvas 2D 已实现；未实现的 Renderer 不出现在可执行能力目录。
 - 最终质量仍以内容内核、事实、视觉语义、运动、音画和成片观看验收为准。
+
+
+## 9. Agent orchestration is the creative control plane
+
+The local creative system is driven by Hermes Agent Runtime. VibeVideoGenerator does not directly choose a reasoning model or make creative decisions in local mode.
+
+Role definitions specify responsibilities, boundaries, tool families, delegation policy and quality criteria. They must not prescribe creative answers such as a fixed number of shots, a universal visual style, a default music genre or a standard narrative formula.
+
+Hermes dynamically decides which specialist roles to instantiate, which model and tools to use, which tasks can run in parallel, when to delegate, and when work must return for revision. The application provides stable task contracts, project state and execution APIs; Hermes owns the reasoning and orchestration.

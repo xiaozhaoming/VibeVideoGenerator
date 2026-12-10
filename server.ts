@@ -118,14 +118,14 @@ const sceneSchema = {
   type: Type.OBJECT,
   properties: {
     id: { type: Type.STRING },
-    role: { type: Type.STRING, description: 'One of: hook, analogy, core, outro' },
-    durationSec: { type: Type.NUMBER, description: 'Duration in seconds (4 to 7)' },
-    eraLabel: { type: Type.STRING, description: 'Short uppercase era/chapter stamp e.g. 432 BC · ATHENS' },
-    headline: { type: Type.STRING, description: 'Punchy main caption, max 14 Chinese characters' },
-    subline: { type: Type.STRING, description: 'Supporting sub-caption, max 22 Chinese characters' },
+    role: { type: Type.STRING }
+    durationSec: { type: Type.NUMBER }
+    eraLabel: { type: Type.STRING }
+    headline: { type: Type.STRING }
+    subline: { type: Type.STRING }
     highlightKeyword: { type: Type.STRING, description: 'Short substring inside headline to highlight' },
     footnote: { type: Type.STRING, description: 'Factual source or year citation' },
-    hudMetricLabel: { type: Type.STRING, description: 'Short uppercase HUD index e.g. K-INDEX or ENTROPY' },
+    hudMetricLabel: { type: Type.STRING }
     hudMetricStart: { type: Type.NUMBER },
     hudMetricEnd: { type: Type.NUMBER },
     camera: {
@@ -139,18 +139,18 @@ const sceneSchema = {
     },
     visualType: {
       type: Type.STRING,
-      description: 'Prefer "procedural" whenever writing custom drawCode',
+      description: 'Describe the implementation required by the selected renderer; do not infer an art direction from code format.',
     },
     drawCode: {
       type: Type.STRING,
       description:
-        'Clean ES6 Canvas 2D/3D procedural drawing body using (ctx, v) helpers: v.cx, v.cy, v.u, v.t, v.p, v.beat, v.theme, v.accent, v.ease, v.rng, v.project3D, v.drawWireMesh, v.drawPath, v.drawCircleArc, v.drawTicks, v.drawText, v.hexAlpha. NEVER use document/window/fetch.',
+        'Optional executable Canvas payload using the supported ctx/v interface. Leave empty when the chosen implementation does not require custom Canvas code.',
     },
-    beatIntensity: { type: Type.NUMBER, description: 'Between 0.6 and 1.0' },
-    tempoScale: { type: Type.NUMBER, description: 'Optional speed multiplier 0.75 to 1.35 for accelerando' },
+    beatIntensity: { type: Type.NUMBER }
+    tempoScale: { type: Type.NUMBER }
     audioMode: {
       type: Type.STRING,
-      description: 'Optional acoustic mode: normal, accelerando, hush, sunrise-major',
+      description: 'Optional project-specific audio behaviour marker; the selected audio executor must declare its support.',
     },
     visualProps: sceneVisualPropsSchema,
   },
@@ -158,23 +158,15 @@ const sceneSchema = {
 };
 
 const DRAW_CODE_GUIDE = `
-【核心美学要求（对标 Claude 爆款《西方文明 / Prometheus》纪录片感）】
-- 画面是无边框全画幅空间，禁止画方框或圆角矩形盒子把图关起来！
-- 必须为每个镜头编写专属的 \`drawCode\` 函数体（可直接执行，传入 \`ctx\` 和 \`v\` 工具集）：
-  可用属性：\`v.cx, v.cy\`（中心点）, \`v.u\`（基准尺）, \`v.t\`（局部秒数）, \`v.p\`（0~1进度）, \`v.beat\`（0~1鼓点脉冲）, \`v.accent\`, \`v.theme.secondaryAccent\`, \`v.theme.textMuted\`, \`v.theme.textPrimary\`
-  可用方法：
-  - \`v.ease(x)\` / \`v.clamp(x)\` / \`v.lerp(a,b,f)\` / \`v.rng(seed)\`
-  - \`v.project3D(x, y, z, rotX, rotY, scale)\` -> 返回 \`{x, y, depth}\`
-  - \`v.drawWireMesh(vertices, edges, rotX, rotY, scale, prog, color, lineWidth, alpha)\` -> 3D 线框建筑/几何/DNA/星环渐进描边
-  - \`v.drawPath(points, prog, color, lineWidth, close, fillAlpha)\` -> 2D 矢量路径一笔笔生长
-  - \`v.drawCircleArc(x, y, r, startA, endA, prog, color, lineWidth, alpha)\` -> 圆弧/星轨
-  - \`v.drawTicks(x, y, r, count, tickLen, angleOffset, color, alpha)\` -> 精密刻度盘
-  - \`v.drawText(text, x, y, size, color, align, weight, mono)\` -> 空间内标尺注释文字
-  - \`v.hexAlpha(hex, alpha)\`
-- 严禁在 \`drawCode\` 中出现 \`document\`, \`window\`, \`fetch\`, \`eval\`, \`Function\`。
-- \`drawCode\` 示例风格：根据具体知识点画出独一无二的 3D 线框柱廊、旋转多面体、引力漏斗、正交电磁波、双螺旋、粒子聚散或黄金螺旋，并让线条随 \`prog = v.ease(Math.min(1, v.p * 1.4))\` 渐进生长！`;
+Technical execution contract only — this is not an art direction or a visual reference.
+Derive every visual decision from the current project's content, approved editorial intent and audience effect.
+Do not imitate a named reference work or reuse a previous project's visual motifs unless the creator explicitly requests that treatment.
+The selected renderer determines which executable payload is appropriate. Generate Canvas drawCode only when the chosen renderer requires it; an empty string is valid when another renderer, asset or media path is intended.
+Canvas code must be deterministic and use only the provided ctx and v interface. Do not access document, window, fetch, network, storage, eval or Function.
+Never approximate an unsupported medium or capability while claiming the original intent was executed. Return the missing capability clearly so Hermes can choose another implementation or request a new decision.
+`;
 
-async function startServer() {
+async function startServer()async function startServer() {
   const app = express();
   app.use(express.json({ limit: '2mb' }));
   app.use(createHermesRuntimeRouter(process.env, hermesRuntimeBridge));
@@ -319,20 +311,20 @@ async function startServer() {
       id: { type: Type.STRING },
       role: { type: Type.STRING },
       durationSec: { type: Type.NUMBER },
-      eraLabel: { type: Type.STRING, description: 'Short uppercase era/chapter stamp e.g. 1865 AD · BOLTZMANN' },
-      headline: { type: Type.STRING, description: 'Punchy hook headline, max 14 Chinese characters' },
-      subline: { type: Type.STRING, description: 'Supporting subline, max 22 Chinese characters' },
+      eraLabel: { type: Type.STRING }
+      headline: { type: Type.STRING }
+      subline: { type: Type.STRING }
       highlightKeyword: { type: Type.STRING },
       footnote: { type: Type.STRING },
       hudMetricLabel: { type: Type.STRING },
       hudMetricStart: { type: Type.NUMBER },
       hudMetricEnd: { type: Type.NUMBER },
-      visualType: { type: Type.STRING, description: 'Use "procedural"' },
+      visualType: { type: Type.STRING, description: 'Describe the chosen visual implementation without prescribing a style.' },
       beatIntensity: { type: Type.NUMBER },
       drawCode: {
         type: Type.STRING,
         description:
-          'Optional concise 3-6 line Canvas snippet using v.cx, v.cy, v.u, v.p, v.t, v.accent, v.drawCircleArc, v.drawTicks, v.drawPath. Leave empty to use built-in theme 3D wireframe blueprint.',
+          'Optional executable payload for the selected visual implementation; leave empty when custom Canvas drawing is not appropriate.',
       },
     },
     required: ['id', 'role', 'durationSec', 'eraLabel', 'headline', 'subline', 'visualType', 'beatIntensity'],
@@ -361,7 +353,7 @@ async function startServer() {
             'generate-mocks',
             `你是视觉总导演。请输出 3 套真正不同的创作方向供比较，不是只换配色；镜头数量留待完整编导阶段依据内容确定。
 要求：
-1. themeId 从现有枚举中选择且三套互不相同，但不将枚举名当题材模板；每套需有独立叙事与视觉逻辑。
+1. themeId 仅是兼容旧版工作台的基础配色提示，不得用它定义创作风格、构图或视觉语法；每套方案必须从本次内容出发，形成实质不同的表达路径。
 2. 返回 editorialThesis（编辑观点）、audienceOutcome（观众收益）、narrativeApproach（叙事方法）、musicRationale（音乐理由）、visualDirection、hookConcept、headline（<=14字）、subline（<=22字）、eraLabel 与推荐 BPM。
 3. sampleScene 是概念样片，不代表全片镜头数量；drawCode 可留空，不能把 Canvas 母版描述成已实现的真实 3D/物理渲染。`
           ),
@@ -467,11 +459,11 @@ async function startServer() {
           thinkingConfig: { thinkingLevel: ThinkingLevel.MEDIUM },
           systemInstruction: skillRegistry.composeSystemPrompt(
             'generate-project',
-            `你是 VIBE 知识大赏总编导兼程序化视觉工程师。请以内容内核为第一优先生成总时长约 ${safeDur} 秒（±${tolSec}s）的完整工程。你是 Creative Director Kernel，不是套模板的分镜填表器。
+            `你是本项目的创作总监与制作策划 Agent。请以创作目标、内容内核和观众收益为第一优先，完成可供后续制作的完整工程。你不是固定题材或视觉风格的模板执行器。
 编导先建立：目标观众与观看收益 → 编辑观点/核心问题 → 概念结构与论证顺序 → 具象映射及类比边界 → 叙事转折/证据/情绪落点 → Master Visual System 与声音策略。根据内容复杂度、信息密度、情绪变化和时长自主决定镜头数量、时长、角色与顺序；${sceneCount} 镜仅是节奏估算，不是目标/上下限/模板。严禁默认六镜或固定 hook/analogy/core/outro 顺序；允许增减、拆合镜头、长镜头与留白。总时长贴近 ${safeDur}s。
-Step 2（音乐与视觉协同）：${arcInstruction} 为各镜设置 \`tempoScale\`（0.82~1.32）与声学模式 \`audioMode\`（\`normal\` / \`accelerando\` / \`hush\` / \`sunrise-major\`），后端音乐引擎将依据这些标点生成多乐器弦乐+空灵无字人声配乐与节拍表。
-Step 3（视觉蓝图落地）：先建立全片共享的 Master Visual System，再为每一镜设计专属表达；仅在适合时使用 \`drawCode\`（3D 线框/天体轨/粒子/波函数/双螺旋/柱廊随 v.p 渐进生长）；设置连贯递增的 \`hudMetricLabel\` 与 \`hudMetricStart\` -> \`hudMetricEnd\`；配置 \`camera\` 持续推拉运镜。
-文案规范：headline <= 14字，subline <= 22字，提供 \`highlightKeyword\` 和真实 \`footnote\`。
+音乐与声音应由本次内容、情绪、视觉事件和可用音频能力共同决定。不要假设固定 BPM、配器、人声或每镜卡点；对执行器无法实现的音乐要求，应明确标记能力缺口或请求其他音频资产。
+视觉表达应从内容语义推导。建立能够解释本作品的整体视觉系统，并允许每镜使用不同但连贯的表达方式；是否需要代码绘制、真实素材、动态图形、空间场景或其他媒介，由视觉 Agent 自主判断。不要默认 HUD、线框、粒子、推拉运镜或任何固定效果。
+文案应服务于当前作品的表达与可读性，长度和信息层级由实际内容、画幅和阅读情境决定。
 ${DRAW_CODE_GUIDE}`
           ),
           responseMimeType: 'application/json',
