@@ -143,8 +143,8 @@ function validateResearchConcept(value: unknown): asserts value is { researchPac
     throw new Error('研究与概念架构输出不完整。');
   }
 }
-function validateDirections(value: unknown): asserts value is { directions: CreativeDirectionProposal[] } {
-  if (!isObject(value) || !Array.isArray(value.directions) || value.directions.length < 2) throw new Error('至少需要 2 个创意方向进行比较。');
+function validateDirections(value: unknown, minimumCount = 2): asserts value is { directions: CreativeDirectionProposal[] } {
+  if (!isObject(value) || !Array.isArray(value.directions) || value.directions.length < minimumCount) throw new Error('至少需要 ' + minimumCount + ' 个创意方向进行比较。');
   for (let index = 0; index < value.directions.length; index++) {
     const candidate = value.directions[index];
     if (!isObject(candidate) || !isObject(candidate.direction) || typeof candidate.direction.id !== 'string'
@@ -278,7 +278,7 @@ export function createCreativeV3Router(options: CreativeV3RouteOptions): express
       const conceptArchitecture = req.body?.conceptArchitecture as ConceptArchitecture;
       const proposal = req.body?.proposal as CreativeDirectionProposal;
       if (!isObject(researchPack) || !isObject(conceptArchitecture)) throw new Error('必须提交研究与概念架构。');
-      validateDirections({ directions: [proposal] });
+      validateDirections({ directions: [proposal] }, 1);
       const output = await generate<{ title: string; storyboard: Storyboard }>(
         options,
         'Brief：\n' + JSON.stringify(brief, null, 2) + '\nResearchPack：\n' + JSON.stringify(researchPack, null, 2) +
