@@ -122,7 +122,7 @@ export async function exportProjectVideo(
     'VideoEncoder' in window &&
     'VideoFrame' in window;
 
-  if (canUseWebCodecs) {
+  if (canUseWebCodecs && (!options.includeAudio || ('AudioEncoder' in window && 'AudioData' in window))) {
     const supportedCodec = await findSupportedAvcCodec(width, height, bitrate, options.fps);
     if (supportedCodec) {
       try {
@@ -187,9 +187,14 @@ async function exportViaWebCodecsMp4(
         audioBuffer = await renderProjectAudio(project, totalDuration, customAudioBuffer, sampleRate);
         hasAudioEncoder = true;
       }
-    } catch {
+    } catch (error) {
+      // Audio was explicitly requested: do not produce a success-shaped silent MP4.
+      if (options.includeAudio) throw error;
       hasAudioEncoder = false;
     }
+  }
+  if (options.includeAudio && !hasAudioEncoder) {
+    throw new Error('当前设备无法为 MP4 编码音频；请改用兼容模式导出，不能静默丢弃音轨。');
   }
 
   const target = new ArrayBufferTarget();
@@ -363,8 +368,9 @@ async function exportViaMediaRecorderWebm(
       src.connect(dest);
       src.start();
       dest.stream.getAudioTracks().forEach((track) => stream.addTrack(track));
-    } catch {
-      // Proceed video-only if audio stream capture is unavailable
+    } catch (error) {
+      // The caller explicitly requested audio; surface the failure instead of silently exporting video-only.
+      throw error instanceof Error ? error : new Error('音频流创建失败，未能完成带声音的 WebM 导出。');
     }
   }
 

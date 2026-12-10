@@ -40,8 +40,12 @@ export function ExportModal({
     // Re-sync on open as well: the dialog used to keep whatever ratio was picked last time,
     // so reopening it after switching the canvas ratio silently exported the stale one.
     if (!open) return;
-    setOptions((prev) => ({ ...prev, aspectRatio: project.aspectRatio }));
-  }, [open, project.aspectRatio]);
+    setOptions((prev) => ({
+      ...prev,
+      aspectRatio: project.aspectRatio,
+      ...(project.creativeProjectV3 ? { scope: 'full' as const } : {}),
+    }));
+  }, [open, project.aspectRatio, project.creativeProjectV3?.id]);
 
   useEffect(() => {
     // Changing any option invalidates the previous render: without this the result panel kept
