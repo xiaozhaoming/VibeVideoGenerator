@@ -190,9 +190,10 @@ function shotPacingGuidance(brief: CreativeBrief): string {
     '参考数量区间：' + selected.estimate,
     selected.note,
     '数量区间只是节奏指导，不是 shots 的 min/max 硬约束。不得为了凑数填充空镜或重复镜头；内容需要时允许超出区间，内容较少时也允许低于区间。最终镜头数量由有效信息单元、论证转折、视觉概念变化和情绪节拍决定。',
-  ].join('\\n');
+  ].join('\n');
 }
-\nfunction validateStoryboard(value: unknown): asserts value is { title: string; storyboard: Storyboard } {
+
+function validateStoryboard(value: unknown): asserts value is { title: string; storyboard: Storyboard } {
   if (!isObject(value) || typeof value.title !== 'string' || !isObject(value.storyboard)
     || !Array.isArray(value.storyboard.shots) || value.storyboard.shots.length === 0) throw new Error('Storyboard 输出为空或不完整。');
 }
@@ -350,7 +351,7 @@ export function createCreativeV3Router(options: CreativeV3RouteOptions): express
         options,
         'Brief：\n' + JSON.stringify(brief, null, 2) + '\nResearchPack：\n' + JSON.stringify(researchPack, null, 2) +
           '\nConceptArchitecture：\n' + JSON.stringify(conceptArchitecture, null, 2) + '\n已确认 Direction：\n' + JSON.stringify(proposal, null, 2),
-        '你是电影与知识内容双栖总编导。根据已确认方向生成完整 storyboard。镜头数量由论证/叙事结构与信息密度决定，不设固定上限或固定数量；允许几十个镜头，允许长镜头、留白、非线性和多段结构。\\n' + shotPacingGuidance(brief) + '\\n镜头时长总和接近目标秒数。每镜说明叙事目的、屏幕文字/旁白、视觉表达、visualIntent 和 audioCues。不要在 storyboard 阶段重新发明 Master Visual System 或 AudioSpec。旁白按题材决定，不作默认。转场与音乐 Cue 服务内容推进，不要机械卡点。',
+        '你是电影与知识内容双栖总编导。根据已确认方向生成完整 storyboard。镜头数量由论证/叙事结构与信息密度决定，不设固定上限或固定数量；允许几十个镜头，允许长镜头、留白、非线性和多段结构。\n' + shotPacingGuidance(brief) + '\n镜头时长总和接近目标秒数。每镜说明叙事目的、屏幕文字/旁白、视觉表达、visualIntent 和 audioCues。不要在 storyboard 阶段重新发明 Master Visual System 或 AudioSpec。旁白按题材决定，不作默认。转场与音乐 Cue 服务内容推进，不要机械卡点。',
         storyboardSchema,
       );
       validateStoryboard(output);
