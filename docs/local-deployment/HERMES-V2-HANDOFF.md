@@ -147,3 +147,13 @@ bun run build
 4. 搜索所有运行时模型调用，任何新路由必须通过 `getAiClient()`。
 5. 本地实际 `.env` 使用 Hermes 路由；不要只修改 .env.example 而不核对运行中的进程环境。
 6. 修改后运行 `bun run lint`、`bun run test`、`bun run build`。
+
+## 本地 Hermes 接管实现
+
+本地 LLM 调用**不经过 Gemini**：`server/hermesProvider.ts` 提供与 `models.generateContent()` 同形的兼容客户端，内部走 OpenAI 兼容网关。端点代码未改，只替换传输层。
+
+完整的实现说明、模式矩阵、schema→提示词翻译、凭据来源、已验证/未验证边界，见：
+
+- [LOCAL-HERMES-LLM-INTEGRATION.md](../architecture/LOCAL-HERMES-LLM-INTEGRATION.md)
+
+优化本地实现前请先读该文档，不要按 Gemini 原版行为推断。
