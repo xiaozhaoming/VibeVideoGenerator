@@ -1,9 +1,9 @@
 # Hermes 接力单：Creative System V2
 
-> **当前权威执行基线（0.25.0，2026-12-10）：** 正式用户工作台保留 V2；本地所有创意推理与执行必须经 Hermes Agent Runtime，而不是模型 Provider HTTP。下文早期关于 V3 默认工作台或 Hermes Provider 直连的历史描述均被本说明覆盖。当前代码要求配置真实的 HERMES_IPC_INBOUND_DIR / HERMES_IPC_OUTBOUND_DIR，并把 input.orchestration.agentRole 与 input.assignment 交给 Hermes。任务 objective 已按 Agent Role mission 与 task kind 区分；目标 Mac 的 Gatekeeper 对 envelope 的解析、模型/工具选择、子 Agent 委派和响应回写仍需实机验收，GitHub CI 不能替代这一步。
+> **当前权威执行基线（0.26.0，2026-12-10）：** 正式用户工作台保留 V2；本地所有创意推理与执行必须经 Hermes Agent Runtime，而不是模型 Provider HTTP。下文早期关于 V3 默认工作台或 Hermes Provider 直连的历史描述均被本说明覆盖。当前代码要求配置真实的 HERMES_IPC_INBOUND_DIR / HERMES_IPC_OUTBOUND_DIR，并把 input.orchestration.agentRole 与 input.assignment 交给 Hermes。任务 objective 已按 Agent Role mission 与 task kind 区分，Role Manifest 也包含开放式 handoffArtifacts；V2 任务提示不再伪造阶段进度。目标 Mac 的 Gatekeeper 对 envelope 的解析、模型/工具选择、子 Agent 委派和响应回写仍需实机验收，GitHub CI 不能替代这一步。
 
 目标分支：`feat/creative-system-v2`  
-当前远端验收基线：`951f251234157e076209f013c4d32698e2f5db26`（此后还会叠加本轮 UX / 版本提交）。PR #2 继续以 `feat/local-seat-workbench-v1` 为 base。  
+当前远端验收基线：`3bde7daeeae63fcc88f323c5ac147f0cff0cae90`（此后还会叠加本轮 UX / 版本提交）。PR #2 继续以 `feat/local-seat-workbench-v1` 为 base。  
 请先比较本地工作树，不要覆盖张三/WorkBuddy 正在使用的本地目录。
 
 ## 1. 接管前检查
@@ -22,6 +22,9 @@ git log --oneline --decorate -8
 如果本地已存在同名分支或该 worktree，请先核对其路径和 HEAD，再选择一个空目录；不要 reset、clean 或覆盖用户工作区。张三正在使用的原目录保持不动。
 
 ## 2. 本轮已落地内容
+
+- Agent Role Manifest 增加可选 `handoffArtifacts`，描述角色应向下游交付的证据或产物类型；这是交接质量提示，不是创作格式或答案模板。
+- 工作台任务提示仅显示等待时间和任务范围，不再通过耗时推算阶段百分比。当前没有真实子 Agent 阶段事件流；后续应由 Hermes/Gatekeeper 回传 Runtime events，再接入 UI。
 
 - 新增开放式类型协议：SkillManifest、VisualGrammarManifest、RendererManifest、VisualGrammarSelection、SceneVisualIntent、CreativeSpecV2。
 - 新增版本化 SkillRegistry 与 VisualGrammarRegistry。
