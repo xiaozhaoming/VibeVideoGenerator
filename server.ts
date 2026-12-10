@@ -6,7 +6,7 @@ import { createServer as createViteServer } from 'vite';
 import { GoogleGenAI, ThinkingLevel, Type } from '@google/genai';
 import { SkillRegistry, type SkillTarget } from './server/skillRegistry.js';
 import { formatGeminiApiError, generateContentWithRetry } from './server/geminiResilience.js';
-import { HermesGeminiCompatClient, resolveAiExecutionMode, resolveHermesConfig } from './server/hermesProvider.js';
+import { resolveAiExecutionMode } from './server/hermesProvider.js';
 import {
   clampTargetDurationSec,
   getDurationToleranceSec,
@@ -14,7 +14,10 @@ import {
   recommendSceneCountForDuration,
 } from './src/engine/beatMap.js';
 import type { PacingArc, VibeScene } from './src/types/vibe.js';
-import { createHermesRuntimeRouter } from './server/hermesRuntimeRoutes.js';
+import { createHermesRuntimeBridge, createHermesRuntimeRouter } from './server/hermesRuntimeRoutes.js';
+import { HermesAgentOrchestrator } from './server/hermesAgentOrchestrator.js';
+import { HermesAgentGenerateContentClient } from './server/hermesAgentClient.js';
+import type { HermesTaskKind } from './server/hermesRuntimeBridge.js';
 import { createCreativeV3Router } from './server/creativeV3Routes.js';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -25,6 +28,15 @@ const PORT = Number(process.env.PORT) || 3000;
 const HOST = process.env.HOST || '127.0.0.1';
 const MODEL_NAME = 'gemini-4-hydrogen';
 const skillRegistry = new SkillRegistry(path.resolve(__dirname, 'skills'));
+// The same local IPC bridge powers task inspection and every creative route.
+// Missing Gatekeeper paths fail closed; local creative work never reverts to model HTTP.
+const hermesRuntimeBridge = createHermesRuntimeBridge();
+const hermesAgentOrchestrator = hermesRuntimeBridge
+  ? new HermesAgentOrchestrator(hermesRuntimeBridge, undefined, {
+      timeoutMs: Number(process.env.HERMES_AGENT_TASK_TIMEOUT_MS) || 10 * 60 * 1000,
+      pollIntervalMs: Number(process.env.HERMES_AGENT_TASK_POLL_MS) || 1000,
+    })
+  : null;
 
 /**
  * SINGLE LLM PROVIDER GATEWAY — LOCAL WORKBENCH POLICY:
@@ -37,10 +49,18 @@ const skillRegistry = new SkillRegistry(path.resolve(__dirname, 'skills'));
  * explicit legacy/hosted opt-in (AI_MODE=gemini). AI_MODE=seat is a separate
  * manual JSON handoff mode and intentionally disables in-workbench LLM calls.
  */
-function getAiClient() {
+function getAiClient(roleId: string, taskKind: HermesTaskKind): GoogleGenAI {
   const executionMode = resolveAiExecutionMode();
   if (executionMode === 'hermes') {
-    return new HermesGeminiCompatClient(resolveHermesConfig()) as unknown as GoogleGenAI;
+    if (!hermesAgentOrchestrator) {
+      throw new Error(
+        'Hermes Agent Runtime 未配置：请设置已验证的 HERMES_IPC_INBOUND_DIR 与 HERMES_IPC_OUTBOUND_DIR。' +
+        '本地创意任务不会回退到 HERMES_LLM_BASE_URL 或其他模型 HTTP 接口。'
+      );
+    }
+    return new HermesAgentGenerateContentClient({
+      orchestrator: hermesAgentOrchestrator, roleId, taskKind,
+    }) as unknown as GoogleGenAI;
   }
   if (executionMode === 'seat') {
     throw new Error('当前为手动外部 AI 席位交接模式：工作台不执行任何 LLM 请求，请导入 Hermes 返回的 JSON。');
@@ -157,10 +177,10 @@ const DRAW_CODE_GUIDE = `
 async function startServer() {
   const app = express();
   app.use(express.json({ limit: '2mb' }));
-  app.use(createHermesRuntimeRouter());
-  // V3 Creative Intelligence pipeline. All model traffic still passes through getAiClient() (Hermes by default).
+  app.use(createHermesRuntimeRouter(process.env, hermesRuntimeBridge));
+  // V3 Creative Intelligence tasks use the same Hermes Agent Runtime path as V2.
   app.use(createCreativeV3Router({
-    getAiClient: () => getAiClient() as unknown as import('./server/geminiResilience.js').GenerateContentClient,
+    getAiClient: (roleId, taskKind) => getAiClient(roleId, taskKind) as unknown as import('./server/geminiResilience.js').GenerateContentClient,
     modelName: MODEL_NAME,
   }));
   skillRegistry.startWatching();
@@ -244,7 +264,7 @@ async function startServer() {
       const tolSec = getDurationToleranceSec(safeDur);
       const recScenes = recommendSceneCountForDuration(safeDur, pacingArc);
 
-      const ai = getAiClient();
+      const ai = getAiClient('creative-director', 'creative_plan');
       const historyContext = history
         .slice(-8)
         .map((m) => `${m.role === 'user' ? '创作者' : 'AI导演'}: ${m.content}`)
@@ -331,7 +351,7 @@ async function startServer() {
         return;
       }
 
-      const ai = getAiClient();
+      const ai = getAiClient('visual-director', 'preview_directions');
       const response = await generateContentWithRetry(ai, {
         model: MODEL_NAME,
         contents: `选题主题：${topic}\n策划讨论摘要：${discussionSummary}\n${feedback ? `创作者对上一轮 Mock 的调整意见：${feedback}` : ''}`,
@@ -426,7 +446,7 @@ async function startServer() {
               ? '高频卡点配方：仅在题材需要高信息密度时使用短镜头和较强节奏。'
               : '起承转合配方：可选参考，不是所有题材的硬性结构。';
 
-      const ai = getAiClient();
+      const ai = getAiClient('scriptwriter', 'project_generation');
       const response = await generateContentWithRetry(ai, {
         model: MODEL_NAME,
         contents: `选题：${topic}
@@ -508,7 +528,7 @@ ${DRAW_CODE_GUIDE}`
         return;
       }
 
-      const ai = getAiClient();
+      const ai = getAiClient('technical-artist', 'scene_patch');
       const response = await generateContentWithRetry(ai, {
         model: MODEL_NAME,
         contents: `项目主题：${topic}（风格：${themeId}）
@@ -549,7 +569,7 @@ ${DRAW_CODE_GUIDE}`
         project: { title: string; topic: string; scenes: Array<{ headline: string; subline: string }> };
       };
 
-      const ai = getAiClient();
+      const ai = getAiClient('distribution-editor', 'publish_pack');
       const summary = project.scenes.map((s, i) => `${i + 1}. ${s.headline} (${s.subline})`).join('\n');
 
       const response = await generateContentWithRetry(ai, {

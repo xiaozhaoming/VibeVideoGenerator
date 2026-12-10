@@ -181,7 +181,7 @@ export function buildJsonContract(schema: JsonSchema | undefined, mimeType: stri
 }
 
 /** Pulls the first JSON object out of a model reply that may add prose or fences. */
-export function extractJsonObject(raw: string): unknown {
+export export function extractJsonObject(raw: string): unknown {
   const trimmed = raw.trim();
   const unfenced = trimmed
     .replace(/^```(?:json)?\s*/i, '')
@@ -236,7 +236,7 @@ function toRule(schema: JsonSchema | undefined): SchemaRule {
  * Verifies the reply has every required key with a compatible primitive type.
  * Deliberately shallow: it guards the UI contract, it is not a full validator.
  */
-export function assertShape(value: unknown, schema: JsonSchema | undefined, path = 'root'): void {
+export export function assertShape(value: unknown, schema: JsonSchema | undefined, path = 'root'): void {
   if (!schema) return;
   const rule = toRule(schema);
 

@@ -1,13 +1,14 @@
 import express from 'express';
 import { ThinkingLevel, Type, type GenerateContentParameters } from '@google/genai';
 import { generateContentWithRetry, type GenerateContentClient } from './geminiResilience.js';
+import type { HermesTaskKind } from './hermesRuntimeBridge.js';
 import { validateCreativeProjectSpecV3 } from '../src/domain/creativeProjectV3.js';
 import { assembleCreativeProjectV3 } from '../src/domain/creativePipeline.js';
 import { CreativeV3ProjectRepository } from './creativeV3Repository.js';
 import type { CreativeBrief, ConceptArchitecture, CreativeDirectionProposal, ResearchPack, Storyboard } from '../src/domain/creativeProjectV3.js';
 
 export interface CreativeV3RouteOptions {
-  getAiClient: () => GenerateContentClient;
+  getAiClient: (roleId: string, taskKind: HermesTaskKind) => GenerateContentClient;
   modelName: string;
   projectRepository?: CreativeV3ProjectRepository;
 }
@@ -223,7 +224,14 @@ function validateStoryboard(value: unknown): asserts value is { title: string; s
   if (!isObject(value) || typeof value.title !== 'string' || !isObject(value.storyboard)
     || !Array.isArray(value.storyboard.shots) || value.storyboard.shots.length === 0) throw new Error('Storyboard 输出为空或不完整。');
 }
-async function generate<T>(options: CreativeV3RouteOptions, contents: string, systemInstruction: string, schema: object): Promise<T> {
+async function generate<T>(
+  options: CreativeV3RouteOptions,
+  contents: string,
+  systemInstruction: string,
+  schema: object,
+  roleId: string,
+  taskKind: HermesTaskKind,
+): Promise<T> {
   const params: GenerateContentParameters = {
     model: options.modelName, contents,
     config: {
@@ -232,7 +240,7 @@ async function generate<T>(options: CreativeV3RouteOptions, contents: string, sy
       responseSchema: schema as any,
     },
   };
-  const response = await generateContentWithRetry(options.getAiClient(), params);
+  const response = await generateContentWithRetry(options.getAiClient(roleId, taskKind), params);
   return parseJson<T>(response.text, 'Creative V3');
 }
 
@@ -291,6 +299,7 @@ export function createCreativeV3Router(options: CreativeV3RouteOptions): express
         '创作 Brief：\n' + JSON.stringify(brief, null, 2) + '\n只进行研究和内容架构，不设计视觉或音乐，不写分镜。',
         '你是严谨的 Creative Intelligence 研究编导。先建立事实、论据和概念结构。把可验证事实与推断分开，不可伪造来源；无法确认的出处写入 unresolvedQuestions。尽量给出来源标题与 URL，但来源仍须独立核查。输出核心问题、编辑观点、观众转变、概念关系、论证步骤、情绪弧线和类比边界。视觉与音乐风格留给下一阶段。',
         researchSchema,
+        'research-analyst', 'creative_plan',
       );
       validateResearchConcept(output);
       output.researchPack.status = output.researchPack.facts.length ? 'partial' : 'not-started';
@@ -316,6 +325,7 @@ export function createCreativeV3Router(options: CreativeV3RouteOptions): express
           '\nConceptArchitecture：\n' + JSON.stringify(conceptArchitecture, null, 2),
         '你是跨媒介创意总监。输出 3 个真正不同的创作方向。差异必须体现在编辑观点、观众收益和叙事方法，不得只是换色。每个方向分别设计 VisualSpec 和 AudioSpec；二者不能互相推导，只能共同服务内容内核、情绪和节奏目标。VisualSpec描述构图、材质、排版、运动、摄影机、灯光和能力要求；AudioSpec描述流派、和声、音色、配器、情绪曲线、节奏、动机、拟音、人声、段落和混音目标。Grammar ID 均为开放字符串，不得限制在内置预设。当前真实可执行视觉能力包括 canvas-2d、typography、motion-2d、editorial-layout、vector-geometry、data-diagram；执行器为 renderer.editorial-canvas-2d 与 renderer.knowledge-diagram-2d。当前真实可执行音乐能力包括 procedural-synth、basic-harmonic-synthesis、envelope-automation、stereo-mix、synthesized-foley；执行器为 composer.procedural-web-audio。优先在不牺牲内容表达的前提下使用这些能力；若方向确实需要 3D/物理模拟、真实采样库、TTS/人声或 AI 音乐，必须把缺口写入 requiredCapabilities，不得冒称可执行。',
         directionSchema,
+        'creative-director', 'preview_directions',
       );
       validateDirections(output);
       const ids = new Set(output.directions.map(item => item.direction.id));
@@ -350,6 +360,7 @@ export function createCreativeV3Router(options: CreativeV3RouteOptions): express
           + '\n候选 Direction + VisualSpec：\n' + JSON.stringify({ direction: proposal.direction, visualSpec: proposal.visualSpec }, null, 2),
         '你是视觉导演。只为候选方向生成一个代表性单镜头样片。必须忠实继承候选 VisualSpec 的 grammarId 和 requiredCapabilities，不得把 3D/物理模拟要求偷换为 Canvas。只输出一个镜头，体现内容观点与构图、材质、排版、运动、摄影机、灯光和视觉语义。这只是方向比较样片，不是最终分镜。',
         singleShotStoryboardSchema,
+        'visual-director', 'preview_directions',
       );
       validateStoryboard(output);
       if (output.storyboard.shots.length !== 1) {
@@ -384,6 +395,7 @@ export function createCreativeV3Router(options: CreativeV3RouteOptions): express
           '\nConceptArchitecture：\n' + JSON.stringify(conceptArchitecture, null, 2) + '\n已确认 Direction：\n' + JSON.stringify(proposal, null, 2),
         '你是电影与知识内容双栖总编导。根据已确认方向生成完整 storyboard。镜头数量由论证/叙事结构与信息密度决定，不设固定上限或固定数量；允许几十个镜头，允许长镜头、留白、非线性和多段结构。\n' + shotPacingGuidance(brief) + '\n镜头时长总和接近目标秒数。每镜说明叙事目的、屏幕文字/旁白、视觉表达、visualIntent 和 audioCues。不要在 storyboard 阶段重新发明 Master Visual System 或 AudioSpec。旁白按题材决定，不作默认。转场与音乐 Cue 服务内容推进，不要机械卡点。',
         storyboardSchema,
+        'scriptwriter', 'project_generation',
       );
       validateStoryboard(output);
       const project = assembleCreativeProjectV3({

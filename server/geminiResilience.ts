@@ -24,6 +24,8 @@ export interface RetryOptions {
 }
 
 export interface GenerateContentClient {
+  /** Runtime-managed clients own retries/model selection; never apply provider fallback here. */
+  readonly runtimeManaged?: boolean;
   models: {
     generateContent: (params: GenerateContentParameters) => Promise<GenerateContentResponse>;
   };
@@ -196,6 +198,8 @@ export async function generateContentWithRetry(
   params: GenerateContentParameters,
   options: RetryOptions = {}
 ): Promise<GenerateContentResponse> {
+  // Hermes Agent Runtime owns model choice and task-level retries. Provider retries could duplicate work.
+  if (client.runtimeManaged) return client.models.generateContent(params);
   const retryDelays = options.retryDelaysMs ?? DEFAULT_RETRY_DELAYS_MS;
   const fallbackModel =
     options.fallbackModel === undefined ? DEFAULT_FALLBACK_MODEL : options.fallbackModel;

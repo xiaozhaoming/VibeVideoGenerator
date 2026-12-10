@@ -1,16 +1,23 @@
 import { Router } from "express";
 import { randomUUID } from "node:crypto";
 import { HermesFileIpcBridge } from "./hermesFileIpcBridge.js";
-import type { HermesTaskKind, HermesTaskRequest } from "./hermesRuntimeBridge.js";
+import type { HermesRuntimeBridge, HermesTaskKind, HermesTaskRequest } from "./hermesRuntimeBridge.js";
 import { HERMES_BRIDGE_CONTRACT_VERSION } from "./hermesRuntimeBridge.js";
 
 const allowedKinds = new Set<HermesTaskKind>(["creative_plan","preview_directions","project_generation","scene_patch","publish_pack"]);
 
-export function createHermesRuntimeRouter(env: NodeJS.ProcessEnv = process.env): Router {
-  const router = Router();
+export function createHermesRuntimeBridge(env: NodeJS.ProcessEnv = process.env): HermesRuntimeBridge | null {
   const inboundDir = env.HERMES_IPC_INBOUND_DIR;
   const outboundDir = env.HERMES_IPC_OUTBOUND_DIR;
-  const bridge = inboundDir && outboundDir ? new HermesFileIpcBridge({ inboundDir, outboundDir }) : null;
+  return inboundDir && outboundDir ? new HermesFileIpcBridge({ inboundDir, outboundDir }) : null;
+}
+
+export function createHermesRuntimeRouter(
+  env: NodeJS.ProcessEnv = process.env,
+  sharedBridge: HermesRuntimeBridge | null = createHermesRuntimeBridge(env),
+): Router {
+  const router = Router();
+  const bridge = sharedBridge;
 
   router.post("/api/runtime/tasks", async (req, res) => {
     if (!bridge) {
