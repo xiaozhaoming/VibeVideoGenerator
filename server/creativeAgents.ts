@@ -65,14 +65,30 @@ const VALID_AUDIO_STYLES: AudioStyleId[] = [
 ];
 
 export const VISUAL_WORLDS_GUIDE = `
-【无限选题视觉架构：3 套摄影棚美学底座 × 14 种可组合视觉原语（Composable Scene Graph）】
+【无限选题视觉架构：3 套摄影棚美学底座 × 11 个视觉母题 × 14 种可组合视觉原语（Composable Scene Graph）】
 
 一、先选 1 套「摄影棚美学底座（visualWorld）」（只管灯光、材质、配色与留白，**绝不强行绑定宇宙/星空题材**）：
 1. \`cosmic-3d\`：深邃暗夜电影摄影棚（高对比暗底 + 暖金/冰蓝体积聚光与工业微网格；**注意：3D 星空与相对论光锥仅在选题真正涉及宇宙、天体、物理时空或人生宏观尺度时启用！工业、商业、贸易、历史、城市、人物等现实题材严禁出现星空与光锥**）
 2. \`physical-matter\`：工业蓝图与微距光学影棚（暗底精准聚光 + 材质张力 + 冰蓝/炽橙高对比，适合工程力学、工业制造、航运物流、微观物理、经济数据与自然现象）
 3. \`editorial-humanist\`：美术馆暖白宣纸（#F4EFE4）+ 手绘炭墨笔触 + 朱砂水彩晕染（适合心理学、人物故事、商业洞察、历史叙事、人际关系）
 
-二、为每一镜自由组合 1～2 个「电影级视觉原语（visualLayers）」，覆盖任意陌生选题：
+二、再选 1 个与所选 visualWorld 严格匹配的「视觉母题（visualMotif）」（**必须从归属世界的候选中选 1 个，禁止跨世界混选、禁止照抄 world 名、禁止自造新 ID**）：
+- 归属 \`cosmic-3d\`（3 个）：
+  - \`life-lightcone\`：人生曲线 × 相对论光锥（适用：人生曲线→光锥星空）
+  - \`orbital-cosmos\`：天体引力与文明星环（适用：Prometheus II / 宏观演化）
+  - \`neural-constellation\`：3D 星图与神经脉冲网络（适用：系统涌现 / 认知网络）
+- 归属 \`physical-matter\`（4 个）：
+  - \`snowflake-fracture\`：微观雪花结晶 × 受力断裂（适用：0.002克雪花压垮高压线；**仅限雪花/冰晶/分形题材**）
+  - \`flowing-sand\`：指缝流沙 × 越握越散（适用：握沙哲学）
+  - \`hydrothermal-plume\`：深海热泉羽流与化能微光（适用：3000米深海生命机制）
+  - \`entropy-lattice\`：晶格秩序 × 熵增耗散（适用：熵增定律 / 热力学）
+- 归属 \`editorial-humanist\`（4 个）：
+  - \`reciprocity-bridge\`：微光求助 × 信任涟漪桥（适用：富兰克林效应）
+  - \`cognitive-balance\`：极简天平与心理重心（适用：心理博弈 / 认知偏差）
+  - \`narrative-curve\`：手绘墨迹人生折线（适用：极简人文长卷）
+  - \`system-ripple\`：一石激起千层墨韵（适用：商业杠杆 / 蝴蝶效应）
+
+三、为每一镜自由组合 1～2 个「电影级视觉原语（visualLayers）」，覆盖任意陌生选题：
 - \`metric-counter\`：巨幕数字对比（label 填“0.002 克”/“×100万”/“30 吨”/“1737 年”，secondaryLabel 填通俗类比如“≈ 5 头成年大象”）
 - \`scale-comparison\`：悬殊体量/倾斜天平对比（label 与 secondaryLabel 写对比两端，如“1 片雪” vs “30 吨冰”）
 - \`snowflake-crystal\`：分形结晶/微观冰晶生长（**仅限雪花、冰晶、冬日、晶体或分形几何相关选题使用，严禁用于工业、商业、历史、心理等无关题材！**）
@@ -88,10 +104,10 @@ export const VISUAL_WORLDS_GUIDE = `
 - \`ink-presence\`：极简手绘墨圈人物/主体 + 隔阂屏障（visualEvent="dissolve" 时防线消融彼此靠近）
 - \`connection-bridge\`：跨越隔阂的温暖弧线桥梁与传递光点（求助、借书、交换、合作建立）
 
-三、每一镜必须指定一个「视觉事件（visualEvent）」，杜绝画面原地发呆：
+四、每一镜必须指定一个「视觉事件（visualEvent）」，杜绝画面原地发呆：
 \`appear\`(初现) | \`accumulate\`(累积) | \`zoom-in\`(微观推进) | \`zoom-out\`(镜头拉远) | \`accelerate\`(剧烈加速) | \`snap\`(临界断裂) | \`connect\`(跨越连接) | \`dissolve\`(隔阂消融) | \`reveal\`(全景升华)
 
-四、【讲人话编剧铁律（严格禁止 AI 学术黑话！）】
+五、【讲人话编剧铁律（严格禁止 AI 学术黑话！）】
 1. 绝对禁用学术装腔词与翻译腔！严禁出现：“暴政”、“临界相变边界”、“屈曲失稳模型”、“级联故障动力学”、“底层逻辑”、“维度跃迁”、“范式转移”、“熵增定律的具象化”等普通人听不懂的词。
 2. 像朋友面对面讲一个让你起鸡皮疙瘩的故事一样写台词：
    - 每一镜只说 **1 句短而狠的大白话（headline，6～18 字）**，上下两镜如接力棒般自然衔接（例：“一片雪花，只有 0.002 克” → “落到掌心，你根本感觉不到” → “可当一百万片湿雪同时咬住电线” → “一根线要背起五头大象的重量”）。
@@ -518,7 +534,7 @@ ${JSON.stringify(researchBrief)}
       "id": "dir-1",
       "name": "方案 A · 简短好懂的导演方向名（不要学术黑话）",
       "visualWorld": "cosmic-3d | physical-matter | editorial-humanist",
-      "visualMotif": "对应 visualWorld 的主基调 ID",
+      "visualMotif": "必须从所选 visualWorld 对应的母题中选 1 个（严禁照抄 world 名或自造 ID）：cosmic-3d → life-lightcone | orbital-cosmos | neural-constellation；physical-matter → snowflake-fracture | flowing-sand | hydrothermal-plume | entropy-lattice；editorial-humanist → reciprocity-bridge | cognitive-balance | narrative-curve | system-ripple",
       "themeId": "obsidian-gold | cyan-blueprint | editorial-paper | dark-math | kinetic-pulse",
       "recommendedAudioStyleId": "monument-valley | prometheus-epic | minimal-glass | kinetic-synth",
       "recommendedBpm": 102,
@@ -587,7 +603,7 @@ ${JSON.stringify(researchBrief)}
         'generate-mocks',
         `你是 Stage 2 Director Agent（爆款视觉故事总导演）。请围绕选题输出【恰好 2 套在视觉世界、叙事角度与原语组合上截然不同】的创作方案供创作者做 3 帧审片对比：
 核心铁律：
-1. 【AB 方案强制跨摄影棚对比】：方案 A 与方案 B **绝对不能使用同一个 visualWorld**！例如一套用 \`physical-matter\` 或 \`cosmic-3d\`，另一套用 \`editorial-humanist\`（暖白宣纸手绘），给创作者截然不同的两种质感。
+1. 【AB 方案强制跨摄影棚与母题对比】：方案 A 与方案 B **绝对不能使用同一个 visualWorld**！例如一套用 \`physical-matter\` 或 \`cosmic-3d\`，另一套用 \`editorial-humanist\`（暖白宣纸手绘），给创作者截然不同的两种质感；同时两套方案的 \`visualMotif\` 也必须是不同母题，且各自严格归属所选 \`visualWorld\`（严禁把 world 名填进 \`visualMotif\`）。
 2. 【每套方案必须给出 3 帧各不相同的 sampleBeats（开场 / 转折 / 终局）】：3 帧必须用不同的 \`visualLayers\` 组合和 \`visualEvent\`，让创作者一眼看懂这个故事的画面是怎么演变的，绝不要 3 帧长得一样！
 3. 【讲人话，严禁学术黑话】：headline 必须像高赞短视频口播一样通俗有画面感，严禁出现“暴政”“临界相变边界”“失稳模型”“范式转移”等生硬学术词！
 4. 色彩主题与摄影棚匹配：\`editorial-humanist\` 必须配 \`editorial-paper\`；\`cosmic-3d\` 配 \`obsidian-gold\` 或 \`dark-math\`；\`physical-matter\` 配 \`cyan-blueprint\` / \`obsidian-gold\` / \`kinetic-pulse\`。
@@ -864,6 +880,7 @@ ${bgmContext}
 已确认的导演方向：
 - 方案名：${selectedDirection.name}
 - 摄影棚美学底座 visualWorld：${resolvedWorld.visualWorld}（${VISUAL_WORLD_META[resolvedWorld.visualWorld].name}）
+- 视觉母题 visualMotif：${resolvedWorld.visualMotif}（${VISUAL_MOTIF_META[resolvedWorld.visualMotif].name}）
 - 推荐 BPM：${bgmAnalysis?.estimatedBpm || selectedDirection.recommendedBpm}
 - 故事核心观点：${selectedDirection.coreThesis}
 - 切入视角：${selectedDirection.observationalLens}
