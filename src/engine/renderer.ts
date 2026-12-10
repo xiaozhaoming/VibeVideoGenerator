@@ -468,12 +468,16 @@ function renderCinemaTypography(
   const textPrimary = isLight ? '#1C1917' : '#F8FAFC';
   const textSecondary = isLight ? '#57534E' : 'rgba(226, 232, 240, 0.76)';
 
-  // Asymmetric Anti-PPT typography easing: fast-in settle, slow-start accelerate whip-out
+  // Asymmetric Anti-PPT typography easing + Staggered Staging ("同一时刻只看一样东西"):
+  // Let the upper SVG/canvas subject land and settle first (~0.22s), then bring in the caption.
   const exitRaw = state.sceneProgress > 0.87 ? clamp01((state.sceneProgress - 0.87) / 0.13) : 0;
   const exitWhip = exitRaw * exitRaw * exitRaw;
   const exitFade = 1 - exitWhip;
-  const titleReveal = staggeredReveal(state.localTime, 0.04, 0.34) * exitFade;
-  const subReveal = staggeredReveal(state.localTime, 0.14, 0.36) * exitFade;
+  const sceneDur = Math.max(0.8, scene.durationSec || 3.2);
+  const titleDelay = sceneDur >= 2.2 ? 0.22 : Math.min(0.22, Math.max(0.1, sceneDur * 0.09));
+  const subDelay = titleDelay + 0.14;
+  const titleReveal = staggeredReveal(state.localTime, titleDelay, 0.30) * exitFade;
+  const subReveal = staggeredReveal(state.localTime, subDelay, 0.32) * exitFade;
 
   // Soft legibility bottom scrim (dark studios only — light paper needs zero scrim)
   if (!isLight) {
