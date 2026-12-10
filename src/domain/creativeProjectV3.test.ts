@@ -63,3 +63,26 @@ test('rejects empty storyboard rather than inventing a default six-shot sequence
   invalid.storyboard.shots = [];
   assert.equal(validateCreativeProjectSpecV3(invalid).valid, false);
 });
+
+
+test('validates timeline boundaries, unique shot IDs and ISO timestamps', () => {
+  const migrated = migrateVibeProjectToV3(legacyFixture);
+  const invalid = structuredClone(migrated) as Record<string, any>;
+  invalid.storyboard.shots[1].id = invalid.storyboard.shots[0].id;
+  invalid.timeline.tracks[0].clips[0].durationSec = 99;
+  invalid.createdAt = 'not-a-date';
+  const result = validateCreativeProjectSpecV3(invalid);
+  assert.equal(result.valid, false);
+  assert.ok(result.issues.some(issue => issue.path === 'storyboard.shots[1].id'));
+  assert.ok(result.issues.some(issue => issue.path.includes('timeline.tracks[0].clips[0]')));
+  assert.ok(result.issues.some(issue => issue.path === 'createdAt'));
+});
+
+test('rejects timeline duration drift from storyboard duration', () => {
+  const migrated = migrateVibeProjectToV3(legacyFixture);
+  const invalid = structuredClone(migrated) as Record<string, any>;
+  invalid.timeline.durationSec = 9;
+  const result = validateCreativeProjectSpecV3(invalid);
+  assert.equal(result.valid, false);
+  assert.ok(result.issues.some(issue => issue.path === 'timeline.durationSec'));
+});
