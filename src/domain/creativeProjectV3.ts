@@ -66,6 +66,12 @@ export interface CreativeDirection {
   selectedByUser: boolean;
 }
 
+export interface CreativeDirectionProposal {
+  direction: CreativeDirection;
+  visualSpec: VisualSpec;
+  audioSpec: AudioSpec;
+}
+
 export interface Storyboard {
   shots: Shot[];
   totalDurationSec: number;

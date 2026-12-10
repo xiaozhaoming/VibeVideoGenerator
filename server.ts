@@ -15,6 +15,7 @@ import {
 } from './src/engine/beatMap.js';
 import type { PacingArc, VibeScene } from './src/types/vibe.js';
 import { createHermesRuntimeRouter } from './server/hermesRuntimeRoutes.js';
+import { createCreativeV3Router } from './server/creativeV3Routes.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -155,6 +156,11 @@ async function startServer() {
   const app = express();
   app.use(express.json({ limit: '2mb' }));
   app.use(createHermesRuntimeRouter());
+  // V3 Creative Intelligence pipeline. All model traffic still passes through getAiClient() (Hermes by default).
+  app.use(createCreativeV3Router({
+    getAiClient: () => getAiClient() as unknown as import('./server/geminiResilience.js').GenerateContentClient,
+    modelName: MODEL_NAME,
+  }));
   skillRegistry.startWatching();
 
   // 0. Hot-Pluggable Backend Skills Registry API (updates never disrupt frontend)
