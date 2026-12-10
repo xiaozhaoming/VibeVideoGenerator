@@ -398,13 +398,13 @@ export function renderSvgArtworkLayer(
   }
 
   const p = clamp01(state.sceneProgress);
-  // Asymmetric Anti-PPT Easing:
-  // - Entrance: fast-start, slow-settle (easeOutExpo)
-  // - Exit: slow-start, rapid whip-out acceleration (easeInCubic)
+  // Asymmetric Anti-PPT Easing (P0-4 tightened fade windows to keep frames crisp & opaque):
+  // - Entrance: fast-start, slow-settle (easeOutExpo, 0.18s standard / 0.12s hard-cut)
+  // - Exit: slow-start, rapid whip-out acceleration (easeInCubic, final 6%)
   const isHardCut = visualEvent === 'snap' || visualEvent === 'accelerate';
-  const enterDur = isHardCut ? 0.16 : 0.34;
+  const enterDur = isHardCut ? 0.12 : 0.18;
   const enter = easeOutExpo(clamp01(state.localTime / enterDur));
-  const exitRaw = p > 0.87 ? clamp01((p - 0.87) / 0.13) : 0;
+  const exitRaw = p > 0.94 ? clamp01((p - 0.94) / 0.06) : 0;
   const exitWhip = exitRaw * exitRaw * exitRaw; // easeInCubic: slow start -> rapid accelerate out
   const exitAlpha = 1 - exitWhip;
   const alpha = isHardCut ? clamp01(enter * exitAlpha) : clamp01(enter * exitAlpha * state.sceneAlpha);
