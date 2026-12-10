@@ -1,0 +1,252 @@
+import express from 'express';
+import { ThinkingLevel, Type, type GenerateContentParameters } from '@google/genai';
+import { generateContentWithRetry, type GenerateContentClient } from './geminiResilience.js';
+import { validateCreativeProjectSpecV3 } from '../src/domain/creativeProjectV3.js';
+import { assembleCreativeProjectV3 } from '../src/domain/creativePipeline.js';
+import type { CreativeBrief, ConceptArchitecture, CreativeDirectionProposal, ResearchPack, Storyboard } from '../src/domain/creativeProjectV3.js';
+
+export interface CreativeV3RouteOptions {
+  getAiClient: () => GenerateContentClient;
+  modelName: string;
+}
+const O = Type.OBJECT;
+const S = Type.STRING;
+const N = Type.NUMBER;
+const A = Type.ARRAY;
+
+const researchSchema = {
+  type: O,
+  properties: {
+    researchPack: {
+      type: O,
+      properties: {
+        facts: { type: A, items: { type: O, properties: {
+          id: { type: S }, statement: { type: S }, sources: { type: A, items: { type: O, properties: {
+            title: { type: S }, url: { type: S }, publisher: { type: S },
+          }, required: ['title'] } }, confidence: { type: S }, verificationNotes: { type: S },
+        }, required: ['id', 'statement', 'sources', 'confidence'] } },
+        arguments: { type: A, items: { type: S } },
+        unresolvedQuestions: { type: A, items: { type: S } },
+      }, required: ['facts', 'arguments', 'unresolvedQuestions'],
+    },
+    conceptArchitecture: {
+      type: O,
+      properties: {
+        coreQuestion: { type: S }, editorialThesis: { type: S }, audienceTransformation: { type: S },
+        conceptMap: { type: A, items: { type: O, properties: { concept: { type: S }, explanation: { type: S }, relation: { type: S } }, required: ['concept', 'explanation'] } },
+        argumentPath: { type: A, items: { type: O, properties: { step: { type: S }, purpose: { type: S } }, required: ['step', 'purpose'] } },
+        emotionalArc: { type: A, items: { type: O, properties: { phase: { type: S }, emotion: { type: S }, intensity: { type: N }, rationale: { type: S } }, required: ['phase', 'emotion', 'intensity'] } },
+        analogyBoundaries: { type: A, items: { type: S } },
+      }, required: ['coreQuestion', 'editorialThesis', 'audienceTransformation', 'conceptMap', 'argumentPath', 'emotionalArc', 'analogyBoundaries'],
+    },
+  }, required: ['researchPack', 'conceptArchitecture'],
+};
+
+const directionSchema = {
+  type: O,
+  properties: {
+    directions: { type: A, minItems: 3, maxItems: 3, items: { type: O, properties: {
+      direction: { type: O, properties: {
+        id: { type: S }, name: { type: S }, rationale: { type: S }, editorialThesis: { type: S },
+        audienceOutcome: { type: S }, narrativeApproach: { type: S },
+      }, required: ['id', 'name', 'rationale', 'editorialThesis', 'audienceOutcome', 'narrativeApproach'] },
+      visualSpec: { type: O, properties: {
+        masterSystem: { type: O, properties: {
+          intent: { type: S }, grammarId: { type: S }, grammarVersion: { type: S },
+          parameters: { type: O, properties: {
+            visualLanguage: { type: S }, composition: { type: S }, material: { type: S },
+            typography: { type: S }, motion: { type: S }, camera: { type: S }, palette: { type: S },
+          } }, 
+        }, required: ['intent', 'grammarId', 'parameters'] },
+        requiredCapabilities: { type: A, items: { type: S } },
+        preferredRendererIds: { type: A, items: { type: S } },
+        previewFidelity: { type: S },
+      }, required: ['masterSystem', 'requiredCapabilities', 'preferredRendererIds', 'previewFidelity'] },
+      audioSpec: { type: O, properties: {
+        brief: { type: S }, narrativePurpose: { type: S },
+        emotionalArc: { type: A, items: { type: O, properties: { timeSec: { type: N }, emotion: { type: S }, intensity: { type: N } }, required: ['timeSec', 'emotion', 'intensity'] } },
+        grammar: { type: O, properties: { id: { type: S }, version: { type: S }, parameters: { type: O, properties: {
+          genre: { type: S }, harmonicLanguage: { type: S }, texture: { type: S }, productionAesthetic: { type: S },
+        } } }, required: ['id', 'parameters'] },
+        arrangement: { type: A, items: { type: O, properties: {
+          id: { type: S }, label: { type: S }, startSec: { type: N }, durationSec: { type: N }, intent: { type: S },
+        }, required: ['id', 'label', 'startSec', 'durationSec', 'intent'] } },
+        tempo: { type: O, properties: { strategy: { type: S }, bpm: { type: N }, meter: { type: S } }, required: ['strategy'] },
+        instrumentation: { type: A, items: { type: O, properties: { role: { type: S }, timbre: { type: S }, notes: { type: S } }, required: ['role', 'timbre'] } },
+        motifs: { type: A, items: { type: O, properties: { id: { type: S }, description: { type: S }, appearances: { type: A, items: { type: N } } }, required: ['id', 'description', 'appearances'] } },
+        foley: { type: A, items: { type: O, properties: { id: { type: S }, intent: { type: S }, shotIds: { type: A, items: { type: S } } }, required: ['id', 'intent', 'shotIds'] } },
+        voice: { type: O, properties: { strategy: { type: S }, brief: { type: S } }, required: ['strategy'] },
+        cues: { type: A, items: { type: O, properties: { shotId: { type: S }, cue: { type: S }, offsetSec: { type: N } }, required: ['shotId', 'cue', 'offsetSec'] } },
+        mixTarget: { type: O, properties: { loudnessLufs: { type: N }, truePeakDbfs: { type: N }, notes: { type: A, items: { type: S } } }, required: ['notes'] },
+        requiredCapabilities: { type: A, items: { type: S } },
+        preferredComposerIds: { type: A, items: { type: S } },
+      }, required: ['brief', 'narrativePurpose', 'emotionalArc', 'grammar', 'arrangement', 'tempo', 'instrumentation', 'motifs', 'foley', 'voice', 'cues', 'mixTarget', 'requiredCapabilities', 'preferredComposerIds'] },
+    }, required: ['direction', 'visualSpec', 'audioSpec'] } },
+  }, required: ['directions'],
+};
+
+const storyboardSchema = {
+  type: O,
+  properties: {
+    title: { type: S },
+    storyboard: { type: O, properties: {
+      totalDurationSec: { type: N }, pacingNotes: { type: A, items: { type: S } },
+      shots: { type: A, items: { type: O, properties: {
+        id: { type: S }, order: { type: Type.INTEGER }, purpose: { type: S },
+        narrationOrText: { type: S }, visualDescription: { type: S }, durationSec: { type: N },
+        transitionOut: { type: O, properties: { kind: { type: S }, durationSec: { type: N }, intent: { type: S } } },
+        visualIntent: { type: O, properties: {
+          grammarId: { type: S }, grammarVersion: { type: S },
+          parameters: { type: O, properties: { composition: { type: S }, motion: { type: S }, lighting: { type: S }, subject: { type: S }, camera: { type: S } } },
+          requiredCapabilities: { type: A, items: { type: S } }, preferredRendererIds: { type: A, items: { type: S } },
+          previewFidelity: { type: S },
+        } },
+        audioCues: { type: A, items: { type: O, properties: {
+          id: { type: S }, kind: { type: S }, intent: { type: S }, offsetSec: { type: N }, durationSec: { type: N }, assetRef: { type: S },
+        }, required: ['id', 'kind', 'intent', 'offsetSec'] } },
+        annotations: { type: O, properties: { informationDensity: { type: S }, visualMeaning: { type: S }, factualDependency: { type: S } } },
+      }, required: ['id', 'order', 'purpose', 'narrationOrText', 'visualDescription', 'durationSec', 'visualIntent', 'audioCues', 'annotations'] } },
+    }, required: ['totalDurationSec', 'pacingNotes', 'shots'] },
+  }, required: ['title', 'storyboard'],
+};
+
+function isObject(value: unknown): value is Record<string, any> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+function parseJson<T>(text: string | null | undefined, label: string): T {
+  if (!text?.trim()) throw new Error(label + '未返回结构化 JSON。');
+  try { return JSON.parse(text.trim()) as T; }
+  catch { throw new Error(label + '返回的内容不是有效 JSON。'); }
+}
+function validateBrief(input: unknown): CreativeBrief {
+  if (!isObject(input)) throw new Error('brief 必须是对象。');
+  const topic = typeof input.topic === 'string' ? input.topic.trim() : '';
+  if (!topic) throw new Error('brief.topic 不能为空。');
+  const duration = Number(input.targetDurationSec ?? 60);
+  if (!Number.isFinite(duration) || duration < 5 || duration > 180) throw new Error('targetDurationSec 必须在 5–180 秒之间。');
+  const aspectRatio = String(input.aspectRatio ?? '16:9');
+  if (!['16:9', '9:16', '3:4', '1:1'].includes(aspectRatio)) throw new Error('当前已实现的输出比例为 16:9、9:16、3:4、1:1。');
+  return {
+    topic,
+    audience: typeof input.audience === 'string' && input.audience.trim() ? input.audience.trim() : '由编导结合主题推断，并在策划中标注',
+    intendedOutcome: typeof input.intendedOutcome === 'string' && input.intendedOutcome.trim() ? input.intendedOutcome.trim() : '帮助观众形成一个清晰、可复述的理解或感受',
+    targetDurationSec: duration, aspectRatio: aspectRatio as CreativeBrief['aspectRatio'],
+    platform: typeof input.platform === 'string' ? input.platform : undefined,
+    constraints: Array.isArray(input.constraints) ? input.constraints.filter((item): item is string => typeof item === 'string') : [],
+  };
+}
+function validateResearchConcept(value: unknown): asserts value is { researchPack: ResearchPack; conceptArchitecture: ConceptArchitecture } {
+  if (!isObject(value) || !isObject(value.researchPack) || !Array.isArray(value.researchPack.facts)
+    || !isObject(value.conceptArchitecture) || typeof value.conceptArchitecture.editorialThesis !== 'string') {
+    throw new Error('研究与概念架构输出不完整。');
+  }
+}
+function validateDirections(value: unknown): asserts value is { directions: CreativeDirectionProposal[] } {
+  if (!isObject(value) || !Array.isArray(value.directions) || value.directions.length < 2) throw new Error('至少需要 2 个创意方向进行比较。');
+  for (let index = 0; index < value.directions.length; index++) {
+    const candidate = value.directions[index];
+    if (!isObject(candidate) || !isObject(candidate.direction) || typeof candidate.direction.id !== 'string'
+      || !isObject(candidate.visualSpec) || !isObject(candidate.visualSpec.masterSystem)
+      || typeof candidate.visualSpec.masterSystem.grammarId !== 'string'
+      || !isObject(candidate.audioSpec) || !isObject(candidate.audioSpec.grammar)
+      || typeof candidate.audioSpec.grammar.id !== 'string') {
+      throw new Error('第 ' + (index + 1) + ' 个方向缺少独立 VisualSpec 或 AudioSpec。');
+    }
+  }
+}
+function validateStoryboard(value: unknown): asserts value is { title: string; storyboard: Storyboard } {
+  if (!isObject(value) || typeof value.title !== 'string' || !isObject(value.storyboard)
+    || !Array.isArray(value.storyboard.shots) || value.storyboard.shots.length === 0) throw new Error('Storyboard 输出为空或不完整。');
+}
+async function generate<T>(options: CreativeV3RouteOptions, contents: string, systemInstruction: string, schema: object): Promise<T> {
+  const params: GenerateContentParameters = {
+    model: options.modelName, contents,
+    config: {
+      thinkingConfig: { thinkingLevel: ThinkingLevel.MEDIUM },
+      systemInstruction, responseMimeType: 'application/json',
+      responseSchema: schema as any,
+    },
+  };
+  const response = await generateContentWithRetry(options.getAiClient(), params);
+  return parseJson<T>(response.text, 'Creative V3');
+}
+
+export function createCreativeV3Router(options: CreativeV3RouteOptions): express.Router {
+  const router = express.Router();
+
+  router.post('/api/creative/v3/brief', async (req, res) => {
+    try {
+      const brief = validateBrief(req.body?.brief ?? req.body);
+      const output = await generate<{ researchPack: ResearchPack; conceptArchitecture: ConceptArchitecture }>(
+        options,
+        '创作 Brief：\n' + JSON.stringify(brief, null, 2) + '\n只进行研究和内容架构，不设计视觉或音乐，不写分镜。',
+        '你是严谨的 Creative Intelligence 研究编导。先建立事实、论据和概念结构。把可验证事实与推断分开，不可伪造来源；无法确认的出处写入 unresolvedQuestions。尽量给出来源标题与 URL，但来源仍须独立核查。输出核心问题、编辑观点、观众转变、概念关系、论证步骤、情绪弧线和类比边界。视觉与音乐风格留给下一阶段。',
+        researchSchema,
+      );
+      validateResearchConcept(output);
+      output.researchPack.status = output.researchPack.facts.length ? 'partial' : 'not-started';
+      output.researchPack.facts = output.researchPack.facts.map(fact => ({
+        ...fact, confidence: 'unverified',
+        verificationNotes: [fact.verificationNotes, '来源尚未经过独立核验。'].filter(Boolean).join(' '),
+      }));
+      res.json({ schemaVersion: 3, brief, ...output });
+    } catch (error) {
+      res.status(400).json({ error: error instanceof Error ? error.message : 'V3 Brief 阶段失败' });
+    }
+  });
+
+  router.post('/api/creative/v3/directions', async (req, res) => {
+    try {
+      const brief = validateBrief(req.body?.brief);
+      const researchPack = req.body?.researchPack as ResearchPack;
+      const conceptArchitecture = req.body?.conceptArchitecture as ConceptArchitecture;
+      if (!isObject(researchPack) || !isObject(conceptArchitecture)) throw new Error('必须提交 Brief、ResearchPack 和 ConceptArchitecture。');
+      const output = await generate<{ directions: CreativeDirectionProposal[] }>(
+        options,
+        'Brief：\n' + JSON.stringify(brief, null, 2) + '\nResearchPack：\n' + JSON.stringify(researchPack, null, 2) +
+          '\nConceptArchitecture：\n' + JSON.stringify(conceptArchitecture, null, 2),
+        '你是跨媒介创意总监。输出 3 个真正不同的创作方向。差异必须体现在编辑观点、观众收益和叙事方法，不得只是换色。每个方向分别设计 VisualSpec 和 AudioSpec；二者不能互相推导，只能共同服务内容内核、情绪和节奏目标。VisualSpec描述构图、材质、排版、运动、摄影机、灯光和能力要求；AudioSpec描述流派、和声、音色、配器、情绪曲线、节奏、动机、拟音、人声、段落和混音目标。Grammar ID 均为开放字符串，不得限制在内置预设。未实现的 3D、物理模拟、外部采样或 AI 音乐能力要如实列明，不能冒称可执行。',
+        directionSchema,
+      );
+      validateDirections(output);
+      const ids = new Set(output.directions.map(item => item.direction.id));
+      if (ids.size !== output.directions.length) throw new Error('模型返回重复 direction ID，请重新生成。');
+      res.json({ schemaVersion: 3, directions: output.directions });
+    } catch (error) {
+      res.status(400).json({ error: error instanceof Error ? error.message : 'V3 方向生成失败' });
+    }
+  });
+
+  router.post('/api/creative/v3/storyboard', async (req, res) => {
+    try {
+      const brief = validateBrief(req.body?.brief);
+      const researchPack = req.body?.researchPack as ResearchPack;
+      const conceptArchitecture = req.body?.conceptArchitecture as ConceptArchitecture;
+      const proposal = req.body?.proposal as CreativeDirectionProposal;
+      if (!isObject(researchPack) || !isObject(conceptArchitecture)) throw new Error('必须提交研究与概念架构。');
+      validateDirections({ directions: [proposal] });
+      const output = await generate<{ title: string; storyboard: Storyboard }>(
+        options,
+        'Brief：\n' + JSON.stringify(brief, null, 2) + '\nResearchPack：\n' + JSON.stringify(researchPack, null, 2) +
+          '\nConceptArchitecture：\n' + JSON.stringify(conceptArchitecture, null, 2) + '\n已确认 Direction：\n' + JSON.stringify(proposal, null, 2),
+        '你是电影与知识内容双栖总编导。根据已确认方向生成完整 storyboard。镜头数量由论证/叙事结构与信息密度决定，不设固定数目；允许长镜头、留白、非线性和多段结构。镜头时长总和接近目标秒数。每镜说明叙事目的、屏幕文字/旁白、视觉表达、visualIntent 和 audioCues。不要在 storyboard 阶段重新发明 Master Visual System 或 AudioSpec。旁白按题材决定，不作默认。转场与音乐 Cue 服务内容推进，不要机械卡点。',
+        storyboardSchema,
+      );
+      validateStoryboard(output);
+      const project = assembleCreativeProjectV3({
+        id: typeof req.body?.projectId === 'string' ? req.body.projectId : undefined,
+        title: output.title, brief, researchPack, conceptArchitecture, proposal, storyboard: output.storyboard,
+      });
+      const validation = validateCreativeProjectSpecV3(project);
+      if (!validation.valid) {
+        res.status(422).json({ error: '生成的 CreativeProjectSpec V3 未通过契约校验。', issues: validation.issues });
+        return;
+      }
+      res.json({ project });
+    } catch (error) {
+      res.status(400).json({ error: error instanceof Error ? error.message : 'V3 Storyboard 构建失败' });
+    }
+  });
+
+  return router;
+}
