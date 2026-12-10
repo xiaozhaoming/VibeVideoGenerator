@@ -87,7 +87,7 @@ export async function exportCreativeProjectV3(
   throwIfAborted(options.signal);
   report(options, 'preparing', 2, '校验 RenderPlan 与 ComposerPlan…');
 
-  report(options, 'audio', 6, '正在根据独立 AudioSpec 生成音乐轨…');
+  report(options, 'audio', 6, '正在根据独立 AudioSpec 生成音频或静默轨…');
   const audioBuffer = await composeAudio(project);
   throwIfAborted(options.signal);
 

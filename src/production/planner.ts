@@ -36,6 +36,14 @@ export function resolveProductionPlan(project: CreativeProjectSpecV3): Productio
     || project.timeline.tracks.some(track => track.kind === 'voiceover' && track.clips.length > 0);
   const foleyRequiresSynthesis = project.audioSpec.foley.length > 0
     || project.timeline.tracks.some(track => track.kind === 'foley' && track.clips.length > 0);
+  const musicRequested = project.audioSpec.arrangement.length > 0;
+  const musicHasInstrumentation = project.audioSpec.instrumentation.length > 0;
+  if (musicRequested && !musicHasInstrumentation) {
+    gaps.push({
+      capability: 'music-instrumentation', subsystem: 'audio',
+      reason: 'A music arrangement was requested, but no instrumentation or timbral source was specified. Ask the Audio Director to define it or explicitly choose silence.',
+    });
+  }
   const audioRequirements = Array.from(new Set([...project.audioSpec.requiredCapabilities,
     ...(voiceRequiresGeneration ? ['voiceover-generation'] : []),
     ...(foleyRequiresSynthesis ? ['synthesized-foley'] : [])]));
@@ -50,7 +58,10 @@ export function resolveProductionPlan(project: CreativeProjectSpecV3): Productio
     } else {
       composerPlan = {
         adapterId: adapter.manifest.id, adapterVersion: adapter.manifest.version, outputSampleRate: 48000, channels: 2,
-        stemIds: ['music-bed', ...(project.audioSpec.foley.length ? ['synthesized-foley'] : [])],
+        stemIds: [
+          ...(musicRequested && musicHasInstrumentation ? ['music-bed'] : []),
+          ...(foleyRequiresSynthesis ? ['synthesized-foley'] : []),
+        ],
       };
       dependencies.push({ id: adapter.manifest.id, kind: 'audio-composer-adapter', required: true, resolved: true });
     }
@@ -79,7 +90,9 @@ export function resolveProductionPlan(project: CreativeProjectSpecV3): Productio
       { id: 'renderer-capability-resolution', status: renderPlan ? 'passed' : 'warning',
         message: renderPlan ? 'Every storyboard shot is bound to a real executable renderer adapter.' : 'At least one shot has no executable renderer adapter.' },
       { id: 'audio-capability-resolution', status: composerPlan ? 'passed' : 'warning',
-        message: composerPlan ? 'AudioSpec is bound to a real procedural composer adapter.' : 'AudioSpec needs unsupported capabilities or exceeds the adapter duration limit.' },
+        message: composerPlan
+          ? (composerPlan.stemIds.length === 0 ? 'AudioSpec intentionally requests silence; the composer will emit a silent audio buffer.' : 'AudioSpec is bound to a real procedural composer adapter.')
+          : 'AudioSpec needs unsupported capabilities or exceeds the adapter duration limit.' },
       { id: 'preview-export-parity', status: 'pending', message: 'Preview and final export must consume this same resolved RenderPlan.' },
       { id: 'a-v-sync', status: 'pending', message: 'Check video shot boundaries against music, voiceover and foley cues after media composition.' },
     ],

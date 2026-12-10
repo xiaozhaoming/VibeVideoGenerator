@@ -1,3 +1,4 @@
+import type { AudioSpec } from '../../domain/creativeProjectV3';
 import type { AudioComposerAdapter, AudioComposerContext } from '../adapterRegistry';
 
 const midiFrequency = (midi: number) => 440 * Math.pow(2, (midi - 69) / 12);
@@ -36,6 +37,10 @@ function scheduleTone(ctx: OfflineAudioContext, master: GainNode, when: number, 
   osc.start(when); osc.stop(end + 0.015);
 }
 
+export function hasProceduralMusicIntent(audioSpec: AudioSpec): boolean {
+  return audioSpec.arrangement.length > 0 && audioSpec.instrumentation.length > 0;
+}
+
 export async function composeProceduralAudio(input: AudioComposerContext): Promise<AudioBuffer> {
   const sampleRate = input.sampleRate ?? 48000;
   const durationSec = Math.max(1, Math.min(180, input.durationSec));
@@ -55,7 +60,7 @@ export async function composeProceduralAudio(input: AudioComposerContext): Promi
   const texture = String(spec.grammar.parameters.texture ?? 'warm sustained synth');
   const waveform = chooseWaveform(spec.instrumentation.map(item => item.timbre).join(' ') + ' ' + texture);
   const cutoff = /dark|warm|soft|low/i.test(texture) ? 1800 : 6200;
-  const sections = spec.arrangement.length ? spec.arrangement : [{ id: 'bed', label: 'Music bed', startSec: 0, durationSec, intent: spec.brief }];
+  const sections = hasProceduralMusicIntent(spec) ? spec.arrangement : [];
   let chordIndex = 0;
   for (const section of sections) {
     const start = Math.max(0, section.startSec);
@@ -78,7 +83,8 @@ export async function composeProceduralAudio(input: AudioComposerContext): Promi
     }
   }
 
-  const hasPulse = spec.instrumentation.some(item => /percussion|pulse|drum|打击/i.test(item.role + item.timbre));
+  const hasPulse = hasProceduralMusicIntent(spec)
+    && spec.instrumentation.some(item => /percussion|pulse|drum|打击/i.test(item.role + item.timbre));
   if (hasPulse) for (let time = 0; time < durationSec; time += beatSec) {
     scheduleTone(offline, master, time, Math.min(0.11, beatSec * 0.3), rootMidi - 24, 'sine', 0.12, 0, 900);
   }

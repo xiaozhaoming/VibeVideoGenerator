@@ -52,6 +52,33 @@ test('normalizes arbitrary storyboard length to target duration without imposing
   assert.equal(normalized.shots.reduce((sum, shot) => sum + shot.durationSec, 0), 30);
 });
 
+test('preserves intentional silence instead of inserting a default music track', () => {
+  const silentProposal: CreativeDirectionProposal = {
+    ...proposal,
+    audioSpec: {
+      ...proposal.audioSpec,
+      arrangement: [], instrumentation: [], motifs: [], foley: [], cues: [],
+      emotionalArc: [], requiredCapabilities: [], voice: { strategy: 'none' },
+    },
+  };
+  const silentStoryboard: Storyboard = {
+    ...storyboard,
+    shots: storyboard.shots.map(shot => ({ ...shot, audioCues: [] })),
+  };
+  const project = assembleCreativeProjectV3({
+    title: '时间的方向（静默版）', brief, researchPack, conceptArchitecture,
+    proposal: silentProposal, storyboard: silentStoryboard, now: '2026-12-10T00:00:00.000Z',
+  });
+  const trackKinds = project.timeline.tracks.map(track => track.kind);
+  assert.ok(trackKinds.includes('video'));
+  assert.ok(!trackKinds.includes('music'));
+  assert.ok(!trackKinds.includes('voiceover'));
+  assert.ok(!trackKinds.includes('foley'));
+  assert.deepEqual(project.productionPlan.composerPlan?.stemIds, []);
+  assert.equal(project.productionPlan.status, 'ready');
+  assert.equal(validateCreativeProjectSpecV3(project).valid, true);
+});
+
 test('assembles V3 aggregate server-side with independent visual/audio specs and separate tracks', () => {
   const project = assembleCreativeProjectV3({ title: '时间的方向', brief, researchPack, conceptArchitecture, proposal, storyboard, now: '2026-12-10T00:00:00.000Z' });
   assert.equal(project.schemaVersion, 3);

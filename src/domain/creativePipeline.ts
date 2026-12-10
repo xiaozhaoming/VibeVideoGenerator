@@ -40,15 +40,19 @@ function createTimelineTracks(storyboard: Storyboard, durationSec: number, arran
     cursor += shot.durationSec;
     return clip;
   });
-  const musicSections = arrangement.length ? arrangement : [{ id: 'music-bed', label: 'Full-length music bed', startSec: 0, durationSec, intent: 'Full-length music bed' }];
   const tracks: TimelineTrack[] = [
     { id: 'track-video-main', kind: 'video', name: '画面', clips: videoClips },
-    { id: 'track-music-main', kind: 'music', name: '音乐', clips: musicSections.map(section => ({
-      id: `music-${section.id}`, sourceId: section.id, startSec: section.startSec,
-      durationSec: Math.max(0.001, Math.min(section.durationSec, durationSec - section.startSec)),
-      metadata: { label: section.label, intent: section.intent, arrangementSection: true },
-    })) },
   ];
+  // An empty arrangement is an intentional decision to use no music, not a request for a default bed.
+  if (arrangement.length > 0) {
+    tracks.push({
+      id: 'track-music-main', kind: 'music', name: '音乐', clips: arrangement.map(section => ({
+        id: `music-${section.id}`, sourceId: section.id, startSec: section.startSec,
+        durationSec: Math.max(0.001, Math.min(section.durationSec, durationSec - section.startSec)),
+        metadata: { label: section.label, intent: section.intent, arrangementSection: true },
+      }))
+    });
+  }
 
   const cueTracks = new Map<string, TimelineClip[]>();
   let shotStart = 0;

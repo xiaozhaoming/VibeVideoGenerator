@@ -54,6 +54,29 @@ test('resolves real editorial renderer and procedural composer independently', (
   assert.equal(result.productionPlan.unresolvedCapabilities.length, 0);
 });
 
+test('supports intentional silence without inventing a music stem', () => {
+  const project = makeProject();
+  project.audioSpec.arrangement = [];
+  project.audioSpec.instrumentation = [];
+  project.audioSpec.emotionalArc = [];
+  project.audioSpec.requiredCapabilities = [];
+  project.audioSpec.foley = [];
+  project.audioSpec.voice = { strategy: 'none' };
+  const result = resolveProductionPlan(project);
+  assert.equal(result.productionPlan.status, 'ready');
+  assert.deepEqual(result.productionPlan.composerPlan?.stemIds, []);
+  assert.ok(!result.productionPlan.unresolvedCapabilities.some(gap => gap.subsystem === 'audio'));
+});
+
+test('reports missing instrumentation when a music arrangement is requested', () => {
+  const project = makeProject();
+  project.audioSpec.instrumentation = [];
+  const result = resolveProductionPlan(project);
+  assert.equal(result.productionPlan.status, 'needs-resolution');
+  assert.ok(result.productionPlan.unresolvedCapabilities.some(gap => gap.capability === 'music-instrumentation'));
+  assert.ok(!result.productionPlan.composerPlan?.stemIds.includes('music-bed'));
+});
+
 test('fails closed when requested visual simulation capability is not installed', () => {
   const project = makeProject();
   project.storyboard.shots[0].visualIntent!.requiredCapabilities.push('particle-simulation');
