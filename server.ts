@@ -21,6 +21,8 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const PORT = Number(process.env.PORT) || 3000;
+// Local project APIs are unauthenticated by design; bind to loopback unless LAN exposure is explicitly requested.
+const HOST = process.env.HOST || '127.0.0.1';
 const MODEL_NAME = 'gemini-4-hydrogen';
 const skillRegistry = new SkillRegistry(path.resolve(__dirname, 'skills'));
 
@@ -595,8 +597,8 @@ ${DRAW_CODE_GUIDE}`
     app.use(vite.middlewares);
   }
 
-  app.listen(PORT, '0.0.0.0', () => {
-    console.log(`VibeFrame Studio running at http://0.0.0.0:${PORT}`);
+  app.listen(PORT, HOST, () => {
+    console.log(`VibeFrame Studio running at http://${HOST}:${PORT}`);
   });
 }
 

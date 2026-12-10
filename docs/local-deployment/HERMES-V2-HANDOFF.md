@@ -190,6 +190,10 @@ bun run build
 
 Not implemented: true 3D/WebGL, physical simulation, sample-library foley, external audio assets, TTS/voiceover generation, human performance or AI music generation. Such requirements must remain unresolved and block final media export; never silently fall back.
 
+### Local network boundary
+
+The local server now binds to `127.0.0.1` by default because the project list/read/write/delete APIs have no user authentication and contain private creative material. Set `HOST=0.0.0.0` only when LAN access is an intentional requirement and the machine is protected by appropriate network controls. Do not port-forward this service to the public internet.
+
 ### Local project data
 
 - Default directory: `.data/creative-projects-v3/`.
