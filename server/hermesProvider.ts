@@ -37,6 +37,13 @@ export interface HermesProviderConfig {
    * full visual/audio specs needs far more than the old 8192 default.
    */
   maxOutputTokens?: number;
+  /**
+   * Thinking budget forwarded to the provider. DeepSeek-class models spend the
+   * majority of their output on reasoning by default (measured: 231 of 313
+   * tokens on a trivial comparison), which is the difference between a 2s and a
+   * 140s call. 'none' disables it, 'low' keeps a little.
+   */
+  reasoningEffort?: string;
   fetchImpl?: typeof fetch;
 }
 
@@ -59,6 +66,8 @@ export function resolveHermesConfig(env: NodeJS.ProcessEnv = process.env): Herme
     apiKey,
     model,
     maxOutputTokens: Number.isFinite(configuredMax) && configuredMax > 0 ? configuredMax : 32768,
+    reasoningEffort: (env.HERMES_LLM_REASONING_EFFORT ?? 'low').trim() || undefined,
+    timeoutMs: Number(env.HERMES_LLM_TIMEOUT_MS) || 180_000,
   };
 }
 
@@ -312,6 +321,58 @@ function checkRule(value: unknown, rule: SchemaRule, path: string): void {
   }
 }
 
+type ChatMessage = { role: string; content: string | Array<Record<string, unknown>> };
+
+/**
+ * Normalizes Gemini-shaped `contents` into an OpenAI-compatible user message body.
+ *
+ * `contents` is either a plain string (every text endpoint) or a
+ * `[{ role, parts: [{ text }, { inlineData: { mimeType, data } }] }]` array
+ * (the multimodal vision audit). Interpolating the array into a template string
+ * sent the literal text "[object Object]" to the model, so the audit scored
+ * frames it never received and still returned a verdict.
+ */
+export function toOpenAiUserContent(
+  contents: unknown,
+  contract: string
+): string | Array<Record<string, unknown>> {
+  if (typeof contents === 'string') return `${contents}${contract}`;
+  if (!Array.isArray(contents)) return `${contents == null ? '' : String(contents)}${contract}`;
+
+  const parts: Array<Record<string, unknown>> = [];
+  for (const entry of contents) {
+    const entryParts = (entry as { parts?: unknown })?.parts;
+    if (!Array.isArray(entryParts)) continue;
+    for (const rawPart of entryParts) {
+      const part = rawPart as { text?: unknown; inlineData?: { mimeType?: string; data?: string } };
+      if (typeof part?.text === 'string' && part.text) {
+        parts.push({ type: 'text', text: part.text });
+      }
+      const inline = part?.inlineData;
+      if (inline?.data) {
+        parts.push({
+          type: 'image_url',
+          image_url: { url: `data:${inline.mimeType || 'image/jpeg'};base64,${inline.data}` },
+        });
+      }
+    }
+  }
+
+  // Nothing recognizable: keep the payload visible instead of silently degrading
+  // to "[object Object]" again.
+  if (parts.length === 0) return `${JSON.stringify(contents)}${contract}`;
+
+  if (contract) {
+    const lastText = [...parts].reverse().find((p) => p.type === 'text');
+    if (lastText) {
+      lastText.text = `${lastText.text as string}${contract}`;
+    } else {
+      parts.push({ type: 'text', text: contract });
+    }
+  }
+  return parts;
+}
+
 /** Minimal stand-in for the Gemini client used by every AI endpoint. */
 export class HermesGeminiCompatClient {
   constructor(private readonly config: HermesProviderConfig) {}
@@ -322,19 +383,33 @@ export class HermesGeminiCompatClient {
     ): Promise<GenerateContentResponse> => {
       const { systemInstruction, contents, config } = params as {
         systemInstruction?: string;
-        contents: string;
-        config?: { responseMimeType?: string; responseSchema?: JsonSchema };
+        contents: unknown;
+        config?: {
+          responseMimeType?: string;
+          responseSchema?: JsonSchema;
+          tools?: Array<{ googleSearch?: unknown }>;
+        };
       };
 
+      // Google Search grounding has no equivalent on this gateway. Failing fast —
+      // before any HTTP request — lets the research pipeline take its existing
+      // "not grounded" branch and label itself honestly, instead of silently
+      // returning zero sources while still presenting the run as grounded.
+      if (config?.tools?.some((tool) => tool && 'googleSearch' in tool)) {
+        throw new Error(
+          '当前模型网关不支持联网搜索（googleSearch grounding），请走无联网的知识建模分支。'
+        );
+      }
+
       const contract = buildJsonContract(config?.responseSchema, config?.responseMimeType);
-      const messages = [
-        ...(systemInstruction ? [{ role: 'system' as const, content: systemInstruction }] : []),
-        { role: 'user' as const, content: `${contents}${contract}` },
+      const messages: ChatMessage[] = [
+        ...(systemInstruction ? [{ role: 'system', content: systemInstruction }] : []),
+        { role: 'user', content: toOpenAiUserContent(contents, contract) },
       ];
 
       const fetchImpl = this.config.fetchImpl ?? fetch;
 
-      const callModel = async (msgs: Array<{ role: string; content: string }>): Promise<string> => {
+      const callModel = async (msgs: ChatMessage[]): Promise<string> => {
         const controller = new AbortController();
         const timeout = setTimeout(() => controller.abort(), this.config.timeoutMs ?? 90_000);
         try {
@@ -352,6 +427,11 @@ export class HermesGeminiCompatClient {
               // CreativeSpec payloads mid-object, which then reads as
               // "missing required field" instead of "output too long".
               ...(this.config.maxOutputTokens ? { max_tokens: this.config.maxOutputTokens } : {}),
+              // Thinking budget: omitted = provider default, which burns most of
+              // the output on reasoning and turns a 2s call into 90s+.
+              ...(this.config.reasoningEffort
+                ? { reasoning_effort: this.config.reasoningEffort }
+                : {}),
             }),
             signal: controller.signal,
           });

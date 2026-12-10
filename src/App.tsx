@@ -89,7 +89,11 @@ async function runAsyncCreativeJob<TResult>(
   }
 
   const jobId = String(startJson.jobId);
-  const maxPollMs = 5 * 60 * 1000;
+  // Measured on a real 45s / 14-scene build: 10.0 minutes end to end
+  // (script 40s + 14 drawings 130s + score 35s + 14 SVG overlays 127s +
+  // critic 46s + 4-scene redraw 76s). The old 5-minute cap reported a finished
+  // job as "生成耗时过长". Keep this above the measured p100, not near it.
+  const maxPollMs = 15 * 60 * 1000;
   const startedAt = Date.now();
   let consecutiveErrors = 0;
 
