@@ -124,7 +124,7 @@ function LegacyApp() {
   const [redoStack, setRedoStack] = useState<VibeProject[]>([]);
 
   const [topicInput, setTopicInput] = useState<string>(project.topic);
-  const [verifiedFacts, setVerifiedFacts] = useState<string[]>(project.factsSummary);
+  const [researchFactNotes, setVerifiedFacts] = useState<string[]>(project.factsSummary);
   const [messages, setMessages] = useState<ChatMessage[]>(INITIAL_MESSAGES);
 
   const [mocks, setMocks] = useState<MockStyleOption[]>(DEMO_MOCK_STYLES);
@@ -391,13 +391,12 @@ function LegacyApp() {
     const matched = fixed.find((m) => m.themeId === project.themeId);
     if (matched) setSelectedMockId(matched.id);
     setStage('mock_styles');
-    showToast('info', '已加载 5 套固定风格母版（秒切零等待）');
+    showToast('info', '已载入旧版固定视觉参考；它只供比较，不会替代 AI 创作方向。');
   }, [project, topicInput, showToast]);
 
   const handleStageSwitch = useCallback(
     (nextStage: StudioStage) => {
       const allowed = canNavigateToStage(nextStage, {
-        manualSeatMode: SEAT_DRIVEN_MODE,
         hasCreativePreview: hasCreativePreviewLoaded,
         hasCompleteProject: hasCompleteProjectLoaded,
         currentStage: stage,
@@ -417,14 +416,10 @@ function LegacyApp() {
         showToast('info', unlockHint);
         return;
       }
-      if (nextStage === 'mock_styles' && !SEAT_DRIVEN_MODE) {
-        handleOpenFixedStyles();
-        return;
-      }
       setStage(nextStage);
       setIsPlaying(false);
     },
-    [handleOpenFixedStyles, hasCreativePreviewLoaded, hasCompleteProjectLoaded, showToast, stage]
+    [hasCreativePreviewLoaded, hasCompleteProjectLoaded, showToast, stage]
   );
 
   const handleSelectMockCard = useCallback(
@@ -761,7 +756,7 @@ function LegacyApp() {
           body: JSON.stringify({
             topic: topicInput || project.topic,
             selectedMock: mock,
-            factsSummary: verifiedFacts,
+            factsSummary: researchFactNotes,
             aspectRatio: project.aspectRatio,
             discussionSummary,
             targetDurationSec,
@@ -795,7 +790,7 @@ function LegacyApp() {
           pacingArc,
           etherealVocal: project.etherealVocal !== false,
           customBeatTimesSec: project.customBeatTimesSec,
-          factsSummary: Array.isArray(data.factsSummary) ? data.factsSummary : verifiedFacts,
+          factsSummary: Array.isArray(data.factsSummary) ? data.factsSummary : researchFactNotes,
           // Persist the chosen editorial kernel output instead of reducing it to a theme color.
           creativeSpec: {
             kind: 'creative-spec',
@@ -1234,7 +1229,7 @@ v.drawWireMesh(verts, edges, 0.45, v.t * 0.6, r * 0.92, p, v.accent, 1.8, 0.95);
           onClick={() => handleStageSwitch('mock_styles')}
           className={`px-2.5 py-1 rounded ${stage === 'mock_styles' ? 'bg-amber-500 text-slate-950 font-semibold' : 'text-slate-400'}`}
         >
-          2. 固定风格与配乐
+          2. 创作方向
         </button>
         <button
           type="button"

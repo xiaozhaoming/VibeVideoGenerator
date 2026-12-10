@@ -8,7 +8,6 @@ import {
   getDurationToleranceSec,
   fitSceneDurationsToTarget,
   quantizeScenesToBeatMap,
-  recommendSceneCountForDuration,
 } from './beatMap';
 import { getTotalDuration } from './layout';
 import type { VibeScene } from '../types/vibe';
@@ -37,16 +36,6 @@ test('duration tolerance follows user spec from 30s to 300s max', () => {
   // Clamping boundaries
   assert.equal(clampTargetDurationSec(10), 30);
   assert.equal(clampTargetDurationSec(600), 300);
-});
-
-test('recommendSceneCountForDuration scales scenes logically across 30s..300s', () => {
-  assert.equal(recommendSceneCountForDuration(30, 'classic-arc'), 6);
-  assert.ok(recommendSceneCountForDuration(60, 'classic-arc') >= 9);
-  assert.ok(recommendSceneCountForDuration(300, 'classic-arc') >= 16);
-  assert.ok(
-    recommendSceneCountForDuration(120, 'fast-kinetic') >
-      recommendSceneCountForDuration(120, 'steady-deep')
-  );
 });
 
 test('fitSceneDurationsToTarget preserves authored rhythm and supports dense, unbounded shot lists', () => {

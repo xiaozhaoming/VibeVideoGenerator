@@ -80,20 +80,20 @@ export function MockStyleGallery({
 
   return (
     <section
-      aria-label="固定视觉风格与配乐库"
+      aria-label="创作方向比较"
       className="flex-1 flex flex-col min-w-0 min-h-0 bg-[#0B0D12] overflow-y-auto p-4 lg:p-6 gap-5"
     >
       {/* Header row */}
       <div className="flex flex-wrap items-end justify-between gap-4 border-b border-white/10 pb-3.5">
         <div className="space-y-1">
           <div className="text-xs font-medium text-amber-400">
-            {seatDrivenMode ? '创作方案预览 · 先选内容方向，再试听音乐' : '步骤 2 · 视觉方向与配乐预览'}
+            {seatDrivenMode ? '创作方案预览 · 先选内容方向，再试听音乐' : '步骤 2 · 创作方向比较与预览'}
           </div>
           <h1 className="font-display text-xl lg:text-2xl font-bold text-slate-100">
-            {seatDrivenMode ? `为「${topic || '当前选题'}」比较创作方向` : `为「${topic || '当前选题'}」选择视觉风格与配乐`}
+            {seatDrivenMode ? `为「${topic || '当前选题'}」比较创作方向` : `为「${topic || '当前选题'}」比较创作方向`}
           </h1>
           <p className="text-xs text-slate-400">
-            {seatDrivenMode ? '比较不同核心观点、叙事方式和短动态样片；音乐可试听短 Demo。画幅可在此选择，也可成片后调整。' : '比较视觉方向和配乐 Demo（目标 ' + targetDurationSec + 's）。'}
+            {seatDrivenMode ? '比较不同核心观点、叙事方式和短动态样片；音乐可试听短 Demo。画幅可在此选择，也可成片后调整。' : '比较观点、叙事、视觉与声音表达（目标 ' + targetDurationSec + 's）。'}
           </p>
           {seatDrivenMode && (
             <p className="text-[11px] text-amber-200/90 leading-5">

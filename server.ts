@@ -446,7 +446,7 @@ async function startServer() {
 视觉方向：${selectedMock.visualDirection}
 开场创意：${selectedMock.hookConcept}
 讨论上下文：${discussionSummary}
-已核实事实：${factsSummary.join('；')}
+研究线索（可能含待核验内容）：${factsSummary.join('；')}
 目标画面比例：${aspectRatio}`,
         config: {
           thinkingConfig: { thinkingLevel: ThinkingLevel.MEDIUM },

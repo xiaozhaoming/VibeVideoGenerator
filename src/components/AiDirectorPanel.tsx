@@ -92,7 +92,7 @@ export function AiDirectorPanel({
           <div className="text-[11px] font-bold tracking-wide text-amber-200">创作向导 · 按顺序完成</div>
           {[
             { n: 1, title: '定选题与观点', detail: '输入主题 → 讨论观众价值、核心观点和事实', active: stage === 'discuss' },
-            { n: 2, title: '选创作方向', detail: '生成 3 个差异化方向 → 比较叙事、视觉与音乐 → 确认', active: stage === 'mock_styles' },
+            { n: 2, title: '选创作方向', detail: '按本次内容形成合适数量的方向 → 比较叙事、视觉与声音 → 确认', active: stage === 'mock_styles' },
             { n: 3, title: '编辑并导出', detail: '检查时间轴和每镜画面 → 修改不满意镜头 → 导出 MP4', active: stage === 'studio' },
           ].map((step) => (
             <div key={step.n} className={`flex items-start gap-2.5 rounded-lg px-2 py-2 ${step.active ? 'bg-amber-400/10 ring-1 ring-amber-300/20' : 'bg-black/10'}`}>
@@ -100,7 +100,7 @@ export function AiDirectorPanel({
               <div className="min-w-0"><div className={`text-xs font-semibold ${step.active ? 'text-amber-100' : 'text-slate-300'}`}>{step.title}{step.active ? ' · 当前' : ''}</div><p className="mt-0.5 text-[10px] leading-4 text-slate-500">{step.detail}</p></div>
             </div>
           ))}
-          <p className="text-[10px] leading-4 text-slate-400">{stage === 'discuss' ? '现在只需填写主题并发送；讨论完成后点击下方「第 2 步：生成 3 个创作方向」。' : stage === 'mock_styles' ? '在中间区域选定方向，再点击「确认方向并生成完整工程」。' : '拖动时间轴逐镜检查；点击镜头后输入修改意见，满意后导出。'}</p>
+          <p className="text-[10px] leading-4 text-slate-400">{stage === 'discuss' ? '现在只需填写主题并发送；讨论完成后点击下方「第 2 步：探索创作方向」。' : stage === 'mock_styles' ? '在中间区域选定方向，再点击「确认方向并生成完整工程」。' : '拖动时间轴逐镜检查；点击镜头后输入修改意见，满意后导出。'}</p>
         </div>
         <input
           id="project-topic-input"
@@ -147,7 +147,7 @@ export function AiDirectorPanel({
                   disabled={isBusy}
                   onClick={() => onChangeTargetDuration(preset.sec)}
                   aria-pressed={active}
-                  title={`目标 ${preset.label}（误差 ±${preset.toleranceSec}s，约 ${preset.recommendedScenes} 镜）`}
+                  title={`目标 ${preset.label}（交付时长误差 ±${preset.toleranceSec}s）`}
                   className={`py-1 rounded text-[11px] font-medium transition-colors whitespace-nowrap disabled:opacity-50 ${
                     active
                       ? 'bg-amber-500 text-slate-950 font-semibold'
@@ -188,7 +188,7 @@ export function AiDirectorPanel({
                 ? activeTaskLabel || '正在处理中...'
                 : stage === 'mock_styles'
                   ? '用 AI 刷新风格卡片钩子文案'
-                  : '第 2 步：生成 3 个创作方向'}
+                  : '第 2 步：探索创作方向'}
             </span>
           </button>
         </div>
