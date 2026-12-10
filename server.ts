@@ -10,8 +10,6 @@ import { resolveAiExecutionMode } from './server/hermesProvider.js';
 import {
   clampTargetDurationSec,
   getDurationToleranceSec,
-  quantizeScenesToBeatMap,
-  recommendSceneCountForDuration,
 } from './src/engine/beatMap.js';
 import type { PacingArc, VibeScene } from './src/types/vibe.js';
 import { createHermesRuntimeBridge, createHermesRuntimeRouter } from './server/hermesRuntimeRoutes.js';
@@ -254,7 +252,6 @@ async function startServer() {
 
       const safeDur = clampTargetDurationSec(targetDurationSec);
       const tolSec = getDurationToleranceSec(safeDur);
-      const recScenes = recommendSceneCountForDuration(safeDur, pacingArc);
 
       const ai = getAiClient('creative-director', 'creative_plan');
       const historyContext = history
@@ -264,7 +261,7 @@ async function startServer() {
 
       const response = await generateContentWithRetry(ai, {
         model: MODEL_NAME,
-        contents: `当前主题上下文：${currentTopic || '待确认'}\n当前目标成片规格：约 ${safeDur} 秒（允许 ±${tolSec}s 误差，建议 ${recScenes} 镜，节奏弧线 ${pacingArc}）\n历史对话：\n${historyContext}\n\n创作者最新输入：${message}`,
+        contents: `当前主题上下文：${currentTopic || '待确认'}\n当前目标成片规格：约 ${safeDur} 秒（允许 ±${tolSec}s 误差，节奏弧线 ${pacingArc}）\n历史对话：\n${historyContext}\n\n创作者最新输入：${message}`,
         config: {
           thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
           systemInstruction: skillRegistry.composeSystemPrompt(
@@ -286,13 +283,13 @@ async function startServer() {
                 description: 'True if topic is clear enough to proceed to styles & generation',
               },
               extractedTopic: { type: Type.STRING, description: 'Refined short topic title' },
-              verifiedFacts: {
+              factCandidates: {
                 type: Type.ARRAY,
                 items: { type: Type.STRING },
-                description: '3 to 4 verifiable facts with years/sources',
+                description: 'Potential factual leads for the later research stage; do not claim they are verified.',
               },
             },
-            required: ['reply', 'readyForMocks', 'extractedTopic', 'verifiedFacts'],
+            required: ['reply', 'readyForMocks', 'extractedTopic', 'factCandidates'],
           },
         },
       });
@@ -351,7 +348,7 @@ async function startServer() {
           thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
           systemInstruction: skillRegistry.composeSystemPrompt(
             'generate-mocks',
-            `你是视觉总导演。请输出 3 套真正不同的创作方向供比较，不是只换配色；镜头数量留待完整编导阶段依据内容确定。
+            `你是视觉总导演。请根据本次 Case 判断是否值得提供一个强方向，或多个真正不同的方向供比较；不要为了凑数量制造相似方案。镜头数量留待完整编导阶段依据内容确定。
 要求：
 1. themeId 仅是兼容旧版工作台的基础配色提示，不得用它定义创作风格、构图或视觉语法；每套方案必须从本次内容出发，形成实质不同的表达路径。
 2. 返回 editorialThesis（编辑观点）、audienceOutcome（观众收益）、narrativeApproach（叙事方法）、musicRationale（音乐理由）、visualDirection、hookConcept、headline（<=14字）、subline（<=22字）、eraLabel 与推荐 BPM。
@@ -363,8 +360,6 @@ async function startServer() {
             properties: {
               mocks: {
                 type: Type.ARRAY,
-                minItems: 3,
-                maxItems: 3,
                 items: {
                   type: Type.OBJECT,
                   properties: {
@@ -400,7 +395,7 @@ async function startServer() {
       const parsed = JSON.parse((response.text ?? '{"mocks":[]}').trim());
       res.json(parsed);
     } catch (err) {
-      handleApiError(res, err, '生成 3 套 Mock 风格失败');
+      handleApiError(res, err, '生成创作方向失败');
     }
   });
 
@@ -427,8 +422,6 @@ async function startServer() {
 
       const safeDur = clampTargetDurationSec(targetDurationSec);
       const tolSec = getDurationToleranceSec(safeDur);
-      const sceneCount = recommendSceneCountForDuration(safeDur, pacingArc);
-      const avgSceneSec = Number((safeDur / sceneCount).toFixed(1));
       const arcInstruction =
         pacingArc === 'auto'
           ? '自动节奏：按内容模型、信息密度、情绪目标和主视觉系统规划，不得机械套用固定六镜或统一高潮模板。'
@@ -460,7 +453,7 @@ async function startServer() {
           systemInstruction: skillRegistry.composeSystemPrompt(
             'generate-project',
             `你是本项目的创作总监与制作策划 Agent。请以创作目标、内容内核和观众收益为第一优先，完成可供后续制作的完整工程。你不是固定题材或视觉风格的模板执行器。
-编导先建立：目标观众与观看收益 → 编辑观点/核心问题 → 概念结构与论证顺序 → 具象映射及类比边界 → 叙事转折/证据/情绪落点 → Master Visual System 与声音策略。根据内容复杂度、信息密度、情绪变化和时长自主决定镜头数量、时长、角色与顺序；${sceneCount} 镜仅是节奏估算，不是目标/上下限/模板。严禁默认六镜或固定 hook/analogy/core/outro 顺序；允许增减、拆合镜头、长镜头与留白。总时长贴近 ${safeDur}s。
+编导先建立：目标观众与观看收益 → 编辑观点/核心问题 → 概念结构与论证顺序 → 具象映射及类比边界 → 叙事转折/证据/情绪落点 → Master Visual System 与声音策略。根据内容复杂度、信息密度、情绪变化和时长自主决定镜头数量、时长、角色与顺序；不预设镜头数量、平均镜头长度或固定镜头结构；严禁默认六镜或固定 hook/analogy/core/outro 顺序；允许增减、拆合镜头、长镜头与留白。总时长贴近 ${safeDur}s。
 音乐与声音应由本次内容、情绪、视觉事件和可用音频能力共同决定。不要假设固定 BPM、配器、人声或每镜卡点；对执行器无法实现的音乐要求，应明确标记能力缺口或请求其他音频资产。
 视觉表达应从内容语义推导。建立能够解释本作品的整体视觉系统，并允许每镜使用不同但连贯的表达方式；是否需要代码绘制、真实素材、动态图形、空间场景或其他媒介，由视觉 Agent 自主判断。不要默认 HUD、线框、粒子、推拉运镜或任何固定效果。
 文案应服务于当前作品的表达与可读性，长度和信息层级由实际内容、画幅和阅读情境决定。
@@ -487,18 +480,15 @@ ${DRAW_CODE_GUIDE}`
         scenes?: VibeScene[];
       };
       const effectiveBpm = Number(parsed.bpm) || selectedMock.recommendedBpm || 110;
-      const quantizedScenes = Array.isArray(parsed.scenes)
-        ? quantizeScenesToBeatMap(parsed.scenes, effectiveBpm, {
-            targetDurationSec: safeDur,
-            toleranceSec: tolSec,
-          })
-        : [];
+      // Keep model-authored shot timing. Musical-bar snapping is an explicit editor action,
+      // not an automatic creative-generation rule.
+      const scenes = Array.isArray(parsed.scenes) ? parsed.scenes : [];
       res.json({
         ...parsed,
         bpm: effectiveBpm,
         targetDurationSec: safeDur,
         pacingArc,
-        scenes: quantizedScenes,
+        scenes,
       });
     } catch (err) {
       handleApiError(res, err, '深加工生成完整视频工程失败');

@@ -48,7 +48,7 @@ const researchSchema = {
 const directionSchema = {
   type: O,
   properties: {
-    directions: { type: A, minItems: 3, maxItems: 3, items: { type: O, properties: {
+    directions: { type: A, items: { type: O, properties: {
       direction: { type: O, properties: {
         id: { type: S }, name: { type: S }, rationale: { type: S }, editorialThesis: { type: S },
         audienceOutcome: { type: S }, narrativeApproach: { type: S },
@@ -172,7 +172,7 @@ function validateResearchConcept(value: unknown): asserts value is { researchPac
     throw new Error('研究与概念架构输出不完整。');
   }
 }
-function validateDirections(value: unknown, minimumCount = 2): asserts value is { directions: CreativeDirectionProposal[] } {
+function validateDirections(value: unknown, minimumCount = 1): asserts value is { directions: CreativeDirectionProposal[] } {
   if (!isObject(value) || !Array.isArray(value.directions) || value.directions.length < minimumCount) throw new Error('至少需要 ' + minimumCount + ' 个创意方向进行比较。');
   for (let index = 0; index < value.directions.length; index++) {
     const candidate = value.directions[index];
@@ -323,7 +323,7 @@ export function createCreativeV3Router(options: CreativeV3RouteOptions): express
         options,
         'Brief：\n' + JSON.stringify(brief, null, 2) + '\nResearchPack：\n' + JSON.stringify(researchPack, null, 2) +
           '\nConceptArchitecture：\n' + JSON.stringify(conceptArchitecture, null, 2),
-        '你是跨媒介创意总监。输出 3 个真正不同的创作方向。差异必须体现在编辑观点、观众收益和叙事方法，不得只是换色。每个方向分别设计 VisualSpec 和 AudioSpec；二者不能互相推导，只能共同服务内容内核、情绪和节奏目标。VisualSpec描述构图、材质、排版、运动、摄影机、灯光和能力要求；AudioSpec描述流派、和声、音色、配器、情绪曲线、节奏、动机、拟音、人声、段落和混音目标。Grammar ID 均为开放字符串，不得限制在内置预设。当前真实可执行视觉能力包括 canvas-2d、typography、motion-2d、editorial-layout、vector-geometry、data-diagram；执行器为 renderer.editorial-canvas-2d 与 renderer.knowledge-diagram-2d。当前真实可执行音乐能力包括 procedural-synth、basic-harmonic-synthesis、envelope-automation、stereo-mix、synthesized-foley；执行器为 composer.procedural-web-audio。优先在不牺牲内容表达的前提下使用这些能力；若方向确实需要 3D/物理模拟、真实采样库、TTS/人声或 AI 音乐，必须把缺口写入 requiredCapabilities，不得冒称可执行。',
+        '你是跨媒介创意总监。根据本次 Case 判断应该提出一个有说服力的方向，还是多个真正不同的备选方向；只有在观点、受众收益或叙事路径有实质区别时才增加候选，不要为了凑数量制造重复方案。每个方向分别设计 VisualSpec 和 AudioSpec；二者不能互相推导，只能共同服务内容内核、情绪和节奏目标。只描述本次表达真正需要的视觉与音频属性，不需要的维度可以留空或不声明。Grammar ID 均为开放字符串，不得限制在内置预设。当前真实可执行视觉能力包括 canvas-2d、typography、motion-2d、editorial-layout、vector-geometry、data-diagram；执行器为 renderer.editorial-canvas-2d 与 renderer.knowledge-diagram-2d。当前真实可执行音乐能力包括 procedural-synth、basic-harmonic-synthesis、envelope-automation、stereo-mix、synthesized-foley；执行器为 composer.procedural-web-audio。优先在不牺牲内容表达的前提下使用这些能力；若方向确实需要 3D/物理模拟、真实采样库、TTS/人声或 AI 音乐，必须把缺口写入 requiredCapabilities，不得冒称可执行。',
         directionSchema,
         'creative-director', 'preview_directions',
       );

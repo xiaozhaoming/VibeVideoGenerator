@@ -54,8 +54,45 @@ export function getDurationToleranceSec(targetDurationSec: number): number {
   return Math.round(20 + ((sec - 180) / 120) * 10);
 }
 
-export function recommendSceneCountForDuration(
+/**
+ * Fit a content-authored shot list to the requested delivery duration without
+ * imposing a shot-count target or snapping cuts to musical bars. Relative timing
+ * is preserved when scaling is necessary; a list already within tolerance is
+ * left exactly as authored.
+ */
+export function fitSceneDurationsToTarget(
+  scenes: VibeScene[],
   targetDurationSec: number,
+  toleranceSec = getDurationToleranceSec(targetDurationSec)
+): VibeScene[] {
+  if (scenes.length === 0) return scenes;
+  const target = clampTargetDurationSec(targetDurationSec);
+  const validDurations = scenes.every(scene => Number.isFinite(scene.durationSec) && scene.durationSec > 0);
+  const weights = scenes.map(scene => Number.isFinite(scene.durationSec) && scene.durationSec > 0 ? scene.durationSec : 1);
+  const totalWeight = weights.reduce((sum, duration) => sum + duration, 0);
+  if (validDurations && totalWeight >= target - toleranceSec && totalWeight <= target + toleranceSec) return scenes;
+  const fitted: VibeScene[] = [];
+  let remainingDuration = target;
+  let remainingWeight = totalWeight;
+  const minimumStep = Math.min(0.000001, target / (scenes.length * 2));
+  for (let index = 0; index < scenes.length; index++) {
+    let durationSec: number;
+    if (index === scenes.length - 1) {
+      durationSec = remainingDuration;
+    } else {
+      const raw = remainingDuration * weights[index] / remainingWeight;
+      const rounded = Number(raw.toFixed(6));
+      const maxForCurrent = remainingDuration - minimumStep * (scenes.length - index - 1);
+      durationSec = Math.max(minimumStep, Math.min(maxForCurrent, rounded));
+      remainingDuration -= durationSec;
+      remainingWeight -= weights[index];
+    }
+    fitted.push({ ...scenes[index], durationSec: Number(durationSec.toFixed(6)) });
+  }
+  return fitted;
+}
+
+export function recommendSceneCountForDuration(  targetDurationSec: number,
   pacingArc: PacingArc = 'classic-arc'
 ): number {
   const sec = clampTargetDurationSec(targetDurationSec);

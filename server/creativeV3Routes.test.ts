@@ -110,7 +110,7 @@ test('V3 HTTP flow completes Brief → Directions → single approved Storyboard
         let response: unknown;
         if (params.contents.includes('方向视觉样片 Brief')) response = generatedPreviewStoryboard;
         else if (params.contents.includes('已确认 Direction')) response = generatedStoryboard;
-        else if (params.contents.includes('ConceptArchitecture')) response = { ...researchAndConcept, directions: proposals };
+        else if (params.contents.includes('ConceptArchitecture')) response = { ...researchAndConcept, directions: proposals.slice(0, 2) };
         else response = researchAndConcept;
         return { text: JSON.stringify(response) };
       },
@@ -145,7 +145,7 @@ test('V3 HTTP flow completes Brief → Directions → single approved Storyboard
     });
     assert.equal(directionsResponse.status, 200);
     const directionsPayload = await directionsResponse.json() as Record<string, any>;
-    assert.equal(directionsPayload.directions.length, 3);
+    assert.equal(directionsPayload.directions.length, 2);
 
     const previewResponse = await fetch(baseUrl + '/api/creative/v3/direction-preview', {
       method: 'POST', headers: { 'content-type': 'application/json' },

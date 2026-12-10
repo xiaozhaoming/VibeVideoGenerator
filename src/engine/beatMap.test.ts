@@ -6,6 +6,7 @@ import {
   detectOnsetBeatsFromSamples,
   getBeatPulseFromMap,
   getDurationToleranceSec,
+  fitSceneDurationsToTarget,
   quantizeScenesToBeatMap,
   recommendSceneCountForDuration,
 } from './beatMap';
@@ -48,7 +49,23 @@ test('recommendSceneCountForDuration scales scenes logically across 30s..300s', 
   );
 });
 
-test('quantizeScenesToBeatMap aligns scenes to musical bars within duration tolerance', () => {
+test('fitSceneDurationsToTarget preserves authored rhythm and supports dense, unbounded shot lists', () => {
+  const shortAndLong = [makeDummyScene('short', 1), makeDummyScene('long', 4)];
+  const scaled = fitSceneDurationsToTarget(shortAndLong, 30, 0);
+  assert.equal(scaled[0].durationSec, 6);
+  assert.equal(scaled[1].durationSec, 24);
+  assert.equal(getTotalDuration(scaled), 30);
+  const denseShots = Array.from({ length: 60 }, (_, index) => makeDummyScene('dense-' + index, 0.5));
+  const denseFitted = fitSceneDurationsToTarget(denseShots, 60, 0);
+  assert.equal(denseFitted.length, 60);
+  assert.equal(getTotalDuration(denseFitted), 60);
+  assert.ok(denseFitted.every(scene => scene.durationSec > 0 && scene.durationSec < 2));
+  const alreadyWithinTolerance = [makeDummyScene('a', 27), makeDummyScene('b', 29)];
+  const preserved = fitSceneDurationsToTarget(alreadyWithinTolerance, 60);
+  assert.deepEqual(preserved.map(scene => scene.durationSec), [27, 29]);
+});
+
+test('quantizeScenesToBeatMap aligns scenes to musical bars within duration tolerance when explicitly requested', () => {
   for (const targetSec of [30, 60, 120, 180, 300]) {
     const tol = getDurationToleranceSec(targetSec);
     const count = Math.max(6, Math.round(targetSec / 8));

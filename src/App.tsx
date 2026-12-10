@@ -27,9 +27,9 @@ import {
   STYLE_THEMES,
 } from './engine/presets';
 import {
+  fitSceneDurationsToTarget,
   getDurationToleranceSec,
   quantizeScenesToBeatMap,
-  recommendSceneCountForDuration,
 } from './engine/beatMap';
 import { getRecommendedAudioStyleForTheme } from './engine/audioStyles';
 import { parseSeatImport } from './engine/seatImport';
@@ -410,7 +410,7 @@ function LegacyApp() {
           nextStage === 'mock_styles'
             ? SEAT_DRIVEN_MODE
               ? '第 2 步还需要方案预览：请先在第 1 步导出创作需求单，交给 Hermes 生成后从右上角导入 JSON。'
-              : '第 2 步还需要方案预览：请先点击左侧「AI 定制 3 套方案」，或「秒开对比 5 套固定风格」。'
+              : '第 2 步还需要方案预览：请先点击左侧「AI 定制创作方向」，或导入已有创作方案。'
             : SEAT_DRIVEN_MODE
               ? '第 3 步还需要完整工程：请先在第 2 步确认方向并导出制作单，交给 Hermes 生成后导入 JSON。'
               : '第 3 步还需要完整工程：请先在第 2 步选定一个方案并确认生成成片。';
@@ -487,7 +487,7 @@ function LegacyApp() {
         });
         const data = await parseApiResponse<{
           extractedTopic?: string;
-          verifiedFacts?: string[];
+          factCandidates?: string[];
           reply?: string;
           readyForMocks?: boolean;
         }>(res, '对话请求失败');
@@ -495,17 +495,14 @@ function LegacyApp() {
         if (data.extractedTopic) {
           setTopicInput(data.extractedTopic);
         }
-        if (Array.isArray(data.verifiedFacts) && data.verifiedFacts.length > 0) {
-          setVerifiedFacts(data.verifiedFacts);
-        }
 
         const aiMsg: ChatMessage = {
           id: `a-${Date.now()}`,
           role: 'assistant',
-          content: data.reply || '已整理好切入角度与事实要点，可直接挑选固定风格或 AI 定制文案。',
+          content: data.reply || '已整理好切入角度与待研究线索，可以继续形成创作方向。',
           timestamp: Date.now(),
           suggestedAction: data.readyForMocks ? 'ready_for_mocks' : undefined,
-          facts: data.verifiedFacts,
+          facts: data.factCandidates,
         };
         setMessages((prev) => [...prev, aiMsg]);
         return 'AI 导演已完成策划推敲';
@@ -747,16 +744,15 @@ function LegacyApp() {
       .slice(-6)
       .map((m) => `${m.role}: ${m.content}`)
       .join('\n');
-    const plannedScenes = recommendSceneCountForDuration(targetDurationSec, pacingArc);
     const tolSec = getDurationToleranceSec(targetDurationSec);
 
     await runTrackedTask(
       'generate-project',
-      `正在按 Beat Map 生成约 ${targetDurationSec}s 成片（${plannedScenes} 镜）`,
+      `正在按创作方向编排约 ${targetDurationSec}s 内容`,
       [
-        `Step 1 · 拆解 ${plannedScenes} 镜无旁白叙事骨架`,
-        'Step 2 · 生成多乐器+空灵人声 Beat Map 节拍表',
-        'Step 3 · 3D 线框与矢量动画磁吸对齐音乐小节',
+        '根据选定方向完善内容结构与剧本',
+        '按叙事和信息表达需要决定镜头拆分与时长',
+        '为本次内容确定合适的视觉、声音和制作方式',
       ],
       async () => {
         const res = await fetch('/api/ai/generate-project', {
@@ -785,11 +781,7 @@ function LegacyApp() {
         }
 
         const effectiveBpm = Number(data.bpm) || mock.recommendedBpm || 110;
-        const nextScenes = quantizeScenesToBeatMap(rawScenes, effectiveBpm, {
-          targetDurationSec,
-          toleranceSec: tolSec,
-          customBeatTimesSec: project.customBeatTimesSec,
-        });
+        const nextScenes = fitSceneDurationsToTarget(rawScenes, targetDurationSec, tolSec);
 
         const nextProject: VibeProject = {
           id: `proj-${Date.now()}`,
@@ -841,7 +833,7 @@ function LegacyApp() {
           {
             id: `a-build-${Date.now()}`,
             role: 'assistant',
-            content: `已基于「${mock.name}」完成三步音画对齐，生成 ${nextProject.scenes.length} 镜成片（实测 ${actualTotal.toFixed(1)}s，符合 ${targetDurationSec}s ±${tolSec}s 规格）。点击时间轴任意镜头即可局部改稿或导出 MP4。`,
+            content: `已基于「${mock.name}」完成内容与镜头编排，生成 ${nextProject.scenes.length} 镜成片（实测 ${actualTotal.toFixed(1)}s，符合 ${targetDurationSec}s ±${tolSec}s 规格）。点击时间轴任意镜头即可局部改稿或导出 MP4。`,
             timestamp: Date.now(),
             suggestedAction: 'project_generated',
           },
@@ -1320,7 +1312,7 @@ v.drawWireMesh(verts, edges, 0.45, v.t * 0.6, r * 0.92, p, v.accent, 1.8, 0.95);
               {stage === 'discuss' && (
                 <div className="px-4 py-1.5 bg-amber-500/10 border-b border-amber-400/25 flex items-center justify-between gap-3 text-xs">
                   <span className="text-amber-200">
-                    第 1 步：先与 AI 导演确认主题、核心观点和事实。准备好后生成 3 套真正不同的创作方向。
+                    第 1 步：先与 AI 导演确认主题、核心观点和事实。准备好后根据本次内容形成合适数量的差异化创作方向。
                   </span>
                   <button
                     type="button"
@@ -1328,7 +1320,7 @@ v.drawWireMesh(verts, edges, 0.45, v.t * 0.6, r * 0.92, p, v.accent, 1.8, 0.95);
                     onClick={() => void handleGenerateMocks('')}
                     className="px-3 py-1 rounded bg-amber-500 hover:bg-amber-400 text-slate-950 font-semibold whitespace-nowrap shrink-0 disabled:opacity-45"
                   >
-                    下一步：生成 3 套方案
+                    下一步：探索创作方向
                   </button>
                 </div>
               )}
