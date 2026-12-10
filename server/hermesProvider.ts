@@ -236,7 +236,7 @@ function toRule(schema: JsonSchema | undefined): SchemaRule {
  * Verifies the reply has every required key with a compatible primitive type.
  * Deliberately shallow: it guards the UI contract, it is not a full validator.
  */
-export export function assertShape(value: unknown, schema: JsonSchema | undefined, path = 'root'): void {
+export function assertShape(value: unknown, schema: JsonSchema | undefined, path = 'root'): void {
   if (!schema) return;
   const rule = toRule(schema);
 
