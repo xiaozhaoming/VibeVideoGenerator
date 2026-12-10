@@ -81,6 +81,7 @@ export function CreativeV3Workbench({ onSwitchToLegacy }: Props) {
   const [audience, setAudience] = useState('对主题感兴趣、但没有专业背景的普通观众');
   const [outcome, setOutcome] = useState('让观众获得一个清晰、准确、能复述的理解');
   const [duration, setDuration] = useState(60);
+  const [shotDensity, setShotDensity] = useState<NonNullable<CreativeBrief['shotDensity']>>('adaptive');
   const [aspectRatio, setAspectRatio] = useState<CreativeBrief['aspectRatio']>('16:9');
   const [briefData, setBriefData] = useState<BriefResult | null>(null);
   const [directions, setDirections] = useState<CreativeDirectionProposal[]>([]);
@@ -316,7 +317,7 @@ export function CreativeV3Workbench({ onSwitchToLegacy }: Props) {
     if (!topic.trim()) { setError('先写下你真正想讲的主题。'); return; }
     setBusy(true); setBusyLabel('研究事实与搭建内容内核'); setError('');
     try {
-      const input = { topic: topic.trim(), audience, intendedOutcome: outcome, targetDurationSec: duration, aspectRatio };
+      const input = { topic: topic.trim(), audience, intendedOutcome: outcome, targetDurationSec: duration, shotDensity, aspectRatio };
       const result = await requestJson<BriefResult>('/api/creative/v3/brief', { brief: input });
       setBriefData(result);
       const directionResult = await requestJson<{ directions: CreativeDirectionProposal[] }>('/api/creative/v3/directions', result);
@@ -502,7 +503,7 @@ export function CreativeV3Workbench({ onSwitchToLegacy }: Props) {
                     <input value={outcome} onChange={event => setOutcome(event.target.value)} className="w-full rounded-xl border border-white/10 bg-[#0A0E15] px-4 py-3 text-sm outline-none focus:border-amber-400/50" />
                   </label>
                 </div>
-                <div className="grid gap-4 md:grid-cols-2">
+                <div className="grid gap-4 md:grid-cols-3">
                   <label className="block">
                     <span className="mb-2 block text-xs text-slate-400">目标时长</span>
                     <select value={duration} onChange={event => setDuration(Number(event.target.value))} className="w-full rounded-xl border border-white/10 bg-[#0A0E15] px-4 py-3 text-sm outline-none focus:border-amber-400/50">
@@ -514,6 +515,16 @@ export function CreativeV3Workbench({ onSwitchToLegacy }: Props) {
                     <select value={aspectRatio} onChange={event => setAspectRatio(event.target.value as CreativeBrief['aspectRatio'])} className="w-full rounded-xl border border-white/10 bg-[#0A0E15] px-4 py-3 text-sm outline-none focus:border-amber-400/50">
                       <option value="16:9">16:9 横屏</option><option value="9:16">9:16 竖屏</option><option value="3:4">3:4</option><option value="1:1">1:1 方形</option>
                     </select>
+                  </label>
+                  <label className="block">
+                    <span className="mb-2 block text-xs text-slate-400">镜头节奏 / 密度</span>
+                    <select value={shotDensity} onChange={event => setShotDensity(event.target.value as NonNullable<CreativeBrief['shotDensity']>)} className="w-full rounded-xl border border-white/10 bg-[#0A0E15] px-4 py-3 text-sm outline-none focus:border-amber-400/50">
+                      <option value="adaptive">内容自适应</option>
+                      <option value="balanced">舒展常规 · 约 2.5–5 秒/镜</option>
+                      <option value="dense">密集剪辑 · 约 1.2–2.5 秒/镜</option>
+                      <option value="very-dense">极密集短切 · 约 0.7–1.5 秒/镜</option>
+                    </select>
+                    <span className="mt-2 block text-[10px] leading-5 text-slate-500">这是节奏建议，不是镜头数上限。60 秒密集模式可参考约 24–50 镜，实际数量按内容决定。</span>
                   </label>
                 </div>
                 <button disabled={busy || !topic.trim()} onClick={() => void buildBrief()} className="inline-flex items-center gap-2 rounded-xl bg-amber-400 px-5 py-3 text-sm font-semibold text-slate-950 transition hover:bg-amber-300 disabled:cursor-not-allowed disabled:opacity-40">
