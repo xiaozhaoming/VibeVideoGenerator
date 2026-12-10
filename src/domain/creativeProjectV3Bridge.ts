@@ -136,7 +136,7 @@ export function synchronizeVibeProjectToCreativeProjectV3(
   const shots: Shot[] = vibeProject.scenes.map((scene, index) => {
     const previous = existing.get(scene.id);
     const intent = scene.visualIntent;
-    const annotations = { ...(previous?.annotations ?? {}), legacySceneRole: scene.role };
+    const annotations: Shot['annotations'] = { ...(previous?.annotations ?? {}), legacySceneRole: scene.role };
     if (scene.footnote?.trim()) annotations.sourceNote = scene.footnote;
     else delete annotations.sourceNote;
     return {
