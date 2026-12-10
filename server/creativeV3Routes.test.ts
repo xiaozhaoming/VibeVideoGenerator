@@ -132,11 +132,12 @@ test('V3 HTTP flow completes Brief → Directions → single approved Storyboard
   try {
     const briefResponse = await fetch(baseUrl + '/api/creative/v3/brief', {
       method: 'POST', headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ brief: { topic: 'Entropy and time', targetDurationSec: 10, aspectRatio: '16:9' } }),
+      body: JSON.stringify({ brief: { topic: 'Entropy and time', targetDurationSec: 10, aspectRatio: '16:9', shotDensity: 'dense' } }),
     });
     assert.equal(briefResponse.status, 200);
     const briefPayload = await briefResponse.json() as Record<string, any>;
     assert.equal(briefPayload.researchPack.facts[0].confidence, 'unverified');
+    assert.equal(briefPayload.brief.shotDensity, 'dense');
 
     const directionsResponse = await fetch(baseUrl + '/api/creative/v3/directions', {
       method: 'POST', headers: { 'content-type': 'application/json' },

@@ -86,3 +86,18 @@ test('rejects timeline duration drift from storyboard duration', () => {
   assert.equal(result.valid, false);
   assert.ok(result.issues.some(issue => issue.path === 'timeline.durationSec'));
 });
+
+
+test('shot density is optional, accepts supported preferences and rejects unknown values', () => {
+  const project = migrateVibeProjectToV3(legacyFixture);
+  assert.equal(validateCreativeProjectSpecV3(project).valid, true);
+
+  project.brief.shotDensity = 'very-dense';
+  assert.equal(validateCreativeProjectSpecV3(project).valid, true);
+
+  const invalid = structuredClone(project) as Record<string, any>;
+  invalid.brief.shotDensity = 'unlimited';
+  const result = validateCreativeProjectSpecV3(invalid);
+  assert.equal(result.valid, false);
+  assert.ok(result.issues.some(issue => issue.path === 'brief.shotDensity'));
+});

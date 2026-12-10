@@ -21,11 +21,15 @@ export interface CreativeProjectSpecV3 {
   legacy?: LegacyProvenance;
 }
 
+export type ShotDensity = 'adaptive' | 'balanced' | 'dense' | 'very-dense';
+
 export interface CreativeBrief {
   topic: string;
   audience: string;
   intendedOutcome: string;
   targetDurationSec: number;
+  /** Pacing guidance only; this does not impose a maximum shot count. */
+  shotDensity?: ShotDensity;
   platform?: string;
   aspectRatio: AspectRatio;
   constraints: string[];
@@ -268,6 +272,9 @@ export function validateCreativeProjectSpecV3(value: unknown): ContractValidatio
     stringAt(brief.audience, 'brief.audience');
     stringAt(brief.intendedOutcome, 'brief.intendedOutcome');
     positiveAt(brief.targetDurationSec, 'brief.targetDurationSec');
+    if (brief.shotDensity !== undefined && !['adaptive', 'balanced', 'dense', 'very-dense'].includes(brief.shotDensity)) {
+      issue('brief.shotDensity', 'Unsupported shot density preference.');
+    }
     if (!['16:9', '9:16', '3:4', '1:1'].includes(brief.aspectRatio)) issue('brief.aspectRatio', 'Unsupported local output aspect ratio.');
     if (!Array.isArray(brief.constraints) || !brief.constraints.every((item: unknown) => typeof item === 'string')) issue('brief.constraints', 'Must be an array of strings.');
   }

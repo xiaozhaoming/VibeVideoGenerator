@@ -33,6 +33,7 @@ async function main() {
       audience: '对科学和人文内容感兴趣的普通观众',
       intendedOutcome: '获得一个准确、可以复述的理解',
       targetDurationSec: duration,
+      shotDensity: process.env.V3_SHOT_DENSITY || 'adaptive',
       aspectRatio: '16:9',
       constraints: ['smoke-test'],
     },

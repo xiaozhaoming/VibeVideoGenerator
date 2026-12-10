@@ -126,13 +126,15 @@ function validateBrief(input: unknown): CreativeBrief {
   if (!topic) throw new Error('brief.topic 不能为空。');
   const duration = Number(input.targetDurationSec ?? 60);
   if (!Number.isFinite(duration) || duration < 5 || duration > 180) throw new Error('targetDurationSec 必须在 5–180 秒之间。');
+  const shotDensity = input.shotDensity === undefined ? 'adaptive' : String(input.shotDensity);
+  if (!['adaptive', 'balanced', 'dense', 'very-dense'].includes(shotDensity)) throw new Error('shotDensity 必须是 adaptive、balanced、dense 或 very-dense。');
   const aspectRatio = String(input.aspectRatio ?? '16:9');
   if (!['16:9', '9:16', '3:4', '1:1'].includes(aspectRatio)) throw new Error('当前已实现的输出比例为 16:9、9:16、3:4、1:1。');
   return {
     topic,
     audience: typeof input.audience === 'string' && input.audience.trim() ? input.audience.trim() : '由编导结合主题推断，并在策划中标注',
     intendedOutcome: typeof input.intendedOutcome === 'string' && input.intendedOutcome.trim() ? input.intendedOutcome.trim() : '帮助观众形成一个清晰、可复述的理解或感受',
-    targetDurationSec: duration, aspectRatio: aspectRatio as CreativeBrief['aspectRatio'],
+    targetDurationSec: duration, shotDensity: shotDensity as CreativeBrief['shotDensity'], aspectRatio: aspectRatio as CreativeBrief['aspectRatio'],
     platform: typeof input.platform === 'string' ? input.platform : undefined,
     constraints: Array.isArray(input.constraints) ? input.constraints.filter((item): item is string => typeof item === 'string') : [],
   };
@@ -156,7 +158,41 @@ function validateDirections(value: unknown, minimumCount = 2): asserts value is 
     }
   }
 }
-function validateStoryboard(value: unknown): asserts value is { title: string; storyboard: Storyboard } {
+
+function shotPacingGuidance(brief: CreativeBrief): string {
+  const density = brief.shotDensity ?? 'adaptive';
+  const settings: Record<NonNullable<CreativeBrief['shotDensity']>, { average: string; estimate: string; note: string }> = {
+    adaptive: {
+      average: '由内容自然决定，允许 2–5 秒甚至更长的镜头',
+      estimate: '不预设镜头数量',
+      note: '论证转折和视觉概念变化处拆镜；关键情绪、空间建立和复杂动作允许长镜头。',
+    },
+    balanced: {
+      average: '约 2.5–5 秒/镜头',
+      estimate: Math.ceil(brief.targetDurationSec / 5) + '–' + Math.ceil(brief.targetDurationSec / 2.5) + ' 镜左右',
+      note: '兼顾叙事舒展与视觉变化，不要为了凑数拆碎完整动作。',
+    },
+    dense: {
+      average: '约 1.2–2.5 秒/镜头',
+      estimate: Math.ceil(brief.targetDurationSec / 2.5) + '–' + Math.ceil(brief.targetDurationSec / 1.2) + ' 镜左右',
+      note: '适合快节奏知识短片、丰富视觉类比与多层素材切换；60 秒内容通常可达到几十镜。',
+    },
+    'very-dense': {
+      average: '约 0.7–1.5 秒/镜头',
+      estimate: Math.ceil(brief.targetDurationSec / 1.5) + '–' + Math.ceil(brief.targetDurationSec / 0.7) + ' 镜左右',
+      note: '高频短切；只有每个切点都带来新信息、构图或视觉动作时才使用，避免无意义闪切。',
+    },
+  };
+  const selected = settings[density];
+  return [
+    '镜头密度偏好：' + density,
+    '建议平均时长：' + selected.average,
+    '参考数量区间：' + selected.estimate,
+    selected.note,
+    '数量区间只是节奏指导，不是 shots 的 min/max 硬约束。不得为了凑数填充空镜或重复镜头；内容需要时允许超出区间，内容较少时也允许低于区间。最终镜头数量由有效信息单元、论证转折、视觉概念变化和情绪节拍决定。',
+  ].join('\\n');
+}
+\nfunction validateStoryboard(value: unknown): asserts value is { title: string; storyboard: Storyboard } {
   if (!isObject(value) || typeof value.title !== 'string' || !isObject(value.storyboard)
     || !Array.isArray(value.storyboard.shots) || value.storyboard.shots.length === 0) throw new Error('Storyboard 输出为空或不完整。');
 }
@@ -314,7 +350,7 @@ export function createCreativeV3Router(options: CreativeV3RouteOptions): express
         options,
         'Brief：\n' + JSON.stringify(brief, null, 2) + '\nResearchPack：\n' + JSON.stringify(researchPack, null, 2) +
           '\nConceptArchitecture：\n' + JSON.stringify(conceptArchitecture, null, 2) + '\n已确认 Direction：\n' + JSON.stringify(proposal, null, 2),
-        '你是电影与知识内容双栖总编导。根据已确认方向生成完整 storyboard。镜头数量由论证/叙事结构与信息密度决定，不设固定数目；允许长镜头、留白、非线性和多段结构。镜头时长总和接近目标秒数。每镜说明叙事目的、屏幕文字/旁白、视觉表达、visualIntent 和 audioCues。不要在 storyboard 阶段重新发明 Master Visual System 或 AudioSpec。旁白按题材决定，不作默认。转场与音乐 Cue 服务内容推进，不要机械卡点。',
+        '你是电影与知识内容双栖总编导。根据已确认方向生成完整 storyboard。镜头数量由论证/叙事结构与信息密度决定，不设固定上限或固定数量；允许几十个镜头，允许长镜头、留白、非线性和多段结构。\\n' + shotPacingGuidance(brief) + '\\n镜头时长总和接近目标秒数。每镜说明叙事目的、屏幕文字/旁白、视觉表达、visualIntent 和 audioCues。不要在 storyboard 阶段重新发明 Master Visual System 或 AudioSpec。旁白按题材决定，不作默认。转场与音乐 Cue 服务内容推进，不要机械卡点。',
         storyboardSchema,
       );
       validateStoryboard(output);

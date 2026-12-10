@@ -645,7 +645,7 @@ export function CreativeV3Workbench({ onSwitchToLegacy }: Props) {
               <p className="mt-3 text-[11px] text-amber-200/70">研究事实均标记为待核验；进入正式发布前应补充可靠来源并核实。</p>
             </div>
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <span className="text-xs text-slate-500">目标时长 {briefData.brief.targetDurationSec}s · {briefData.brief.aspectRatio}</span>
+              <span className="text-xs text-slate-500">目标时长 {briefData.brief.targetDurationSec}s · {briefData.brief.aspectRatio} · 镜头节奏 {({ adaptive: '内容自适应', balanced: '常规', dense: '密集', 'very-dense': '极密集' } as const)[briefData.brief.shotDensity ?? 'adaptive']}</span>
               <button disabled={busy || !selectedProposal} type="button" onClick={() => void buildProject()} className="inline-flex items-center gap-2 rounded-xl bg-amber-400 px-5 py-3 text-sm font-semibold text-slate-950 hover:bg-amber-300 disabled:opacity-40">
                 确认方向并生成动态分镜 <ArrowRight size={15}/>
               </button>
