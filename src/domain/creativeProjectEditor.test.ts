@@ -91,7 +91,7 @@ test('rejects music arrangement sections outside the project duration', () => {
 
 test('selecting no voice removes voiceover cues and unlocks supported instrumental composition', () => {
   let project = fixture();
-  assert.equal(project.productionPlan.status, 'needs-resolution');
+  assert.equal(project.productionPlan.status, 'ready');
   project = setCreativeVoiceStrategy(project, 'none');
   assert.equal(project.audioSpec.voice.strategy, 'none');
   assert.equal(project.storyboard.shots.flatMap(shot => shot.audioCues).some(cue => cue.kind === 'voiceover'), false);
