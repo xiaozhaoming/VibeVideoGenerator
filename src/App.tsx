@@ -1136,7 +1136,7 @@ function LegacyApp() {
         creativeVisualDescription: '根据本次创作方向，描述这个镜头需要表达的画面内容。',
       } : { eraLabel: `CHAPTER 0${project.scenes.length + 1} · MODEL` }),
       headline: '新镜头',
-      subline: project.creativeProjectV3 ? '补充这个镜头要传达的信息。' : '在右侧属性栏修改标题与 drawCode。'
+      subline: project.creativeProjectV3 ? '补充这个镜头要传达的信息。' : '在右侧属性栏修改标题与 drawCode。',
       highlightKeyword: '临界点',
       footnote: 'CUSTOM PROCEDURAL BLUEPRINT',
       hudMetricLabel: 'K-INDEX',
