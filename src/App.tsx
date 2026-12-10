@@ -508,6 +508,12 @@ export default function App() {
       setPlanError(null);
       setIsPlanning(true);
       setPipelineSignals([]);
+      if (!refinementFeedback) {
+        setResearchBrief(null);
+        setDirections([]);
+        setSelectedDirectionId(null);
+        setPlanNextActions([]);
+      }
 
       try {
         const result = await runAsyncCreativeJob<{
@@ -1265,14 +1271,12 @@ export default function App() {
         <IdeaBriefView
           topic={ideaTopic}
           targetDurationSec={targetDurationSec}
-          aspectRatio={briefAspectRatio}
           bgmAnalysis={bgmAnalysis}
           isBusy={isPlanning}
           hasSavedDraft={Boolean(savedDraft)}
           savedDraftTitle={savedDraft?.title}
           onChangeTopic={setIdeaTopic}
           onChangeDuration={setTargetDurationSec}
-          onChangeAspectRatio={setBriefAspectRatio}
           onUploadBgm={(file) => void handleUploadBgm(file)}
           onClearBgm={handleClearBgm}
           onStartPlan={() => void runPlanPipeline('')}

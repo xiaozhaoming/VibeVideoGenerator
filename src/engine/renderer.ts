@@ -247,10 +247,10 @@ export function renderProjectFrame(
     // Layer 0: High-Craft Cinema World Foundation (or 2.5D Custom Art Backdrop)
     renderCinemaWorldFoundation(ctx, project, state, scene, width, height, hasBespokeForeground);
 
-    // Layer 1: Open-World Rich Layered SVG Artwork (with 2.5D Ken Burns + gentle float)
+    // Layer 1: Open-World Rich Layered SVG Artwork (strictly clipped above subtitle zone)
     let renderedSvg = false;
     if (hasSvgArt && scene.svgCode) {
-      renderedSvg = renderSvgArtworkLayer(ctx, scene.svgCode, state, width, height);
+      renderedSvg = renderSvgArtworkLayer(ctx, scene.svgCode, state, width, height, scene.visualEvent);
     }
 
     // Layer 2: Bespoke Kinetic Canvas 2D Code Overlay (live motion, beams, counters, rigs)
@@ -413,8 +413,8 @@ function renderBespokeSceneCode(
     w,
     h,
     cx: w * 0.5,
-    cy: h * 0.43,
-    u: unit * 0.88,
+    cy: h * 0.36,
+    u: unit * 0.84,
     t: state.localTime,
     p: state.sceneProgress,
     beat: state.beatPulse * (scene.beatIntensity ?? 0.8),
@@ -424,6 +424,11 @@ function renderBespokeSceneCode(
   });
 
   ctx.save();
+  // Hard-clip bespoke drawCode above the lower-third subtitle zone so graphics never collide with text
+  const drawClipY = h * (isPortrait ? 0.63 : 0.645);
+  ctx.beginPath();
+  ctx.rect(0, 0, w, drawClipY);
+  ctx.clip();
   ctx.globalAlpha = state.sceneAlpha;
   try {
     compiledFn(ctx, helpers);
@@ -482,28 +487,48 @@ function renderCinemaTypography(
 
   const align: CanvasTextAlign = 'center';
   const textX = w * 0.5;
-  const textMaxW = safeBox.w * 0.88;
-  const headlineSize = Math.round(unit * 0.052);
-  const subSize = Math.max(13, Math.round(unit * 0.025));
+  const textMaxW = safeBox.w * 0.9;
+  const isPortrait = h > w * 1.1;
+  const subtitleCeilingY = h * (isPortrait ? 0.655 : 0.675);
+  const bottomMargin = unit * 0.042;
+  const maxSubtitleBlockH = Math.max(48, safeBox.y + safeBox.h - bottomMargin - subtitleCeilingY);
 
-  const headlineFont = isLight
-    ? `700 ${headlineSize}px "Noto Serif SC", "Songti SC", "Georgia", serif`
-    : `700 ${headlineSize}px "Plus Jakarta Sans", "PingFang SC", sans-serif`;
-  const subFont = `400 ${subSize}px "DM Sans", "PingFang SC", sans-serif`;
+  let headlineSize = Math.round(unit * (isPortrait ? 0.048 : 0.046));
+  let subSize = Math.max(13, Math.round(unit * 0.023));
+  const makeHeadlineFont = (sz: number) =>
+    isLight
+      ? `700 ${sz}px "Noto Serif SC", "Songti SC", "Georgia", serif`
+      : `700 ${sz}px "Plus Jakarta Sans", "PingFang SC", sans-serif`;
+  let headlineFont = makeHeadlineFont(headlineSize);
+  let subFont = `400 ${subSize}px "DM Sans", "PingFang SC", sans-serif`;
 
   ctx.font = headlineFont;
-  const headlineLines = wrapText(ctx, scene.headline, textMaxW).slice(0, 2);
+  let headlineLines = wrapText(ctx, scene.headline, textMaxW).slice(0, 2);
   const cleanSub = (scene.subline || '').trim();
   ctx.font = subFont;
-  const subLines = cleanSub ? wrapText(ctx, cleanSub, textMaxW * 0.92).slice(0, 1) : [];
+  let subLines = cleanSub ? wrapText(ctx, cleanSub, textMaxW * 0.92).slice(0, 1) : [];
 
-  const totalBlockH =
-    headlineLines.length * headlineSize * 1.24 +
-    (subLines.length > 0 ? subSize * 0.5 + subLines.length * subSize * 1.38 : 0);
+  let totalBlockH =
+    headlineLines.length * headlineSize * 1.22 +
+    (subLines.length > 0 ? subSize * 0.45 + subLines.length * subSize * 1.35 : 0);
 
-  const bottomMargin = unit * 0.055;
-  let y = safeBox.y + safeBox.h - bottomMargin - totalBlockH;
-  y = Math.max(safeBox.y + unit * 0.45, y);
+  // Dynamically scale down slightly if 2-line headline + subline would push above subtitleCeilingY
+  if (totalBlockH > maxSubtitleBlockH && headlineSize > 18) {
+    const shrink = Math.max(0.76, maxSubtitleBlockH / totalBlockH);
+    headlineSize = Math.max(18, Math.round(headlineSize * shrink));
+    subSize = Math.max(12, Math.round(subSize * shrink));
+    headlineFont = makeHeadlineFont(headlineSize);
+    subFont = `400 ${subSize}px "DM Sans", "PingFang SC", sans-serif`;
+    ctx.font = headlineFont;
+    headlineLines = wrapText(ctx, scene.headline, textMaxW).slice(0, 2);
+    ctx.font = subFont;
+    subLines = cleanSub ? wrapText(ctx, cleanSub, textMaxW * 0.92).slice(0, 1) : [];
+    totalBlockH =
+      headlineLines.length * headlineSize * 1.22 +
+      (subLines.length > 0 ? subSize * 0.45 + subLines.length * subSize * 1.35 : 0);
+  }
+
+  let y = Math.max(subtitleCeilingY, safeBox.y + safeBox.h - bottomMargin - totalBlockH);
 
   // Main Conversational Relay Line
   ctx.save();

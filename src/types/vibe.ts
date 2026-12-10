@@ -208,6 +208,14 @@ export interface ResearchModelBoundary {
   boundary: string;
 }
 
+export interface NarrativeBridge {
+  humanHook: string;
+  coreMetaphor: string;
+  emotionalArc: string;
+  plainLanguageNotes: string[];
+  storyboardContract: string;
+}
+
 export interface ResearchBrief {
   topic: string;
   summary: string;
@@ -217,6 +225,7 @@ export interface ResearchBrief {
   visualAnchors: string[];
   sources: ResearchSource[];
   grounded: boolean;
+  narrativeBridge?: NarrativeBridge;
 }
 
 export interface CreativeDirection {
@@ -248,6 +257,7 @@ export interface NextActionChip {
 export interface PipelineSignalEvent {
   phase:
     | 'research'
+    | 'storyteller'
     | 'director'
     | 'cross_check'
     | 'world'

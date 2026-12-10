@@ -667,6 +667,72 @@ ${PROCEDURAL_DRAW_GUIDE}`
     }
   });
 
+  // 4E. LLM Dynamic Random Topic Inspiration Generator (Step 1)
+  app.post('/api/ai/inspire-topics', async (req, res) => {
+    try {
+      const { excludeLabels = [] } = (req.body ?? {}) as { excludeLabels?: string[] };
+      const ai = createGeminiClient();
+      const tier = CREATIVE_MODEL_TIERS.fast_chat;
+      const avoidLine =
+        Array.isArray(excludeLabels) && excludeLabels.length > 0
+          ? `\n请避免重复以下刚展示过的选题：${excludeLabels.slice(0, 12).join('、')}`
+          : '';
+
+      const response = await generateContentWithRetry(ai, {
+        model: tier.model,
+        contents: `请随机生成 4 个风格迥异、反常识、极适合做成 1 分钟爆款视觉科普/人文短片的选题（分别覆盖：生活物理或自然现象、心理学或人际关系、商业或历史冷知识、科技或认知哲学）。${avoidLine}
+要求：
+1. label 控制在 6~11 个汉字，像好玩的短视频标题标签；
+2. prompt 是一句完整的引导提问（16~38 个汉字），具体有画面感、通俗易懂，不含学术黑话；
+3. 严禁重复老套选题（如不要老是写雪花或富兰克林效应）。`,
+        config: {
+          thinkingConfig: { thinkingLevel: tier.thinkingLevel },
+          systemInstruction:
+            '你是高赞人文科普视觉短视频选题策划编辑，擅长用日常小切口引出让人拍案叫绝的跨学科洞察。只输出合法 JSON。',
+          responseMimeType: 'application/json',
+          responseSchema: {
+            type: Type.OBJECT,
+            properties: {
+              topics: {
+                type: Type.ARRAY,
+                items: {
+                  type: Type.OBJECT,
+                  properties: {
+                    label: { type: Type.STRING },
+                    prompt: { type: Type.STRING },
+                  },
+                  required: ['label', 'prompt'],
+                },
+              },
+            },
+            required: ['topics'],
+          },
+        },
+      });
+
+      const parsed = parseJsonLenient<{
+        topics?: Array<{ label?: string; prompt?: string }>;
+      }>(response.text, {});
+      const topics = (parsed.topics ?? [])
+        .filter((t) => typeof t?.label === 'string' && typeof t?.prompt === 'string')
+        .map((t) => ({
+          label: t.label!.trim().slice(0, 16),
+          prompt: t.prompt!.trim().slice(0, 80),
+        }))
+        .filter((t) => t.label && t.prompt)
+        .slice(0, 4);
+
+      if (topics.length === 0) {
+        res.status(502).json({ error: '未能生成有效灵感，请重试' });
+        return;
+      }
+
+      res.json({ topics });
+    } catch (err) {
+      handleApiError(res, err, '随机生成灵感失败，请稍后重试');
+    }
+  });
+
   // 5. Generate Platform Publish Package
   app.post('/api/ai/publish-pack', async (req, res) => {
     try {

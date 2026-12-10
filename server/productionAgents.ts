@@ -56,13 +56,13 @@ export const BESPOKE_SVG_ART_GUIDE = `
 5. **明暗摄影棚色板严格适配**：
    - 暗夜电影/工业蓝图棚（\`isLight=false\`）：主结构用深琉璃蓝/玄墨灰（\`#0F172A\` / \`#1E293B\` / \`#334155\`）配透光高光边，主发光色用暖金（\`#F5C451\` / \`#FBBF24\`）、冰青（\`#38BDF8\` / \`#7DD3FC\`）、琥珀橙（\`#FB923C\`）与象牙白（\`#F8FAFC\`），高对比且克制高级。
    - 暖白宣纸摄影棚（\`isLight=true\`）：主线条与剪影用温润炭墨（\`#1C1917\` / \`#292524\` / \`#44403C\`），辅以朱砂陶红（\`#B45309\` / \`#C2410C\`）、靛蓝（\`#1E3A5F\`）与低饱和水彩晕染（\`opacity="0.22~0.85"\`）。
-6. **构图安全与严禁重复字幕**：主体集中在 \`x: 70..730, y: 40..570\`；严禁把底部主字幕 \`headline\` 抄写进 SVG！最多可放 1～2 个极简数据/年代锚点（如 \`"0.002 g"\`、\`"1956"\`、\`"30 吨"\`），字体清晰克制。严禁任何 \`<script>\`、事件属性、\`<foreignObject>\` 或外链图片。`;
+6. **构图安全与严禁重复字幕**：主体集中在 \`x: 70..730, y: 35..540\`（底部留白保护字幕区）；严禁把底部主字幕 \`headline\` 抄写进 SVG！最多可放 1～2 个极简数据/年代锚点（如 \`"0.002 g"\`、\`"1956"\`、\`"30 吨"\`），字体清晰克制。优先画具象结构图解、剖面图、比例尺对比、人物故事场景，严禁用空洞抽象粒子糊弄！严禁任何 \`<script>\`、事件属性、\`<foreignObject>\` 或外链图片。`;
 
 export const BESPOKE_DRAW_CODE_GUIDE = `
 【Canvas 2D 动态叠层代码规范（与分层 SVG 协同演出，专注“活起来的电影动效”！）】
 你编写的是叠加在「电影摄影棚底座 + 分层 SVG 主画稿」之上的 JavaScript 动态层（直接接收 \`ctx\` 和 \`v\`，不要写 function 外壳）：
 可用工具 \`v\`：
-- 画布坐标：\`v.w\`, \`v.h\`, \`v.cx\` (=w*0.5), \`v.cy\` (=h*0.43), \`v.u\` (短边参考尺), \`v.t\` (秒), \`v.p\` (0..1进场进度), \`v.beat\` (0..1节拍脉冲), \`v.isPortrait\`, \`v.isLight\`
+- 画布坐标：\`v.w\`, \`v.h\`, \`v.cx\` (=w*0.5), \`v.cy\` (=h*0.36), \`v.u\` (短边参考尺), \`v.t\` (秒), \`v.p\` (0..1进场进度), \`v.beat\` (0..1节拍脉冲), \`v.isPortrait\`, \`v.isLight\`
 - 自适应高对比色：\`v.ink\`, \`v.muted\`, \`v.accent\`, \`v.secondary\`, \`v.hexAlpha(hex, a)\`
 - 数学：\`v.ease(x)\`, \`v.easeInOut(x)\`, \`v.clamp(x)\`, \`v.lerp(a,b,f)\`, \`v.rng(seed)\`
 - 动效与信息标注工具：
@@ -73,12 +73,12 @@ export const BESPOKE_DRAW_CODE_GUIDE = `
   - \`v.drawProgressBar(x, y, width, height, frac, color, label)\`：动态增长对比条
   - \`v.drawCircleArc(x, y, r, startAngle, endAngle, prog, color, lineWidth, alpha)\`：脉冲光环/扫描弧
   - \`v.drawTicks(x, y, r, count, tickLen, angleOffset, color, alpha)\`：精密仪表刻度
-  - \`v.drawText(text, x, y, size, color, align, weight, mono)\`：简洁数字/指标文字（注意：\`y\` 严禁超过 \`v.h * 0.66\`）
+  - \`v.drawText(text, x, y, size, color, align, weight, mono)\`：简洁数字/指标文字（注意：\`y\` 严禁超过 \`v.h * 0.60\`）
   - 当镜头核心是「动态行走/递物品/对话互动的人物剧情」且 SVG 负责环境/建筑背景时，也可调用 \`v.drawCharacter({ role, pose, mood, prop, x, y, scale, facing, coatColor, alpha })\`、\`v.drawCrowd(...)\`、\`v.drawSpeechBubble(...)\` 让人物在场景中生动演出！
 
 【协同铁律】
-1. **克制协同，不遮挡 SVG 主视觉**：因为这一镜已经有精美的 \`svgCode\` 主画稿居中展示，\`drawCode\` 应该专注做好【动态粒子/飘雪/光斑、流动的轨迹脉冲、边缘精密数据标签 \`drawPillTag\`、随 \`v.beat\` 脉动的光学辉光】——绝不要在画布正中央糊上一堆杂乱粗线把 SVG 盖死！
-2. **构图安全区**：所有绘制严格控制在 \`y: v.h * 0.08\` 到 \`v.h * 0.66\` 之间，\`v.h * 0.69\` 以下绝对留空给底部字幕；**严禁用 \`v.drawText\` 重复绘制底部主标题 \`headline\`**。
+1. **克制协同，不遮挡 SVG 主视觉**：因为这一镜已经有精美的 \`svgCode\` 主画稿居中展示，\`drawCode\` 应该专注做好【流动的轨迹脉冲、边缘精密数据标签 \`drawPillTag\`、动态对比进度条、随 \`v.beat\` 脉动的光学辉光】——绝不要在画布正中央糊上一堆杂乱粒子或粗线把 SVG 盖死！
+2. **构图安全区（硬裁剪保护）**：所有绘制严格控制在 \`y: v.h * 0.06\` 到 \`v.h * 0.60\` 之间，\`v.h * 0.63\` 以下已被渲染器硬裁剪并专属留给底部字幕；**严禁用 \`v.drawText\` 重复绘制底部主标题 \`headline\`**。
 3. **明暗自适应**：严禁写死 \`#FFFFFF\` 或 \`#000000\`，一律使用 \`v.ink\` / \`v.accent\` / \`v.secondary\` / \`v.muted\`。
 4. **轻量丝滑**：控制在 12~26 行干净纯 JS，禁止访问 window/document/fetch/eval。`;
 
@@ -246,13 +246,26 @@ export async function authorBespokeDrawCodeForScenes(params: {
   ai: GoogleGenAI;
   topic: string;
   visualWorld: VisualWorldId;
+  visualMotif?: string;
   visualMetaphor: string;
+  storyboardContract?: string;
   aspectRatio: AspectRatio;
   isLight: boolean;
   scenes: VibeScene[];
   emit: SignalEmitter;
 }): Promise<VibeScene[]> {
-  const { ai, topic, visualWorld, visualMetaphor, aspectRatio, isLight, scenes, emit } = params;
+  const {
+    ai,
+    topic,
+    visualWorld,
+    visualMotif,
+    visualMetaphor,
+    storyboardContract,
+    aspectRatio,
+    isLight,
+    scenes,
+    emit,
+  } = params;
   const tStart = Date.now();
   const tier = CREATIVE_MODEL_TIERS.production_build;
 
@@ -260,7 +273,7 @@ export async function authorBespokeDrawCodeForScenes(params: {
     phase: 'code',
     status: 'running',
     label: `Art & Coding Agent 正在为全部 ${scenes.length} 镜并行精绘开放世界分层 SVG 与动态层`,
-    detail: '结合 3D/光学摄影棚底座，逐镜构建高精细度渐变光影 SVG 原画与实时动画层...',
+    detail: '结合摄影棚美学与分镜契约，逐镜构建高精细度渐变光影 SVG 原画与安全区动态层...',
   });
 
   // Split into clean 4-5 scene batches and execute with bounded concurrency (2) to avoid Free Tier 503 spikes
@@ -283,8 +296,8 @@ export async function authorBespokeDrawCodeForScenes(params: {
     const resp = await generateContentWithRetry(ai, {
       model: tier.model,
       contents: `选题：${topic}
-摄影棚美学底座：${visualWorld}（${isLight ? '暖白宣纸浅色背景 isLight=true，请用炭墨/朱砂/靛蓝水彩风' : '深邃 3D/光学暗夜摄影棚 isLight=false，请用透光玻璃蓝/暖金/冰青辉光风'}，画幅 ${aspectRatio}）
-全片视觉主意象：${visualMetaphor}
+摄影棚美学底座：${visualWorld}${visualMotif ? ` · 主母题：${visualMotif}` : ''}（${isLight ? '暖白宣纸浅色背景 isLight=true，请用炭墨/朱砂/靛蓝水彩风' : '深邃暗夜/蓝图光学摄影棚 isLight=false，请用透光玻璃蓝/暖金/冰青辉光风'}，画幅 ${aspectRatio}）
+全片视觉主意象：${visualMetaphor}${storyboardContract ? `\n全局视觉与分镜契约（务必全片一致遵守）：${storyboardContract}` : ''}
 
 请为以下 ${batch.length} 个分镜逐一创作：
 1. \`svgCode\`：开放世界高精细度透明底分层 SVG 主画稿（带 <defs> 渐变与 glow 滤镜、12~26 个结构图层，把这一镜台词里的具体世界、物体、建筑、自然现象或人物瞬间精细画出来！）
@@ -505,13 +518,39 @@ ${BESPOKE_DRAW_CODE_GUIDE}
   let criticRewrittenCount = 0;
   let criticSummary = '全部镜头的分层 SVG 原画与动态层均与台词语义强匹配';
 
+  const summarizeSvgBodyForCritic = (rawSvg: string | undefined): string => {
+    if (!rawSvg) return '(空)';
+    const withoutDefs = rawSvg.replace(/<defs\b[^>]*>[\s\S]*?<\/defs>/gi, ' ');
+    const texts = Array.from(withoutDefs.matchAll(/<text\b[^>]*>([^<]+)<\/text>/gi))
+      .map((m) => m[1].trim())
+      .filter(Boolean)
+      .slice(0, 6);
+    const ids = Array.from(
+      withoutDefs.matchAll(/(?:id|aria-label)=["']([^"']+)["']/gi)
+    )
+      .map((m) => m[1].trim())
+      .filter((id) => !/^(glow|grad|bg|clip)/i.test(id))
+      .slice(0, 8);
+    const bodyPreview = withoutDefs
+      .replace(/<svg\b[^>]*>/i, '')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .slice(0, 260);
+    const parts = [
+      texts.length > 0 ? `标注文字:[${texts.join('/')}]` : '',
+      ids.length > 0 ? `图层ID:[${ids.join(',')}]` : '',
+      `主体结构:${bodyPreview}`,
+    ].filter(Boolean);
+    return parts.join(' | ');
+  };
+
   try {
     const auditDigest = workingScenes
       .map((s, idx) => {
         const svgCheck = sanitizeAndValidateSvg(s.svgCode);
-        const svgPreview = (s.svgCode || '').replace(/\s+/g, ' ').slice(0, 220);
-        const codeSnippet = (s.drawCode || '').replace(/\s+/g, ' ').slice(0, 140);
-        return `#${idx} 台词:「${s.headline}」 | 意图:${s.visualBrief || '无'} | SVG图元数:${svgCheck.shapeCount}(渐变:${svgCheck.hasDefsOrGradients}) | SVG摘要:${svgPreview || '(空)'} | 动态层:${codeSnippet || '(空)'}`;
+        const svgSummary = summarizeSvgBodyForCritic(s.svgCode);
+        const codeSnippet = (s.drawCode || '').replace(/\s+/g, ' ').slice(0, 160);
+        return `#${idx} 台词:「${s.headline}」 | 意图:${s.visualBrief || '无'} | SVG图元数:${svgCheck.shapeCount}(渐变:${svgCheck.hasDefsOrGradients}) | ${svgSummary} | 动态层:${codeSnippet || '(空)'}`;
       })
       .join('\n');
 

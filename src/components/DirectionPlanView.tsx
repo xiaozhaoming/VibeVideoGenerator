@@ -196,11 +196,11 @@ export function DirectionPlanView({
                 </button>
                 <span aria-hidden="true">·</span>
                 <span className="font-mono-tabular">
-                  {targetDurationSec}秒 · {aspectRatio}
+                  目标 {targetDurationSec} 秒
                 </span>
               </div>
               <h1 className="font-display text-xl md:text-2xl font-bold text-slate-100 truncate">
-                {researchBrief?.topic || topic}
+                {isPlanning ? (topic || researchBrief?.topic) : (researchBrief?.topic || topic)}
               </h1>
             </div>
           </div>
@@ -338,6 +338,27 @@ export function DirectionPlanView({
 
               {showResearch && (
                 <div className="px-4 pb-4 pt-2 border-t border-white/[0.08] grid grid-cols-1 md:grid-cols-2 gap-5 text-xs">
+                  {researchBrief.narrativeBridge && (
+                    <div className="md:col-span-2 rounded-lg bg-amber-500/[0.06] border border-amber-400/20 p-3 space-y-2">
+                      <div className="text-[11px] font-semibold text-amber-300 uppercase tracking-wider">
+                        人文科普叙事桥（Storyteller 转译）
+                      </div>
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-slate-200 leading-relaxed">
+                        <div>
+                          <span className="text-slate-400">共情切口：</span>
+                          {researchBrief.narrativeBridge.humanHook}
+                        </div>
+                        <div>
+                          <span className="text-slate-400">通俗核心类比：</span>
+                          {researchBrief.narrativeBridge.coreMetaphor}
+                        </div>
+                        <div className="md:col-span-2">
+                          <span className="text-slate-400">情感与故事弧线：</span>
+                          {researchBrief.narrativeBridge.emotionalArc}
+                        </div>
+                      </div>
+                    </div>
+                  )}
                   <div className="space-y-2.5">
                     <div className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider">
                       已核查事实与可视化锚点
