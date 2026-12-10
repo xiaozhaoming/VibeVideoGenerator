@@ -93,6 +93,7 @@ export function CreativeV3Workbench({ onSwitchToLegacy }: Props) {
   const [previewTime, setPreviewTime] = useState(0);
   const [isPreviewPlaying, setIsPreviewPlaying] = useState(false);
   const [audioState, setAudioState] = useState<'idle' | 'generating' | 'playing' | 'stopped'>('idle');
+  const [previewingDirectionId, setPreviewingDirectionId] = useState('');
   const [selectedShotId, setSelectedShotId] = useState('');
   const [exporting, setExporting] = useState(false);
   const [exportProgress, setExportProgress] = useState<CreativeExportProgress | null>(null);
@@ -214,6 +215,45 @@ export function CreativeV3Workbench({ onSwitchToLegacy }: Props) {
     try { audioSourceRef.current?.stop(); } catch { /* source may have ended */ }
     audioSourceRef.current = null;
     setAudioState('stopped');
+  };
+
+  const previewDirectionMusic = async (proposal: CreativeDirectionProposal) => {
+    setAudioState('generating');
+    setPreviewingDirectionId(proposal.direction.id);
+    setError('');
+    try {
+      const registries = createProductionRegistries();
+      const resolution = registries.composers.resolve(
+        proposal.audioSpec.requiredCapabilities,
+        proposal.audioSpec.preferredComposerIds,
+      );
+      if (resolution.status !== 'matched' || !resolution.adapter) {
+        throw new Error('这套音乐方案需要当前机器没有的能力：' + resolution.requiredCapabilities.join('、'));
+      }
+      const buffer = await resolution.adapter.compose({
+        audioSpec: proposal.audioSpec,
+        durationSec: briefData?.brief.targetDurationSec ?? duration,
+      });
+      const context = audioContextRef.current ?? new AudioContext();
+      audioContextRef.current = context;
+      if (context.state === 'suspended') await context.resume();
+      try { audioSourceRef.current?.stop(); } catch { /* previous source may have ended */ }
+      const source = context.createBufferSource();
+      source.buffer = buffer;
+      source.connect(context.destination);
+      source.onended = () => {
+        if (audioSourceRef.current === source) {
+          audioSourceRef.current = null;
+          setAudioState('stopped');
+        }
+      };
+      source.start();
+      audioSourceRef.current = source;
+      setAudioState('playing');
+    } catch (cause) {
+      setAudioState('idle');
+      setError(cause instanceof Error ? cause.message : '方向音乐试听失败。');
+    }
   };
 
   const generateAndPlayAudio = async () => {
@@ -480,7 +520,8 @@ export function CreativeV3Workbench({ onSwitchToLegacy }: Props) {
               {directions.map((item,index) => {
                 const selected = item.direction.id === selectedDirectionId;
                 return (
-                  <button key={item.direction.id} type="button" onClick={() => setSelectedDirectionId(item.direction.id)} className={`rounded-2xl border p-5 text-left transition ${selected ? 'border-amber-400/70 bg-amber-400/[0.07] shadow-lg shadow-amber-950/20' : 'border-white/10 bg-[#111722] hover:border-white/25'}`}>
+                  <div key={item.direction.id} className="space-y-2">
+                    <button type="button" onClick={() => setSelectedDirectionId(item.direction.id)} className={`w-full rounded-2xl border p-5 text-left transition ${selected ? 'border-amber-400/70 bg-amber-400/[0.07] shadow-lg shadow-amber-950/20' : 'border-white/10 bg-[#111722] hover:border-white/25'}`}>
                     <div className="flex items-center justify-between">
                       <span className="text-[10px] uppercase tracking-[0.18em] text-slate-500">DIRECTION 0{index+1}</span>
                       <span className={`flex h-5 w-5 items-center justify-center rounded-full border ${selected ? 'border-amber-300 bg-amber-300 text-slate-950' : 'border-white/20 text-transparent'}`}><Check size={12}/></span>
@@ -493,7 +534,14 @@ export function CreativeV3Workbench({ onSwitchToLegacy }: Props) {
                       <div className="mt-3 text-[10px] uppercase tracking-wide text-slate-500">NARRATIVE APPROACH</div>
                       <p className="mt-1 text-xs leading-5 text-slate-400">{item.direction.narrativeApproach}</p>
                     </div>
-                  </button>
+                    </button>
+                    <div className="flex items-center justify-between gap-2 px-1">
+                      <span className="text-[10px] text-slate-500">{item.audioSpec.grammar.id}</span>
+                      <button type="button" disabled={audioState === 'generating'} onClick={() => void previewDirectionMusic(item)} className="rounded-lg border border-violet-300/20 px-3 py-2 text-[11px] text-violet-200 hover:bg-violet-300/5 disabled:opacity-40">
+                        {audioState === 'generating' && previewingDirectionId === item.direction.id ? '正在生成…' : audioState === 'playing' && previewingDirectionId === item.direction.id ? '重新试听这套音乐' : '试听音乐草稿'}
+                      </button>
+                    </div>
+                  </div>
                 );
               })}
             </div>
