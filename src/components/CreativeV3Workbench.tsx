@@ -41,9 +41,19 @@ async function requestJson<T>(url: string, body: unknown): Promise<T> {
 function loadSavedProject(): CreativeProjectSpecV3 | null {
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw);
-    return validateCreativeProjectSpecV3(parsed).valid ? parsed as CreativeProjectSpecV3 : null;
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (validateCreativeProjectSpecV3(parsed).valid) return parsed as CreativeProjectSpecV3;
+    }
+    // Preserve the original V1/V2 storage while presenting the project through the V3 migration boundary.
+    const legacyRaw = window.localStorage.getItem('vibeframe_project_v2');
+    if (legacyRaw) {
+      const legacy = JSON.parse(legacyRaw) as VibeProject;
+      if (legacy && typeof legacy.id === 'string' && Array.isArray(legacy.scenes) && legacy.scenes.length > 0) {
+        return migrateVibeProjectToV3(legacy);
+      }
+    }
+    return null;
   } catch { return null; }
 }
 
