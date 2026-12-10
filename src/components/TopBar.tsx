@@ -16,10 +16,31 @@ interface TopBarProps {
   seatDrivenMode?: boolean;
 }
 
-const WORKFLOW_STEPS: Array<{ value: StudioStage; title: string; compact: string }> = [
-  { value: 'discuss', title: '选题与内容策划', compact: '选题策划' },
-  { value: 'mock_styles', title: '方案预览与确认', compact: '方案确认' },
-  { value: 'studio', title: '工程编辑与成片', compact: '编辑成片' },
+const WORKFLOW_STEPS: Array<{
+  value: StudioStage;
+  title: string;
+  compact: string;
+  /** One imperative sentence: what the user actually does in this step. */
+  action: string;
+}> = [
+  {
+    value: 'discuss',
+    title: '选题与内容策划',
+    compact: '选题策划',
+    action: '输入主题 → 与 AI 导演核对事实 → 生成 3 套方案',
+  },
+  {
+    value: 'mock_styles',
+    title: '方案预览与确认',
+    compact: '方案确认',
+    action: '比较方案 → 选画幅 → 选音乐 → 确认生成',
+  },
+  {
+    value: 'studio',
+    title: '工程编辑与成片',
+    compact: '编辑成片',
+    action: '调分镜与参数 → 预览效果 → 导出视频',
+  },
 ];
 
 function getStageHint(
@@ -30,7 +51,7 @@ function getStageHint(
   if (stage === 'discuss') {
     return seatDrivenMode
       ? '输入主题和时长，下载创作需求单交给 Hermes；收到方向预览 JSON 后，从右上角导入。'
-      : '在左侧与 AI 导演讨论主题、事实和讲述角度；准备好后点击「AI 定制 3 套方案」进入下一步。';
+      : '先在下方输入主题（或用示例），再与左侧 AI 导演核对事实与角度，最后点「AI 定制 3 套方案」。';
   }
   if (stage === 'mock_styles') {
     if (seatDrivenMode && hasCompleteProject) {
@@ -38,9 +59,9 @@ function getStageHint(
     }
     return seatDrivenMode
       ? '比较创作方向、画幅和音乐；确认后导出制作单交给 Hermes，生成完整工程后再从右上角导入。'
-      : '比较不同叙事与视觉方向，选择画幅并试听音乐；确认方案后生成完整工程。';
+      : '比较各方案的核心观点与画面 → 选画幅 → 试听音乐 → 点「确认方案并生成成片」。';
   }
-  return '你现在在第 3 步：编辑分镜、画幅和音乐，检查成片效果后点击右上角「导出视频」。';
+  return '调整分镜、画幅与音乐，用左侧播放按钮检查动效，满意后点右上角「导出视频」。';
 }
 
 export function TopBar({
@@ -80,43 +101,54 @@ export function TopBar({
           {seatDrivenMode && <span className="hidden 2xl:inline text-[11px] text-slate-500">Hermes 外部模型驱动</span>}
         </div>
 
-        <nav aria-label="创作流程" className="flex items-center justify-center gap-1 sm:gap-2 min-w-0">
+        <nav aria-label="创作流程" className="flex items-center justify-center gap-1 sm:gap-1.5 min-w-0">
           {WORKFLOW_STEPS.map((step, index) => {
             const active = stage === step.value;
             const complete = index < safeIndex;
             const available = canVisit(step.value);
+            const status = complete ? '已完成' : active ? '当前步骤' : available ? '可进入' : '待完成上一步';
             return (
-              <button
-                key={step.value}
-                type="button"
-                onClick={() => onChangeStage(step.value)}
-                aria-disabled={!available}
-                aria-current={active ? 'step' : undefined}
-                title={available ? undefined : `第 ${index + 1} 步尚未解锁：需要先完成上一步的产物`}
-                aria-label={`第 ${index + 1} 步：${step.title}${available ? '' : '（未解锁）'}`}
-                className={`inline-flex items-center gap-1.5 sm:gap-2 rounded-lg px-1.5 sm:px-3 py-2 text-[10px] sm:text-xs font-semibold transition-colors whitespace-nowrap ${
-                  !available
-                    ? 'opacity-40 cursor-help'
-                    : ''
-                } ${
-                  active
-                    ? 'bg-amber-500/15 text-amber-200 border border-amber-400/45'
-                    : complete
-                      ? 'text-emerald-300 hover:bg-white/[0.06] border border-transparent'
-                      : 'text-slate-400 hover:text-slate-100 hover:bg-white/[0.05] border border-transparent'
-                }`}
-              >
-                <span className={`inline-flex items-center justify-center w-5 h-5 rounded-full text-[10px] font-bold ${
-                  active
-                    ? 'bg-amber-400 text-slate-950'
-                    : complete
-                      ? 'bg-emerald-500/20 text-emerald-300'
-                      : 'bg-white/[0.08] text-slate-400'
-                }`}>
-                  {complete ? '✓' : index + 1}
-                </span>
-                <span className="hidden lg:inline">{step.compact}</span>
-              </button>
+              <div key={step.value} className="flex items-center gap-1 sm:gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => onChangeStage(step.value)}
+                  aria-disabled={!available}
+                  aria-current={active ? 'step' : undefined}
+                  title={`${step.title} — ${step.action}（${status}）`}
+                  aria-label={`Step ${index + 1}：${step.title}，${step.action}，${status}`}
+                  className={`inline-flex items-center gap-1.5 sm:gap-2 rounded-lg px-1.5 sm:px-2.5 py-1.5 text-[10px] sm:text-xs font-semibold transition-colors whitespace-nowrap ${
+                    !available ? 'opacity-40 cursor-help' : ''
+                  } ${
+                    active
+                      ? 'bg-amber-500/15 text-amber-200 border border-amber-400/45'
+                      : complete
+                        ? 'text-emerald-300 hover:bg-white/[0.06] border border-emerald-500/25'
+                        : 'text-slate-400 hover:text-slate-100 hover:bg-white/[0.05] border border-transparent'
+                  }`}
+                >
+                  <span
+                    className={`inline-flex items-center justify-center w-5 h-5 rounded-full text-[10px] font-bold shrink-0 ${
+                      active
+                        ? 'bg-amber-400 text-slate-950'
+                        : complete
+                          ? 'bg-emerald-500/25 text-emerald-300'
+                          : 'bg-white/[0.08] text-slate-400'
+                    }`}
+                  >
+                    {complete ? '✓' : index + 1}
+                  </span>
+                  <span className="hidden md:inline font-mono-tabular text-[9px] opacity-60">STEP {index + 1}</span>
+                  <span className="hidden lg:inline">{step.compact}</span>
+                </button>
+                {index < WORKFLOW_STEPS.length - 1 && (
+                  <span
+                    aria-hidden="true"
+                    className={`hidden sm:inline text-[10px] ${complete ? 'text-emerald-500/60' : 'text-slate-700'}`}
+                  >
+                    →
+                  </span>
+                )}
+              </div>
             );
           })}
         </nav>

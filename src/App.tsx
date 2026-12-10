@@ -574,7 +574,7 @@ export default function App() {
             id: `a-mock-${Date.now()}`,
             role: 'assistant',
             content: refineFeedback
-              ? `已根据你的意见「${refineFeedback}」刷新风格预览文案，可直接点选切换或生成完整 6 镜。`
+              ? `已根据你的意见「${refineFeedback}」刷新风格预览文案，可直接点选切换，或进入下一步生成成片（${targetDurationSec}s 约 ${recommendSceneCountForDuration(targetDurationSec, pacingArc)} 镜）。`
               : `已为「${topicInput}」定制好开场钩子并同步到风格卡片，点击即可实时切换。`,
             timestamp: Date.now(),
             suggestedAction: 'mocks_generated',
