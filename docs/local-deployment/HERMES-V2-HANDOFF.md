@@ -157,3 +157,77 @@ bun run build
 - [LOCAL-HERMES-LLM-INTEGRATION.md](../architecture/LOCAL-HERMES-LLM-INTEGRATION.md)
 
 优化本地实现前请先读该文档，不要按 Gemini 原版行为推断。
+
+
+---
+
+## 10. VibeFrame Creative V3 local refactor — current authoritative handoff (0.18.0)
+
+> This section supersedes the earlier V2 workbench descriptions above for the new-project path. The legacy V1/V2 editor remains available as a rollback/import boundary and is not the default new-project workflow.
+
+### Local runtime
+
+- Fresh installs open `CreativeV3Workbench`; existing `vibeframe_project_v2` browser data is imported through the V1/V2 → V3 migration adapter without deleting the original key.
+- V3 is the canonical project aggregate: Brief, ResearchPack, ConceptArchitecture, CreativeDirection, Storyboard, VisualSpec, AudioSpec, multi-track Timeline, ProductionPlan and QualityReport.
+- Model requests for all V3 creative stages use the injected `getAiClient()` factory. Local default is still Hermes Provider; no V3 route instantiates a vendor SDK or calls an external endpoint directly.
+- The current transport is the configured Hermes OpenAI-compatible model endpoint through `HermesGeminiCompatClient`; it is not the Hermes Agent file-IPC runtime. Keep these two semantics distinct.
+
+### V3 workflow API
+
+1. `POST /api/creative/v3/brief`: CreativeBrief → ResearchPack + ConceptArchitecture.
+2. `POST /api/creative/v3/directions`: generates three editorially distinct proposals. Every proposal contains an independent VisualSpec and AudioSpec.
+3. `POST /api/creative/v3/storyboard`: accepts one confirmed proposal, builds content-derived shots and multi-track timeline, resolves executable adapters, and saves the project.
+4. `GET /api/creative/v3/projects`, `GET /api/creative/v3/projects/:id`, `POST /api/creative/v3/projects`, `DELETE /api/creative/v3/projects/:id`: local project repository operations.
+
+### Current real local capabilities
+
+**Renderer adapters**
+- `renderer.editorial-canvas-2d`: typography / editorial layout / 2D motion.
+- `renderer.knowledge-diagram-2d`: vector geometry / data diagrams / 2D motion.
+
+**Audio composer**
+- `composer.procedural-web-audio`: OfflineAudioContext instrumental harmonies, oscillator timbres, simple pulse, stereo envelopes and synthesized tonal foley.
+
+Not implemented: true 3D/WebGL, physical simulation, sample-library foley, external audio assets, TTS/voiceover generation, human performance or AI music generation. Such requirements must remain unresolved and block final media export; never silently fall back.
+
+### Local project data
+
+- Default directory: `.data/creative-projects-v3/`.
+- Override: `CREATIVE_V3_PROJECT_DIR`.
+- Data is saved through atomic temporary-file + rename writes, validated on read/write, and excluded from Git by `.gitignore`.
+- Browser `localStorage` remains a backup; the Node local repository is the durable source for the local workbench.
+
+### Local validation commands
+
+From the repository root:
+
+```bash
+bun install
+bun run lint
+bun run test
+bun run build
+cp .env.example .env
+# Edit .env and set the actual Hermes provider key/config; never commit .env.
+bun run dev
+```
+
+In a second terminal, once the server is running:
+
+```bash
+bun run smoke:v3
+```
+
+The smoke script calls the real local Hermes-backed V3 endpoints, verifies three independent directions, confirms one selected direction into a V3 project, and checks local save/get/list persistence. It may consume real model tokens. It deliberately does not hide unresolved capabilities; a 3D/voiceover gap is a valid smoke result if the model requests unsupported execution.
+
+### Browser acceptance still required on the target Mac
+
+1. Load the V3 workbench and verify an existing V2 local project is migrated without deleting the old storage key.
+2. Generate a V3 project, compare three directions, and inspect the VisualSpec and AudioSpec separately.
+3. Edit shot text, duration, order, VisualIntent and music arrangement; verify preview and multi-track clip lanes follow the updated timing.
+4. Select `none` voice strategy for an instrumental-only project when no TTS/voice assets are available; confirm this action removes generated voiceover cues but retains on-screen text.
+5. Generate and audition the procedural score.
+6. Export an MP4 where AVC/AAC WebCodecs are supported, otherwise a WebM with audio and video. Play the resulting file in a separate player to verify sync, duration and aspect ratio.
+7. Confirm saved projects survive a server restart and can be reopened from the project selector.
+8. Check `.data/creative-projects-v3/` is writable and is not tracked by Git.
+
+CI's typecheck, unit tests, integration tests and build are automated. The target Mac browser/export/restart checks above still need an actual local run; do not report those as passed until performed.
