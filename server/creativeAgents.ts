@@ -1121,10 +1121,31 @@ ${VISUAL_WORLDS_GUIDE}`
       })
     : [];
 
-  const quantizedScenes = quantizeScenesToBeatMap(rawScenes, effectiveBpm, {
+  const quantizedRaw = quantizeScenesToBeatMap(rawScenes, effectiveBpm, {
     targetDurationSec: safeDur,
     toleranceSec: tolSec,
   });
+
+  // P0-2: Post-generation total duration enforcement with proportional redistribution
+  const minAllowedSec = Math.max(4, safeDur - tolSec);
+  const maxAllowedSec = safeDur + tolSec;
+  let quantizedScenes = quantizedRaw;
+  const sumDur = (list: VibeScene[]) => list.reduce((acc, s) => acc + (Number(s.durationSec) || 0), 0);
+  const initialTotalSec = sumDur(quantizedScenes);
+
+  if (initialTotalSec < minAllowedSec || initialTotalSec > maxAllowedSec) {
+    const scale = safeDur / Math.max(0.1, initialTotalSec);
+    quantizedScenes = quantizedScenes.map((s) => ({
+      ...s,
+      durationSec: Number(Math.max(1.8, (Number(s.durationSec) || 2.5) * scale).toFixed(2)),
+    }));
+    const redistributedTotalSec = sumDur(quantizedScenes);
+    if (redistributedTotalSec < minAllowedSec || redistributedTotalSec > maxAllowedSec) {
+      throw new Error(
+        `分镜总时长校验失败：产出 ${redistributedTotalSec.toFixed(1)}s，超出目标范围 ${minAllowedSec}s~${maxAllowedSec}s（目标 ${safeDur}s ± ${tolSec}s）。`
+      );
+    }
+  }
 
   emit({
     phase: 'world',
