@@ -168,6 +168,12 @@ export type SceneMoodShift =
   | 'blackout-interlude'
   | 'whiteout-dawn';
 
+export type StudioTone = 'auto' | 'parchment' | 'obsidian';
+
+export type SceneLayoutMode = 'cinema-bottom' | 'split-left' | 'hero-stamp';
+
+export type ImpactEffect = 'none' | 'radial-burst' | 'flash-cut';
+
 export type PacingArc = 'classic-arc' | 'steady-deep' | 'fast-kinetic' | 'exponential-montage';
 
 export interface BeatMapCue {
@@ -404,6 +410,12 @@ export interface VibeScene {
   tempoScale?: number;
   audioMode?: SceneAudioMode;
   moodShift?: SceneMoodShift;
+  studioTone?: StudioTone;
+  layoutMode?: SceneLayoutMode;
+  impactEffect?: ImpactEffect;
+  timelineLabel?: string;
+  timelineMetric?: string;
+  heroStampText?: string;
   visualProps: SceneVisualProps;
 }
 

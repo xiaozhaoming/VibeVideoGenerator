@@ -296,10 +296,27 @@ export async function authorBespokeDrawCodeForScenes(params: {
 
   const runBatch = async (batch: Array<{ index: number; scene: VibeScene }>) => {
     const specLines = batch
-      .map(
-        ({ index, scene }) =>
-          `- index ${index} | 角色:${scene.role} | 事件:${scene.visualEvent || 'appear'}${scene.moodShift && scene.moodShift !== 'neutral' ? ` | 情绪光色:${scene.moodShift}(${MOOD_LABELS[scene.moodShift] || scene.moodShift})` : ''} | 台词:「${scene.headline}」 | 画面意图: ${scene.visualBrief || scene.headline}${scene.carryOverElement ? ` | 承接上一镜演化元素:${scene.carryOverElement}` : ''}${scene.metricCallout?.value ? ` | 核心数字:${scene.metricCallout.value}${scene.metricCallout.unit || ''}${scene.metricCallout.note ? `(${scene.metricCallout.note})` : ''}` : ''}`
-      )
+      .map(({ index, scene }) => {
+        const toneNote =
+          scene.studioTone === 'parchment'
+            ? ' | 质感覆写:parchment(暖白宣纸炭墨朱砂)'
+            : scene.studioTone === 'obsidian'
+              ? ' | 质感覆写:obsidian(深邃暗夜黑金发光)'
+              : '';
+        const layoutNote =
+          scene.layoutMode && scene.layoutMode !== 'cinema-bottom'
+            ? ` | 版式:${scene.layoutMode}${scene.layoutMode === 'split-left' ? '(图形重心靠右留出左侧文字区)' : ''}`
+            : '';
+        const moodNote =
+          scene.moodShift && scene.moodShift !== 'neutral'
+            ? ` | 情绪光色:${scene.moodShift}(${MOOD_LABELS[scene.moodShift] || scene.moodShift})`
+            : '';
+        const carryNote = scene.carryOverElement ? ` | 承接上一镜演化元素:${scene.carryOverElement}` : '';
+        const metricNote = scene.metricCallout?.value
+          ? ` | 核心数字:${scene.metricCallout.value}${scene.metricCallout.unit || ''}${scene.metricCallout.note ? `(${scene.metricCallout.note})` : ''}`
+          : '';
+        return `- index ${index} | 角色:${scene.role} | 事件:${scene.visualEvent || 'appear'}${toneNote}${layoutNote}${moodNote} | 台词:「${scene.headline}」 | 画面意图: ${scene.visualBrief || scene.headline}${carryNote}${metricNote}`;
+      })
       .join('\n');
 
     const resp = await generateContentWithRetry(ai, {

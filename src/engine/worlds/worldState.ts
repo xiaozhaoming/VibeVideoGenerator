@@ -1,7 +1,10 @@
 import { clamp01, easeInOutCubic, easeOutExpo, getSceneAtTime, getTotalDuration } from '../layout';
 import type {
   CameraScale,
+  ImpactEffect,
+  SceneLayoutMode,
   SceneMoodShift,
+  StudioTone,
   StyleThemeId,
   VibeProject,
   VibeScene,
@@ -382,6 +385,9 @@ export interface ContinuousWorldState {
   isLight: boolean;
   moodShift: SceneMoodShift;
   moodBlend: number;
+  studioTone: StudioTone;
+  layoutMode: SceneLayoutMode;
+  impactEffect: ImpactEffect;
 }
 
 /**
@@ -497,9 +503,39 @@ export function sampleContinuousWorldState(
           ? easeOutExpo(clamp01(localTime / 0.28))
           : easeInOutCubic(clamp01(localTime / 0.65));
 
-  const palette = motifMeta.palette ?? worldMeta.palette;
+  const studioTone: StudioTone =
+    currentScene?.studioTone === 'parchment' || currentScene?.studioTone === 'obsidian'
+      ? currentScene.studioTone
+      : 'auto';
+  const effectiveIsLight =
+    resolvedMoodShift === 'blackout-interlude'
+      ? false
+      : studioTone === 'parchment'
+        ? true
+        : studioTone === 'obsidian'
+          ? false
+          : worldMeta.isLight;
+
+  const layoutMode: SceneLayoutMode =
+    currentScene?.layoutMode === 'split-left' || currentScene?.layoutMode === 'hero-stamp'
+      ? currentScene.layoutMode
+      : 'cinema-bottom';
+  const impactEffect: ImpactEffect =
+    currentScene?.impactEffect === 'radial-burst' || currentScene?.impactEffect === 'flash-cut'
+      ? currentScene.impactEffect
+      : 'none';
+
+  const basePalette = motifMeta.palette ?? worldMeta.palette;
+  // Harmonize palette when a single beat flips studio tone (parchment <-> obsidian)
+  const palette: [string, string, string] =
+    studioTone === 'parchment' && !worldMeta.isLight
+      ? ['#F4EFE4', '#C2410C', '#1E3A5F']
+      : studioTone === 'obsidian' && worldMeta.isLight
+        ? ['#05070E', '#F5C451', '#7DD3FC']
+        : basePalette;
+
   let accentHex = currentScene?.accentOverride || palette[1];
-  if (!currentScene?.accentOverride && !worldMeta.isLight) {
+  if (!currentScene?.accentOverride && !effectiveIsLight) {
     if (resolvedMoodShift === 'warm-sunrise' || resolvedMoodShift === 'whiteout-dawn') {
       accentHex = '#F5C451';
     } else if (resolvedMoodShift === 'crimson-pressure') {
@@ -529,8 +565,11 @@ export function sampleContinuousWorldState(
     accentHex,
     secondaryHex,
     bgHex,
-    isLight: worldMeta.isLight,
+    isLight: effectiveIsLight,
     moodShift: resolvedMoodShift,
     moodBlend,
+    studioTone,
+    layoutMode,
+    impactEffect,
   };
 }

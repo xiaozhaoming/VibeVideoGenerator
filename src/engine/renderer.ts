@@ -472,10 +472,23 @@ export function renderProjectFrame(
     renderCinemaWorldFoundation(ctx, project, state, scene, width, height, hasBespokeForeground);
     renderMoodShiftAtmosphere(ctx, state, width, height);
 
+    // Optional Hero Stamp watermark behind foreground wireframe artwork (PROMETHEUS II style)
+    if (state.layoutMode === 'hero-stamp' && scene.heroStampText) {
+      renderHeroStampBackdrop(ctx, scene.heroStampText, state, width, height);
+    }
+
     // Layer 1: Open-World Rich Layered SVG Artwork (strictly clipped above subtitle zone)
     let renderedSvg = false;
     if (hasSvgArt && scene.svgCode) {
-      renderedSvg = renderSvgArtworkLayer(ctx, scene.svgCode, state, width, height, scene.visualEvent);
+      renderedSvg = renderSvgArtworkLayer(
+        ctx,
+        scene.svgCode,
+        state,
+        width,
+        height,
+        scene.visualEvent,
+        state.layoutMode
+      );
     }
 
     // Layer 2: Bespoke Kinetic Canvas 2D Code Overlay (live motion, beams, counters, rigs)
@@ -488,6 +501,9 @@ export function renderProjectFrame(
   } else if (scene && hasComposableSceneGraph(scene)) {
     renderSceneGraphFrame(ctx, state, scene, width, height);
     renderMoodShiftAtmosphere(ctx, state, width, height);
+    if (state.layoutMode === 'hero-stamp' && scene.heroStampText) {
+      renderHeroStampBackdrop(ctx, scene.heroStampText, state, width, height);
+    }
   } else if (state.visualWorld === 'cosmic-3d') {
     if (!scene || shouldUseCosmic3DBackdrop(project, scene)) {
       renderCosmic3DWorld(ctx, state, width, height);
@@ -515,13 +531,13 @@ export function renderProjectFrame(
     );
   }
 
-  // 4. ULTRA-SUBTLE PROGRESS HAIRLINE (2px)
-  const globalProg = clamp01(timeSec / totalDur);
-  const barH = Math.max(2, Math.round(height * 0.0026));
-  ctx.fillStyle = state.isLight ? 'rgba(28, 25, 23, 0.08)' : 'rgba(255, 255, 255, 0.08)';
-  ctx.fillRect(0, height - barH, width, barH);
-  ctx.fillStyle = hexToRgba(state.accentHex, 0.85);
-  ctx.fillRect(0, height - barH, width * globalProg, barH);
+  // 4. BEAT-SYNCED IMPACT POST-PROCESS (Radial Speed Lines + RGB Shockwave / Flash-Cut)
+  if (scene && state.impactEffect !== 'none') {
+    renderImpactPostProcess(ctx, state, width, height);
+  }
+
+  // 5. ULTRA-LOW-FOOTPRINT CINEMA TIMELINE TRACK + 2PX PROGRESS HAIRLINE
+  renderCinemaTimelineTrack(ctx, scene, state, timeSec, totalDur, width, height);
 
   if (options.showSafeZones) {
     drawSafeZoneOverlay(ctx, project.aspectRatio, width, height);
@@ -626,6 +642,138 @@ export function renderMockPreview(
   renderProjectFrame(ctx, previewProject, timeSec, width, height);
 }
 
+function renderHeroStampBackdrop(
+  ctx: CanvasRenderingContext2D,
+  stampText: string,
+  state: ContinuousWorldState,
+  w: number,
+  h: number
+): void {
+  const clean = stampText.trim();
+  if (!clean) return;
+  const unit = Math.min(w, h);
+  const reveal = staggeredReveal(state.localTime, 0.04, 0.34);
+  const stampSize = Math.round(unit * (clean.length <= 5 ? 0.28 : 0.19));
+
+  ctx.save();
+  ctx.globalAlpha = reveal * (state.isLight ? 0.085 : 0.075) * state.sceneAlpha;
+  ctx.font = `800 ${stampSize}px "Plus Jakarta Sans", "PingFang SC", sans-serif`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = state.isLight ? '#1C1917' : state.accentHex;
+  ctx.fillText(clean, w * 0.5, h * 0.36, w * 0.9);
+  ctx.restore();
+}
+
+function renderImpactPostProcess(
+  ctx: CanvasRenderingContext2D,
+  state: ContinuousWorldState,
+  w: number,
+  h: number
+): void {
+  const t = state.localTime;
+  if (t < 0 || t > 0.36) return;
+  const unit = Math.min(w, h);
+  const cx = w * 0.5;
+  const cy = h * 0.44;
+
+  ctx.save();
+  if (state.impactEffect === 'flash-cut' && t < 0.14) {
+    const flashAlpha = (1 - t / 0.14) * 0.45;
+    ctx.fillStyle = state.isLight
+      ? `rgba(255, 250, 240, ${flashAlpha})`
+      : `rgba(255, 248, 225, ${flashAlpha})`;
+    ctx.fillRect(0, 0, w, h);
+  }
+
+  const decay = Math.pow(1 - clamp01(t / 0.34), 1.7);
+  if (decay > 0.01) {
+    // 1. Radial speed lines around frame periphery
+    ctx.globalCompositeOperation = state.isLight ? 'source-over' : 'lighter';
+    const lineCount = 26;
+    const innerR = unit * (0.28 + t * 0.55);
+    const outerR = Math.max(w, h) * 0.85;
+    ctx.lineWidth = Math.max(1.2, unit * 0.0028);
+    for (let i = 0; i < lineCount; i++) {
+      const angle = (i / lineCount) * Math.PI * 2 + (state.sceneIndex % 5) * 0.21;
+      const lenFactor = 0.72 + ((i * 37) % 28) * 0.01;
+      const r0 = innerR * lenFactor;
+      ctx.strokeStyle = hexToRgba(state.accentHex, (0.28 + (i % 3) * 0.08) * decay);
+      ctx.beginPath();
+      ctx.moveTo(cx + Math.cos(angle) * r0, cy + Math.sin(angle) * r0);
+      ctx.lineTo(cx + Math.cos(angle) * outerR, cy + Math.sin(angle) * outerR);
+      ctx.stroke();
+    }
+
+    // 2. Subtle RGB chromatic aberration shockwave rings
+    const ringR = unit * (0.12 + t * 1.45);
+    const offset = unit * 0.009 * decay;
+    ctx.lineWidth = Math.max(1.5, unit * 0.004 * decay);
+    const rgbOffsets: Array<[number, number, string]> = [
+      [-offset, 0, `rgba(244, 63, 94, ${0.42 * decay})`],
+      [offset, 0, `rgba(56, 189, 248, ${0.42 * decay})`],
+      [0, 0, hexToRgba(state.accentHex, 0.5 * decay)],
+    ];
+    for (const [ox, oy, color] of rgbOffsets) {
+      ctx.strokeStyle = color;
+      ctx.beginPath();
+      ctx.arc(cx + ox, cy + oy, ringR, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+  }
+  ctx.restore();
+}
+
+function renderCinemaTimelineTrack(
+  ctx: CanvasRenderingContext2D,
+  scene: VibeScene | undefined,
+  state: ContinuousWorldState,
+  timeSec: number,
+  totalDur: number,
+  w: number,
+  h: number
+): void {
+  const globalProg = clamp01(timeSec / totalDur);
+  const barH = Math.max(2, Math.round(h * 0.0026));
+  const isInterludeCard = state.moodShift === 'blackout-interlude' || scene?.role === 'interlude';
+  const label = (scene?.timelineLabel || '').trim();
+  const metric = (scene?.timelineMetric || '').trim();
+
+  if ((label || metric) && !isInterludeCard) {
+    const trackY = h - Math.max(20, Math.round(h * 0.032));
+    const padX = Math.max(20, Math.round(w * 0.04));
+    const fontSize = Math.max(10, Math.round(Math.min(w, h) * 0.0155));
+    const trackColor = state.isLight ? 'rgba(28, 25, 23, 0.22)' : 'rgba(255, 255, 255, 0.16)';
+    const textColor = state.isLight ? 'rgba(28, 25, 23, 0.68)' : 'rgba(226, 232, 240, 0.72)';
+
+    ctx.save();
+    ctx.fillStyle = trackColor;
+    ctx.fillRect(padX, trackY, w - padX * 2, 1);
+    ctx.fillStyle = hexToRgba(state.accentHex, 0.85);
+    ctx.fillRect(padX, trackY, (w - padX * 2) * globalProg, 1.5);
+
+    ctx.font = `600 ${fontSize}px "JetBrains Mono", "SF Mono", monospace`;
+    ctx.textBaseline = 'top';
+    if (label) {
+      ctx.textAlign = 'left';
+      ctx.fillStyle = textColor;
+      ctx.fillText(label, padX, trackY + 5);
+    }
+    if (metric) {
+      ctx.textAlign = 'right';
+      ctx.fillStyle = hexToRgba(state.accentHex, 0.9);
+      ctx.fillText(metric, w - padX, trackY + 5);
+    }
+    ctx.restore();
+  }
+
+  // Ultra-subtle 2px bottom progress hairline
+  ctx.fillStyle = state.isLight ? 'rgba(28, 25, 23, 0.08)' : 'rgba(255, 255, 255, 0.08)';
+  ctx.fillRect(0, h - barH, w, barH);
+  ctx.fillStyle = hexToRgba(state.accentHex, 0.85);
+  ctx.fillRect(0, h - barH, w * globalProg, barH);
+}
+
 function renderBespokeSceneCode(
   ctx: CanvasRenderingContext2D,
   project: VibeProject,
@@ -635,15 +783,21 @@ function renderBespokeSceneCode(
   w: number,
   h: number
 ): void {
-  const theme = STYLE_THEMES[project.themeId] ?? STYLE_THEMES['obsidian-gold'];
+  const baseTheme = STYLE_THEMES[project.themeId] ?? STYLE_THEMES['obsidian-gold'];
+  const theme = state.isLight
+    ? STYLE_THEMES['editorial-paper']
+    : baseTheme.isLight
+      ? STYLE_THEMES['obsidian-gold']
+      : baseTheme;
   const unit = Math.min(w, h);
   const isPortrait = project.aspectRatio === '9:16' || project.aspectRatio === '3:4';
+  const isSplitLeft = state.layoutMode === 'split-left' && !isPortrait;
   const helpers = createVibeHelpers(ctx, {
     w,
     h,
-    cx: w * 0.5,
-    cy: h * 0.36,
-    u: unit * 0.84,
+    cx: isSplitLeft ? w * 0.69 : w * 0.5,
+    cy: isSplitLeft ? h * 0.45 : h * 0.36,
+    u: isSplitLeft ? Math.min(w * 0.56, h * 0.78) : unit * 0.84,
     t: state.localTime,
     p: state.sceneProgress,
     beat: state.beatPulse * (scene.beatIntensity ?? 0.8),
@@ -653,10 +807,14 @@ function renderBespokeSceneCode(
   });
 
   ctx.save();
-  // Hard-clip bespoke drawCode above the lower-third subtitle zone so graphics never collide with text
-  const drawClipY = h * (isPortrait ? 0.63 : 0.645);
+  // Hard-clip bespoke drawCode above the lower-third subtitle zone (or right half for split-left)
+  const drawClipY = h * (isSplitLeft ? 0.90 : isPortrait ? 0.63 : 0.645);
   ctx.beginPath();
-  ctx.rect(0, 0, w, drawClipY);
+  if (isSplitLeft) {
+    ctx.rect(w * 0.41, 0, w * 0.59, drawClipY);
+  } else {
+    ctx.rect(0, 0, w, drawClipY);
+  }
   ctx.clip();
   ctx.globalAlpha = state.sceneAlpha;
   try {
@@ -713,28 +871,50 @@ function renderCinemaTypography(
   const titleReveal = staggeredReveal(state.localTime, titleDelay, isInterludeCard ? 0.42 : 0.30) * exitFade;
   const subReveal = staggeredReveal(state.localTime, subDelay, 0.36) * exitFade;
 
-  // Soft legibility bottom scrim (dark studios only — light paper and blackout interludes need zero scrim)
+  const isPortrait = h > w * 1.1;
+  const isSplitLeft = state.layoutMode === 'split-left' && !isPortrait && !isInterludeCard;
+
+  // Soft legibility scrim (bottom scrim for cinema-bottom; left-column scrim for split-left on dark studios)
   if (!isLight && !isInterludeCard) {
     ctx.save();
-    const scrim = ctx.createLinearGradient(0, h * 0.62, 0, h);
-    scrim.addColorStop(0, 'rgba(4, 6, 13, 0)');
-    scrim.addColorStop(0.52, 'rgba(4, 6, 13, 0.52)');
-    scrim.addColorStop(1, 'rgba(4, 6, 13, 0.86)');
-    ctx.fillStyle = scrim;
-    ctx.fillRect(0, h * 0.60, w, h * 0.40);
+    if (isSplitLeft) {
+      const scrim = ctx.createLinearGradient(0, 0, w * 0.48, 0);
+      scrim.addColorStop(0, 'rgba(4, 6, 13, 0.78)');
+      scrim.addColorStop(0.75, 'rgba(4, 6, 13, 0.36)');
+      scrim.addColorStop(1, 'rgba(4, 6, 13, 0)');
+      ctx.fillStyle = scrim;
+      ctx.fillRect(0, 0, w * 0.48, h);
+    } else {
+      const scrim = ctx.createLinearGradient(0, h * 0.62, 0, h);
+      scrim.addColorStop(0, 'rgba(4, 6, 13, 0)');
+      scrim.addColorStop(0.52, 'rgba(4, 6, 13, 0.52)');
+      scrim.addColorStop(1, 'rgba(4, 6, 13, 0.86)');
+      ctx.fillStyle = scrim;
+      ctx.fillRect(0, h * 0.60, w, h * 0.40);
+    }
     ctx.restore();
   }
 
-  const align: CanvasTextAlign = 'center';
-  const textX = w * 0.5;
-  const textMaxW = safeBox.w * (isInterludeCard ? 0.82 : 0.9);
-  const isPortrait = h > w * 1.1;
+  const align: CanvasTextAlign = isSplitLeft ? 'left' : 'center';
+  const textX = isSplitLeft ? safeBox.x : w * 0.5;
+  const textMaxW = isSplitLeft
+    ? Math.min(w * 0.36, safeBox.w * 0.42)
+    : safeBox.w * (isInterludeCard ? 0.82 : 0.9);
   const subtitleCeilingY = h * (isPortrait ? 0.655 : 0.675);
-  const bottomMargin = unit * 0.042;
+  const bottomMargin = unit * 0.048;
   const maxSubtitleBlockH = Math.max(48, safeBox.y + safeBox.h - bottomMargin - subtitleCeilingY);
 
   let headlineSize = Math.round(
-    unit * (isInterludeCard ? (isPortrait ? 0.056 : 0.054) : isPortrait ? 0.048 : 0.046)
+    unit *
+      (isInterludeCard
+        ? isPortrait
+          ? 0.056
+          : 0.054
+        : isSplitLeft
+          ? 0.044
+          : isPortrait
+            ? 0.048
+            : 0.046)
   );
   let subSize = Math.max(13, Math.round(unit * (isInterludeCard ? 0.026 : 0.023)));
   const makeHeadlineFont = (sz: number) =>
@@ -747,17 +927,22 @@ function renderCinemaTypography(
     : `400 ${subSize}px "DM Sans", "PingFang SC", sans-serif`;
 
   ctx.font = headlineFont;
-  let headlineLines = wrapText(ctx, scene.headline, textMaxW).slice(0, isInterludeCard ? 3 : 2);
+  let headlineLines = wrapText(ctx, scene.headline, textMaxW).slice(
+    0,
+    isInterludeCard || isSplitLeft ? 3 : 2
+  );
   const cleanSub = (scene.subline || '').trim();
   ctx.font = subFont;
-  let subLines = cleanSub ? wrapText(ctx, cleanSub, textMaxW * 0.92).slice(0, 1) : [];
+  let subLines = cleanSub
+    ? wrapText(ctx, cleanSub, textMaxW * (isSplitLeft ? 0.98 : 0.92)).slice(0, isSplitLeft ? 2 : 1)
+    : [];
 
   let totalBlockH =
     headlineLines.length * headlineSize * 1.26 +
     (subLines.length > 0 ? subSize * 0.5 + subLines.length * subSize * 1.35 : 0);
 
   // Dynamically scale down slightly if 2-line headline + subline would push above subtitleCeilingY
-  if (!isInterludeCard && totalBlockH > maxSubtitleBlockH && headlineSize > 18) {
+  if (!isInterludeCard && !isSplitLeft && totalBlockH > maxSubtitleBlockH && headlineSize > 18) {
     const shrink = Math.max(0.76, maxSubtitleBlockH / totalBlockH);
     headlineSize = Math.max(18, Math.round(headlineSize * shrink));
     subSize = Math.max(12, Math.round(subSize * shrink));
@@ -774,7 +959,9 @@ function renderCinemaTypography(
 
   let y = isInterludeCard
     ? Math.max(safeBox.y + unit * 0.08, (h - totalBlockH) * 0.48)
-    : Math.max(subtitleCeilingY, safeBox.y + safeBox.h - bottomMargin - totalBlockH);
+    : isSplitLeft
+      ? Math.max(safeBox.y + unit * 0.08, (h - totalBlockH) * 0.46)
+      : Math.max(subtitleCeilingY, safeBox.y + safeBox.h - bottomMargin - totalBlockH);
 
   // Main Conversational Relay Line
   ctx.save();

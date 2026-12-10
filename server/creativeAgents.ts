@@ -32,10 +32,13 @@ import type {
   CreativeDirection,
   CustomMusicScore,
   NextActionChip,
+  ImpactEffect,
   PipelineSignalEvent,
   ResearchBrief,
   ResearchSource,
+  SceneLayoutMode,
   SceneMoodShift,
+  StudioTone,
   StyleThemeId,
   VibeScene,
   VisualBuildAuditSummary,
@@ -190,6 +193,36 @@ export const SCENE_SCHEMA = {
       type: Type.STRING,
       description:
         'Optional scene-level emotional lighting flip: neutral | cold-tension (压抑寒夜冷蓝) | crimson-pressure (暗红紧绷控制压迫) | warm-sunrise (破晓暖金日出大反转治愈) | starlight-release (星河释怀升华) | blackout-interlude (纯黑静默衬线转折插卡) | whiteout-dawn (指数极速白光闪切→行星地平线破晓)',
+    },
+    studioTone: {
+      type: Type.STRING,
+      description:
+        'Optional per-scene tone override (Prometheus II technique): auto | parchment (暖米色羊皮纸炭墨线稿) | obsidian (深邃暗夜黑金发光，适合高潮转折与太空/电灯时刻)',
+    },
+    layoutMode: {
+      type: Type.STRING,
+      description:
+        'Optional editorial layout mode: cinema-bottom (居中下字幕) | split-left (横屏左文右图杂志构图) | hero-stamp (巨字盖章叠底，需配合 heroStampText)',
+    },
+    impactEffect: {
+      type: Type.STRING,
+      description:
+        'Optional heavy-beat impact post-process: none | radial-burst (径向速度线+RGB色差冲击) | flash-cut (120ms闪白重拍硬切)',
+    },
+    timelineLabel: {
+      type: Type.STRING,
+      description:
+        'Optional ultra-compact bottom timeline anchor (<=14 chars, e.g. "508 BC", "AD 1492", "t = 0.002g")',
+    },
+    timelineMetric: {
+      type: Type.STRING,
+      description:
+        'Optional ultra-compact bottom-right scale metric (<=14 chars, e.g. "K 0.480", "×1,000,000")',
+    },
+    heroStampText: {
+      type: Type.STRING,
+      description:
+        'Optional 1-6 char giant watermark stamp when layoutMode="hero-stamp" (e.g. "1492", "SPQR", "0.002g")',
     },
   },
   required: [
@@ -1032,7 +1065,7 @@ ${researchBrief?.narrativeBridge ? `人文科普叙事桥与视觉契约（请�
 ${factsLines.join('\n') || '无补充'}
 
 请严格仅输出一个合法 JSON 对象，确保：
-1. 生成精确 ${sceneCount} 个连续推进的故事节拍（支持变速叙事节奏：开场沉淀或转折黑幕插卡可留足 3.2~4.2 秒，冲刺蒙太奇可压缩至 1.5~2.2 秒，拒绝所有镜头等长像 PPT！）；${pilotMode ? '\n   （当前为【10 秒开场样片试跑模式】：3 镜分别为 第 1 镜灵魂提问/反常识钩子 → 第 2 镜具象递进/量化冲击 → 第 3 镜首波高潮结论，方便创作者快速验证动效、双色质感与音乐卡点！）' : '\n   （全片请构建【三波“蓄力→释放”小高潮】：在全片约 28%、60%、86% 位置各砸出一个震撼数字或反转结论；如涉及从“现象/历史”切入“心理真相/未来推演”的大转折，可插入 1 镜 role="interlude" + moodShift="blackout-interlude" + audioMode="hush" 的极简纯黑静默衬线转折卡；并在后半段 70% 左右安排一次【情绪光色大反转】——前半压抑/冲突镜用 moodShift="cold-tension" 或 "crimson-pressure"，反转治愈/宏大升华镜切换为 moodShift="warm-sunrise"、"starlight-release" 或 "whiteout-dawn"，最后一镜用一句走心的第二人称互动提问收尾！）'}
+1. 生成精确 ${sceneCount} 个连续推进的故事节拍（支持变速叙事节奏：开场沉淀或转折黑幕插卡可留足 3.2~4.2 秒，冲刺蒙太奇或结尾前「1.5 秒前序核心意象极速闪回闭环（Callback Recap）」可压缩至 1.4~1.8 秒，拒绝所有镜头等长像 PPT！）；${pilotMode ? '\n   （当前为【10 秒开场样片试跑模式】：3 镜分别为 第 1 镜灵魂提问/反常识钩子 → 第 2 镜具象递进/量化冲击 → 第 3 镜首波高潮结论，可搭配 impactEffect="radial-burst" 验证电影感重拍撞击！）' : '\n   （全片请构建【三波“蓄力→释放”小高潮】：在全片约 28%、60%、86% 位置各砸出一个震撼数字或反转结论，并在重鼓点/反转镜启用 impactEffect="radial-burst" 或 "flash-cut" 增强撞击力；历史/演化/量化题材可在底部附带极简 timelineLabel 与 timelineMetric 微标尺；横屏 16:9 可穿插 1~2 镜 layoutMode="split-left" 或 "hero-stamp"（配 heroStampText）打破单一字幕条；若涉及大转折可插 1 镜 role="interlude" + moodShift="blackout-interlude" + audioMode="hush"；并在后半段 70% 左右用 studioTone="parchment"↔"obsidian" 或 moodShift 完成光色大反转，最后一镜用走心的第二人称互动提问收尾！）'}
 2. 从第 2 镜开始，每一镜都必须填写 \`carryOverElement\`，明确说明本镜画面是如何从上一镜已有核心图形自然变形/放大/演化而来的，杜绝 PPT 式凭空换图；
 3. 每一镜都有明确的 \`visualEvent\` 和量身组合的 1~2 个 \`visualLayers\`（充分利用 14 种原语，相邻镜头必须有画面事件变化，绝不连续几镜原地不动！）；
 4. 全程讲人话！每镜 \`headline\` 是一句 6~18 字的口语接力故事台词，绝大多数镜头 \`subline\` 填空字符串 \`""\`，严禁学术黑话与翻译腔！`,
@@ -1090,6 +1123,9 @@ ${VISUAL_WORLDS_GUIDE}`
     'whiteout-dawn',
   ]);
   const validRoles = new Set<VibeScene['role']>(['hook', 'analogy', 'core', 'interlude', 'outro']);
+  const validStudioTones = new Set<StudioTone>(['auto', 'parchment', 'obsidian']);
+  const validLayoutModes = new Set<SceneLayoutMode>(['cinema-bottom', 'split-left', 'hero-stamp']);
+  const validImpacts = new Set<ImpactEffect>(['none', 'radial-burst', 'flash-cut']);
   const totalRaw = Math.max(1, parsed.scenes.length);
   const rawScenes = Array.isArray(parsed.scenes)
     ? parsed.scenes.map((s, idx) => {
@@ -1114,11 +1150,30 @@ ${VISUAL_WORLDS_GUIDE}`
           : normalizedRole === 'interlude'
             ? 'blackout-interlude'
             : undefined;
+        const normalizedTone: StudioTone | undefined = validStudioTones.has(s.studioTone as StudioTone)
+          ? (s.studioTone as StudioTone)
+          : undefined;
+        const normalizedLayout: SceneLayoutMode | undefined = validLayoutModes.has(
+          s.layoutMode as SceneLayoutMode
+        )
+          ? (s.layoutMode as SceneLayoutMode)
+          : undefined;
+        const normalizedImpact: ImpactEffect | undefined = validImpacts.has(
+          s.impactEffect as ImpactEffect
+        )
+          ? (s.impactEffect as ImpactEffect)
+          : undefined;
         return {
           ...s,
           id: s.id || `scene-${idx + 1}`,
           role: normalizedRole,
           moodShift: normalizedMood,
+          studioTone: normalizedTone,
+          layoutMode: normalizedLayout,
+          impactEffect: normalizedImpact,
+          timelineLabel: s.timelineLabel?.trim().slice(0, 18) || undefined,
+          timelineMetric: s.timelineMetric?.trim().slice(0, 18) || undefined,
+          heroStampText: s.heroStampText?.trim().slice(0, 10) || undefined,
           subline: s.subline?.trim() || undefined,
           visualType: 'procedural' as const,
           visualEvent: normalizeVisualEvent(s.visualEvent),

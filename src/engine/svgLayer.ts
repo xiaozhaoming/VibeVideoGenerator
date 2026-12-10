@@ -1,7 +1,7 @@
 import { clamp01, easeInOutCubic, easeOutExpo } from './layout';
 import { hexToRgba } from './sandbox';
 import type { ContinuousWorldState } from './worlds/worldState';
-import type { VibeProject } from '../types/vibe';
+import type { SceneLayoutMode, VibeProject } from '../types/vibe';
 
 export interface SvgValidationResult {
   valid: boolean;
@@ -390,7 +390,8 @@ export function renderSvgArtworkLayer(
   state: ContinuousWorldState,
   w: number,
   h: number,
-  visualEvent?: string
+  visualEvent?: string,
+  layoutMode?: SceneLayoutMode
 ): boolean {
   const entry = getCachedSvgImage(svgCode);
   if (!entry || entry.status !== 'ready' || !entry.img.naturalWidth) {
@@ -411,12 +412,13 @@ export function renderSvgArtworkLayer(
   if (alpha <= 0.01) return false;
 
   const isPortrait = h > w * 1.1;
-  // Strictly isolated upper visual stage (hard-clipped above subtitle zone at 63%)
-  const stageTop = h * (isPortrait ? 0.075 : 0.05);
-  const stageBottom = h * (isPortrait ? 0.59 : 0.61);
-  const clipLimitY = h * (isPortrait ? 0.625 : 0.64);
+  const isSplitLeft = layoutMode === 'split-left' && !isPortrait;
+  // Strictly isolated visual stage: right half on split-left landscape, upper stage otherwise
+  const stageTop = isSplitLeft ? h * 0.08 : h * (isPortrait ? 0.075 : 0.05);
+  const stageBottom = isSplitLeft ? h * 0.84 : h * (isPortrait ? 0.59 : 0.61);
+  const clipLimitY = isSplitLeft ? h * 0.88 : h * (isPortrait ? 0.625 : 0.64);
   const stageH = stageBottom - stageTop;
-  const stageW = w * (isPortrait ? 0.88 : 0.78);
+  const stageW = isSplitLeft ? w * 0.5 : w * (isPortrait ? 0.88 : 0.78);
 
   const aspect = entry.aspect || 800 / 640;
   let drawW = stageW;
@@ -448,13 +450,13 @@ export function renderSvgArtworkLayer(
   const enterLiftY = isHardCut ? 0 : (1 - enter) * Math.min(w, h) * 0.022;
   const exitLiftY = -exitWhip * Math.min(w, h) * 0.02;
 
-  const centerX = w * 0.5 + driftX;
+  const centerX = (isSplitLeft ? w * 0.69 : w * 0.5) + driftX;
   const centerY = stageTop + stageH * 0.5 + floatY + enterLiftY + exitLiftY;
 
   ctx.save();
-  // Hard clip above subtitle safe zone so SVG zoom/float can NEVER overlap text
+  // Hard clip above subtitle safe zone (or right stage in split-left) so SVG never overlaps text
   ctx.beginPath();
-  ctx.rect(0, 0, w, clipLimitY);
+  ctx.rect(isSplitLeft ? w * 0.41 : 0, 0, isSplitLeft ? w * 0.59 : w, clipLimitY);
   ctx.clip();
 
   ctx.globalAlpha = alpha;
