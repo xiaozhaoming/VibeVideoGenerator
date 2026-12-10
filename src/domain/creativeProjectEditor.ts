@@ -1,5 +1,5 @@
 import type {
-  AudioCue, CreativeProjectSpecV3, Shot, TimelineClip, TimelineTrack,
+  AudioCue, AudioSpec, CreativeProjectSpecV3, Shot, TimelineClip, TimelineTrack,
 } from './creativeProjectV3';
 import { resolveProductionPlan } from '../production/planner';
 
@@ -176,4 +176,78 @@ export function moveCreativeShot(project: CreativeProjectSpecV3, shotId: string,
   const [shot] = shots.splice(index, 1);
   shots.splice(target, 0, shot);
   return withShots(project, shots);
+}
+
+
+export function updateCreativeAudioSpec(project: CreativeProjectSpecV3, patch: Partial<AudioSpec>): CreativeProjectSpecV3 {
+  const audioSpec: AudioSpec = {
+    ...project.audioSpec,
+    ...patch,
+    grammar: patch.grammar ? {
+      ...project.audioSpec.grammar, ...patch.grammar,
+      parameters: { ...project.audioSpec.grammar.parameters, ...patch.grammar.parameters },
+    } : project.audioSpec.grammar,
+    tempo: patch.tempo ? { ...project.audioSpec.tempo, ...patch.tempo } : project.audioSpec.tempo,
+    voice: patch.voice ? { ...project.audioSpec.voice, ...patch.voice } : project.audioSpec.voice,
+  };
+  if (audioSpec.tempo.bpm !== undefined
+    && (!Number.isFinite(audioSpec.tempo.bpm) || audioSpec.tempo.bpm < 45 || audioSpec.tempo.bpm > 180)) {
+    throw new Error('BPM must be between 45 and 180.');
+  }
+  return withShots({ ...project, audioSpec }, project.storyboard.shots);
+}
+
+export function setCreativeVoiceStrategy(
+  project: CreativeProjectSpecV3,
+  strategy: AudioSpec['voice']['strategy'],
+): CreativeProjectSpecV3 {
+  const shots = strategy === 'none'
+    ? project.storyboard.shots.map(shot => ({
+      ...shot,
+      audioCues: shot.audioCues.filter(cue => cue.kind !== 'voiceover'),
+    }))
+    : project.storyboard.shots;
+  const audioSpec = { ...project.audioSpec, voice: { ...project.audioSpec.voice, strategy } };
+  return withShots({ ...project, audioSpec }, shots);
+}
+
+export type AudioArrangementPatch = Partial<Pick<AudioSpec['arrangement'][number], 'label' | 'startSec' | 'durationSec' | 'intent'>>;
+
+export function updateCreativeAudioSection(
+  project: CreativeProjectSpecV3,
+  sectionId: string,
+  patch: AudioArrangementPatch,
+): CreativeProjectSpecV3 {
+  const exists = project.audioSpec.arrangement.some(section => section.id === sectionId);
+  if (!exists) throw new Error('Audio arrangement section not found: ' + sectionId);
+  const arrangement = project.audioSpec.arrangement.map(section => {
+    if (section.id !== sectionId) return section;
+    const next = { ...section, ...patch };
+    if (!Number.isFinite(next.startSec) || next.startSec < 0) throw new Error('Music section start must be non-negative.');
+    if (!Number.isFinite(next.durationSec) || next.durationSec <= 0) throw new Error('Music section duration must be positive.');
+    if (next.startSec + next.durationSec > project.timeline.durationSec + 0.02) {
+      throw new Error('Music section must fit within the project duration.');
+    }
+    return next;
+  });
+  return updateCreativeAudioSpec(project, { arrangement });
+}
+
+export function addCreativeAudioSection(project: CreativeProjectSpecV3): CreativeProjectSpecV3 {
+  const startSec = project.audioSpec.arrangement.length
+    ? Math.max(...project.audioSpec.arrangement.map(section => section.startSec + section.durationSec))
+    : 0;
+  if (startSec >= project.timeline.durationSec) throw new Error('No timeline space remains for another music section.');
+  const arrangement = [...project.audioSpec.arrangement, {
+    id: newId('music'), label: '新音乐段落', startSec,
+    durationSec: Number((project.timeline.durationSec - startSec).toFixed(3)),
+    intent: '根据这一段的叙事目的设计音乐变化。',
+  }];
+  return updateCreativeAudioSpec(project, { arrangement });
+}
+
+export function deleteCreativeAudioSection(project: CreativeProjectSpecV3, sectionId: string): CreativeProjectSpecV3 {
+  const arrangement = project.audioSpec.arrangement.filter(section => section.id !== sectionId);
+  if (arrangement.length === project.audioSpec.arrangement.length) throw new Error('Audio arrangement section not found: ' + sectionId);
+  return updateCreativeAudioSpec(project, { arrangement });
 }

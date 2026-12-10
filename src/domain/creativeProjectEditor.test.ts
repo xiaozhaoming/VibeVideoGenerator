@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { addCreativeShot, deleteCreativeShot, duplicateCreativeShot, moveCreativeShot, updateCreativeShot } from './creativeProjectEditor';
+import { addCreativeShot, addCreativeAudioSection, deleteCreativeAudioSection, deleteCreativeShot, duplicateCreativeShot, moveCreativeShot, updateCreativeAudioSection, updateCreativeAudioSpec, setCreativeVoiceStrategy, updateCreativeShot } from './creativeProjectEditor';
 import type { CreativeProjectSpecV3 } from './creativeProjectV3';
 
 function fixture(): CreativeProjectSpecV3 {
@@ -56,4 +56,45 @@ test('add, duplicate, delete and move shots preserve IDs and recalculate order',
 test('cannot delete the last shot', () => {
   const single = deleteCreativeShot(fixture(), 's2');
   assert.throws(() => deleteCreativeShot(single, 's1'), /at least one shot/);
+});
+
+
+test('audio spec and arrangement edits rebuild the separate music timeline track', () => {
+  let project = fixture();
+  project = updateCreativeAudioSpec(project, {
+    tempo: { strategy: 'slow pulse', bpm: 72 },
+    grammar: { ...project.audioSpec.grammar, parameters: { ...project.audioSpec.grammar.parameters, texture: 'glass bell' } },
+    arrangement: [{ id: 'section-a', label: 'Opening', startSec: 0, durationSec: 5, intent: 'Quiet opening' }],
+  });
+  assert.equal(project.audioSpec.tempo.bpm, 72);
+  assert.equal(project.audioSpec.grammar.parameters.texture, 'glass bell');
+  assert.equal(project.timeline.tracks.find(track => track.kind === 'music')?.clips[0].durationSec, 5);
+
+  project = addCreativeAudioSection(project);
+  assert.equal(project.audioSpec.arrangement.length, 2);
+  assert.equal(project.audioSpec.arrangement[1].startSec, 5);
+  project = updateCreativeAudioSection(project, project.audioSpec.arrangement[1].id, { label: 'Reveal', intent: 'Widen the harmony' });
+  assert.equal(project.timeline.tracks.find(track => track.kind === 'music')?.clips[1].metadata.label, 'Reveal');
+  project = deleteCreativeAudioSection(project, 'section-a');
+  assert.equal(project.audioSpec.arrangement.length, 1);
+  assert.equal(project.timeline.tracks.find(track => track.kind === 'music')?.clips.length, 1);
+});
+
+test('rejects music arrangement sections outside the project duration', () => {
+  const project = fixture();
+  assert.throws(
+    () => updateCreativeAudioSection(project, 'a', { startSec: 9, durationSec: 5 }),
+    /fit within the project duration/,
+  );
+});
+
+
+test('selecting no voice removes voiceover cues and unlocks supported instrumental composition', () => {
+  let project = fixture();
+  assert.equal(project.productionPlan.status, 'needs-resolution');
+  project = setCreativeVoiceStrategy(project, 'none');
+  assert.equal(project.audioSpec.voice.strategy, 'none');
+  assert.equal(project.storyboard.shots.flatMap(shot => shot.audioCues).some(cue => cue.kind === 'voiceover'), false);
+  assert.equal(project.timeline.tracks.some(track => track.kind === 'voiceover'), false);
+  assert.equal(project.productionPlan.composerPlan?.adapterId, 'composer.procedural-web-audio');
 });

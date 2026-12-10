@@ -10,7 +10,7 @@ import { renderCreativeProjectFrame } from '../production/renderPreview';
 import { createProductionRegistries } from '../production/registries';
 import { exportCreativeProjectV3, type CreativeExportProgress } from '../production/exporter';
 import {
-  addCreativeShot, deleteCreativeShot, duplicateCreativeShot, moveCreativeShot, updateCreativeShot,
+  addCreativeAudioSection, addCreativeShot, deleteCreativeAudioSection, deleteCreativeShot, duplicateCreativeShot, moveCreativeShot, setCreativeVoiceStrategy, updateCreativeAudioSection, updateCreativeAudioSpec, updateCreativeShot,
 } from '../domain/creativeProjectEditor';
 
 interface Props {
@@ -345,6 +345,29 @@ export function CreativeV3Workbench({ onSwitchToLegacy }: Props) {
     }
   };
 
+  const updateProjectAudio = (patch: Parameters<typeof updateCreativeAudioSpec>[1]) => {
+    if (!project) return;
+    try {
+      setProject(updateCreativeAudioSpec(project, patch));
+      setError('');
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : '音乐规格更新失败。');
+    }
+  };
+
+  const updateSelectedVisualIntent = (patch: Partial<NonNullable<Parameters<typeof updateCreativeShot>[2]['visualIntent']>>) => {
+    if (!selectedShot) return;
+    const current = selectedShot.visualIntent ?? {
+      grammarId: project?.visualSpec.masterSystem.grammarId ?? 'studio.editorial',
+      grammarVersion: project?.visualSpec.masterSystem.grammarVersion,
+      parameters: { ...(project?.visualSpec.masterSystem.parameters ?? {}) },
+      requiredCapabilities: [...(project?.visualSpec.requiredCapabilities ?? [])],
+      preferredRendererIds: [...(project?.visualSpec.preferredRendererIds ?? [])],
+      previewFidelity: project?.visualSpec.previewFidelity ?? 'approximate',
+    };
+    updateProjectShot(selectedShot.id, { visualIntent: { ...current, ...patch } });
+  };
+
   const reset = () => {
     setProject(null); setBriefData(null); setDirections([]); setSelectedDirectionId(''); setSelectedShotId('');
     setTopic(''); setStep(1); setError('');
@@ -606,9 +629,39 @@ export function CreativeV3Workbench({ onSwitchToLegacy }: Props) {
             </div>
             <div className="grid gap-4 lg:grid-cols-2">
               <div className="rounded-2xl border border-white/10 bg-[#111722] p-5">
-                <h2 className="flex items-center gap-2 text-sm font-semibold"><Volume2 size={15}/>时间线轨道</h2>
-                <div className="mt-4 space-y-3">
-                  {project.timeline.tracks.map(track => <div key={track.id} className="flex items-center justify-between gap-4 rounded-lg bg-black/20 px-3 py-2"><span className="text-xs text-slate-300">{track.name}</span><span className="text-xs text-slate-500">{track.clips.length} clips</span></div>)}
+                <div className="flex items-center justify-between gap-3">
+                  <h2 className="flex items-center gap-2 text-sm font-semibold"><Volume2 size={15}/>多轨时间线</h2>
+                  <span className="text-[10px] tabular-nums text-slate-500">{project.timeline.durationSec.toFixed(1)}s</span>
+                </div>
+                <div className="mt-4 space-y-4">
+                  {project.timeline.tracks.map(track => (
+                    <div key={track.id}>
+                      <div className="mb-1.5 flex items-center justify-between gap-3">
+                        <span className="text-xs text-slate-300">{track.name}</span>
+                        <span className="text-[10px] text-slate-500">{track.clips.length} clips</span>
+                      </div>
+                      <div className="relative h-8 overflow-hidden rounded-md border border-white/5 bg-black/30">
+                        {track.clips.map(clip => {
+                          const left = Math.max(0, Math.min(100, clip.startSec / project.timeline.durationSec * 100));
+                          const width = Math.max(0.8, Math.min(100 - left, clip.durationSec / project.timeline.durationSec * 100));
+                          const shot = project.storyboard.shots.find(item => item.id === clip.sourceId);
+                          const label = String(clip.metadata.label ?? shot?.purpose ?? clip.metadata.text ?? clip.metadata.intent ?? clip.sourceId);
+                          const color = track.kind === 'video' ? 'bg-sky-500/45 border-sky-300/30' : track.kind === 'music' ? 'bg-violet-500/45 border-violet-300/30' : track.kind === 'voiceover' ? 'bg-amber-500/45 border-amber-300/30' : track.kind === 'foley' ? 'bg-emerald-500/40 border-emerald-300/30' : 'bg-slate-500/40 border-slate-300/30';
+                          return (
+                            <button key={clip.id} type="button" title={label} onClick={() => {
+                              if (track.kind === 'video') {
+                                const target = project.storyboard.shots.find(item => item.id === clip.sourceId);
+                                if (target) setSelectedShotId(target.id);
+                              }
+                              previewTimeRef.current = clip.startSec; setPreviewTime(clip.startSec);
+                            }} style={{ left: left + '%', width: width + '%' }} className={`absolute inset-y-0 truncate border-x px-1 text-left text-[9px] text-white/90 ${color}`}>
+                              {label}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  ))}
                 </div>
               </div>
               <div className="rounded-2xl border border-amber-400/20 bg-amber-400/[0.04] p-5">
@@ -635,9 +688,44 @@ export function CreativeV3Workbench({ onSwitchToLegacy }: Props) {
                   <label className="block md:col-span-2"><span className="mb-1.5 block text-xs text-slate-500">屏幕文字 / 旁白</span><textarea rows={2} value={selectedShot.narrationOrText} onChange={event => updateProjectShot(selectedShot.id, { narrationOrText: event.target.value })} className="w-full rounded-lg border border-white/10 bg-[#0A0E15] px-3 py-2 text-sm leading-6 outline-none focus:border-amber-400/40"/></label>
                   <label className="block md:col-span-2"><span className="mb-1.5 block text-xs text-slate-500">画面描述</span><textarea rows={2} value={selectedShot.visualDescription} onChange={event => updateProjectShot(selectedShot.id, { visualDescription: event.target.value })} className="w-full rounded-lg border border-white/10 bg-[#0A0E15] px-3 py-2 text-sm leading-6 outline-none focus:border-amber-400/40"/></label>
                 </div>
+                <div className="mt-5 border-t border-white/10 pt-4">
+                  <div className="mb-3 text-[10px] uppercase tracking-[0.18em] text-sky-300">VISUAL INTENT</div>
+                  <div className="grid gap-3 md:grid-cols-2">
+                    <label className="block"><span className="mb-1 block text-xs text-slate-500">Visual Grammar ID（开放式）</span><input value={selectedShot.visualIntent?.grammarId ?? ''} onChange={event => updateSelectedVisualIntent({ grammarId: event.target.value })} placeholder="studio.editorial / studio.cinematic..." className="w-full rounded-lg border border-white/10 bg-[#0A0E15] px-3 py-2 text-xs outline-none focus:border-sky-400/40"/></label>
+                    <label className="block"><span className="mb-1 block text-xs text-slate-500">预览保真度</span><select value={selectedShot.visualIntent?.previewFidelity ?? 'approximate'} onChange={event => updateSelectedVisualIntent({ previewFidelity: event.target.value as 'native' | 'approximate' | 'concept-only' })} className="w-full rounded-lg border border-white/10 bg-[#0A0E15] px-3 py-2 text-xs outline-none"><option value="native">native · 原生执行</option><option value="approximate">approximate · 近似表达</option><option value="concept-only">concept-only · 仅概念，不可渲染</option></select></label>
+                    <label className="block"><span className="mb-1 block text-xs text-slate-500">所需能力（逗号分隔）</span><input value={(selectedShot.visualIntent?.requiredCapabilities ?? []).join(', ')} onChange={event => updateSelectedVisualIntent({ requiredCapabilities: event.target.value.split(',').map(value => value.trim()).filter(Boolean) })} placeholder="typography, motion-2d" className="w-full rounded-lg border border-white/10 bg-[#0A0E15] px-3 py-2 text-xs outline-none focus:border-sky-400/40"/></label>
+                    <label className="block"><span className="mb-1 block text-xs text-slate-500">优先 Renderer IDs（逗号分隔）</span><input value={(selectedShot.visualIntent?.preferredRendererIds ?? []).join(', ')} onChange={event => updateSelectedVisualIntent({ preferredRendererIds: event.target.value.split(',').map(value => value.trim()).filter(Boolean) })} placeholder="renderer.editorial-canvas-2d" className="w-full rounded-lg border border-white/10 bg-[#0A0E15] px-3 py-2 text-xs outline-none focus:border-sky-400/40"/></label>
+                  </div>
+                  <p className="mt-2 text-[10px] leading-5 text-slate-500">能力或 Renderer 不存在时，本镜头会在预览和导出中明确阻塞，不会降级伪装。</p>
+                </div>
                 <p className="mt-3 text-[11px] text-slate-500">修改后会同步重算分镜顺序、镜头起止时间、视频/字幕/声音 Cue 轨道，并重新解析 Renderer / Composer 能力。</p>
               </div>
             )}
+            <div className="rounded-2xl border border-violet-400/20 bg-[#14121D] p-5">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div><div className="text-[10px] uppercase tracking-[0.18em] text-violet-300">AUDIO SPEC INSPECTOR</div><h2 className="mt-1 text-sm font-semibold">独立音乐编曲与时间线段落</h2></div>
+                <button type="button" onClick={() => { if (project) { try { setProject(addCreativeAudioSection(project)); setError(''); } catch (cause) { setError(cause instanceof Error ? cause.message : '新增音乐段落失败'); } } }} className="rounded-lg border border-violet-300/20 px-3 py-2 text-xs text-violet-200">新增音乐段落</button>
+              </div>
+              <div className="mt-4 grid gap-3 md:grid-cols-3">
+                <label className="block"><span className="mb-1 block text-xs text-slate-500">BPM</span><input type="number" min="45" max="180" value={project.audioSpec.tempo.bpm ?? 92} onChange={event => updateProjectAudio({ tempo: { ...project.audioSpec.tempo, bpm: Number(event.target.value) } })} className="w-full rounded-lg border border-white/10 bg-[#0A0E15] px-3 py-2 text-xs outline-none"/></label>
+                <label className="block"><span className="mb-1 block text-xs text-slate-500">和声语言</span><input value={String(project.audioSpec.grammar.parameters.harmonicLanguage ?? '')} onChange={event => updateProjectAudio({ grammar: { ...project.audioSpec.grammar, parameters: { ...project.audioSpec.grammar.parameters, harmonicLanguage: event.target.value } } })} placeholder="major / minor / dorian" className="w-full rounded-lg border border-white/10 bg-[#0A0E15] px-3 py-2 text-xs outline-none"/></label>
+                <label className="block"><span className="mb-1 block text-xs text-slate-500">音色质感</span><input value={String(project.audioSpec.grammar.parameters.texture ?? '')} onChange={event => updateProjectAudio({ grammar: { ...project.audioSpec.grammar, parameters: { ...project.audioSpec.grammar.parameters, texture: event.target.value } } })} placeholder="warm pad / glass pluck" className="w-full rounded-lg border border-white/10 bg-[#0A0E15] px-3 py-2 text-xs outline-none"/></label>
+                <label className="block"><span className="mb-1 block text-xs text-slate-500">旁白 / 人声策略</span><select value={project.audioSpec.voice.strategy} onChange={event => { try { setProject(setCreativeVoiceStrategy(project, event.target.value)); setError(''); } catch (cause) { setError(cause instanceof Error ? cause.message : '人声策略更新失败'); } }} className="w-full rounded-lg border border-white/10 bg-[#0A0E15] px-3 py-2 text-xs outline-none"><option value="none">none · 纯音乐 + 屏幕字幕</option><option value="voiceover">voiceover · 需要旁白生成（当前未支持）</option><option value="spoken-word">spoken-word · 需要人声生成（当前未支持）</option><option value="vocal-texture">vocal-texture · 需要人声采样（当前未支持）</option><option value="mixed">mixed · 音乐 + 人声（当前未支持）</option></select></label>
+                <label className="block md:col-span-2"><span className="mb-1 block text-xs text-slate-500">音乐叙事目的</span><textarea rows={2} value={project.audioSpec.narrativePurpose} onChange={event => updateProjectAudio({ narrativePurpose: event.target.value })} className="w-full rounded-lg border border-white/10 bg-[#0A0E15] px-3 py-2 text-xs leading-5 outline-none"/></label>
+              </div>
+              <div className="mt-4 space-y-3">
+                {project.audioSpec.arrangement.map(section => (
+                  <div key={section.id} className="grid gap-2 rounded-xl border border-white/5 bg-black/20 p-3 md:grid-cols-[1fr_100px_100px_1.5fr_auto]">
+                    <label className="block"><span className="mb-1 block text-[10px] text-slate-500">段落</span><input value={section.label} onChange={event => { try { setProject(updateCreativeAudioSection(project, section.id, { label: event.target.value })); } catch (cause) { setError(cause instanceof Error ? cause.message : '段落更新失败'); } }} className="w-full rounded border border-white/10 bg-[#0A0E15] px-2 py-1.5 text-xs"/></label>
+                    <label className="block"><span className="mb-1 block text-[10px] text-slate-500">开始秒数</span><input type="number" min="0" max={project.timeline.durationSec} step="0.5" value={section.startSec} onChange={event => { try { setProject(updateCreativeAudioSection(project, section.id, { startSec: Number(event.target.value) })); } catch (cause) { setError(cause instanceof Error ? cause.message : '段落更新失败'); } }} className="w-full rounded border border-white/10 bg-[#0A0E15] px-2 py-1.5 text-xs"/></label>
+                    <label className="block"><span className="mb-1 block text-[10px] text-slate-500">时长</span><input type="number" min="0.5" max={project.timeline.durationSec} step="0.5" value={section.durationSec} onChange={event => { try { setProject(updateCreativeAudioSection(project, section.id, { durationSec: Number(event.target.value) })); } catch (cause) { setError(cause instanceof Error ? cause.message : '段落更新失败'); } }} className="w-full rounded border border-white/10 bg-[#0A0E15] px-2 py-1.5 text-xs"/></label>
+                    <label className="block"><span className="mb-1 block text-[10px] text-slate-500">段落意图</span><input value={section.intent} onChange={event => { try { setProject(updateCreativeAudioSection(project, section.id, { intent: event.target.value })); } catch (cause) { setError(cause instanceof Error ? cause.message : '段落更新失败'); } }} className="w-full rounded border border-white/10 bg-[#0A0E15] px-2 py-1.5 text-xs"/></label>
+                    <button type="button" onClick={() => { try { setProject(deleteCreativeAudioSection(project, section.id)); } catch (cause) { setError(cause instanceof Error ? cause.message : '删除段落失败'); } }} className="self-end rounded border border-rose-400/20 px-2 py-1.5 text-[10px] text-rose-200">删除</button>
+                  </div>
+                ))}
+              </div>
+              <p className="mt-3 text-[10px] leading-5 text-slate-500">音乐段落独立于视觉镜头编辑。每次调整都会重建 Music Track 并重新解析 ComposerPlan；旁白/真实采样能力未安装时仍会阻塞对应输出。</p>
+            </div>
             <div className="flex flex-wrap gap-3">
               {directions.length > 0 && <button type="button" onClick={() => setStep(2)} className="rounded-lg border border-white/10 px-4 py-2 text-xs text-slate-300 hover:border-white/25">返回创作方向</button>}
               <button type="button" onClick={reset} className="rounded-lg border border-white/10 px-4 py-2 text-xs text-slate-300 hover:border-white/25">创建新项目</button>
