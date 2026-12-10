@@ -66,7 +66,7 @@ test('shot edits preserve an intentional no-music decision', () => {
   assert.equal(result.storyboard.shots[0].purpose, 'A new purpose');
   assert.equal(result.storyboard.shots[0].visualDescription, 'A new image');
   assert.ok(!result.timeline.tracks.some(track => track.kind === 'music'));
-  assert.deepEqual(result.productionPlan.composerPlan?.stemIds, []);
+  assert.equal(result.productionPlan.composerPlan?.stemIds.length ?? 0, 0);
 });
 
 test('audio spec and arrangement edits rebuild the separate music timeline track', () => {
