@@ -1,9 +1,11 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, ArrowRight, AudioLines, Check, Download, FileUp, Film, LoaderCircle, Music2, RefreshCw, Sparkles, Volume2, WandSparkles } from 'lucide-react';
 import type {
   CreativeBrief, CreativeDirectionProposal, CreativeProjectSpecV3, ConceptArchitecture, ResearchPack,
 } from '../domain/creativeProjectV3';
 import { validateCreativeProjectSpecV3 } from '../domain/creativeProjectV3';
+import { renderCreativeProjectFrame } from '../production/renderPreview';
+import { createProductionRegistries } from '../production/registries';
 
 interface Props {
   onSwitchToLegacy: () => void;
@@ -72,6 +74,13 @@ export function CreativeV3Workbench({ onSwitchToLegacy }: Props) {
   const [busy, setBusy] = useState(false);
   const [busyLabel, setBusyLabel] = useState('');
   const [error, setError] = useState('');
+  const [previewTime, setPreviewTime] = useState(0);
+  const [isPreviewPlaying, setIsPreviewPlaying] = useState(false);
+  const [audioState, setAudioState] = useState<'idle' | 'generating' | 'playing' | 'stopped'>('idle');
+  const previewCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const previewTimeRef = useRef(0);
+  const audioContextRef = useRef<AudioContext | null>(null);
+  const audioSourceRef = useRef<AudioBufferSourceNode | null>(null);
   const selectedProposal = useMemo(
     () => directions.find(item => item.direction.id === selectedDirectionId) ?? directions[0] ?? null,
     [directions, selectedDirectionId],
@@ -80,6 +89,101 @@ export function CreativeV3Workbench({ onSwitchToLegacy }: Props) {
   useEffect(() => {
     if (project) window.localStorage.setItem(STORAGE_KEY, JSON.stringify(project));
   }, [project]);
+
+  useEffect(() => {
+    previewTimeRef.current = previewTime;
+  }, [previewTime]);
+
+  useEffect(() => {
+    const canvas = previewCanvasRef.current;
+    if (!canvas || !project) return;
+    const dimensions: Record<CreativeBrief['aspectRatio'], [number, number]> = {
+      '16:9': [1280, 720], '9:16': [720, 1280], '3:4': [900, 1200], '1:1': [900, 900],
+    };
+    const [width, height] = dimensions[project.brief.aspectRatio];
+    if (canvas.width !== width || canvas.height !== height) {
+      canvas.width = width;
+      canvas.height = height;
+    }
+    const context = canvas.getContext('2d');
+    if (!context) return;
+    renderCreativeProjectFrame(context, project, previewTime, width, height);
+  }, [project, previewTime]);
+
+  useEffect(() => {
+    if (!isPreviewPlaying || !project) return;
+    let animationFrame = 0;
+    let previousTime = performance.now();
+    const durationSec = project.timeline.durationSec;
+    const tick = (now: number) => {
+      const delta = Math.max(0, (now - previousTime) / 1000);
+      previousTime = now;
+      const next = previewTimeRef.current + delta;
+      if (next >= durationSec) {
+        previewTimeRef.current = 0;
+        setPreviewTime(0);
+        setIsPreviewPlaying(false);
+        return;
+      }
+      previewTimeRef.current = next;
+      setPreviewTime(next);
+      animationFrame = requestAnimationFrame(tick);
+    };
+    animationFrame = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(animationFrame);
+  }, [isPreviewPlaying, project]);
+
+  useEffect(() => () => {
+    audioSourceRef.current?.stop();
+    void audioContextRef.current?.close();
+  }, []);
+
+  const stopAudioPreview = () => {
+    try { audioSourceRef.current?.stop(); } catch { /* source may have ended */ }
+    audioSourceRef.current = null;
+    setAudioState('stopped');
+  };
+
+  const generateAndPlayAudio = async () => {
+    if (!project?.productionPlan.composerPlan) {
+      setError('当前项目的 AudioSpec 尚未匹配到可执行编曲器，不能试听或冒充已生成音乐。');
+      return;
+    }
+    setAudioState('generating');
+    setError('');
+    try {
+      const registries = createProductionRegistries();
+      const composer = registries.composers.get(project.productionPlan.composerPlan.adapterId);
+      if (!composer || composer.manifest.version !== project.productionPlan.composerPlan.adapterVersion) {
+        throw new Error('项目指定的音频编曲器未安装或版本不匹配。');
+      }
+      const buffer = await composer.compose({
+        audioSpec: project.audioSpec,
+        durationSec: project.timeline.durationSec,
+        sampleRate: project.productionPlan.composerPlan.outputSampleRate,
+        timeline: project.timeline,
+      });
+      const context = audioContextRef.current ?? new AudioContext();
+      audioContextRef.current = context;
+      if (context.state === 'suspended') await context.resume();
+      audioSourceRef.current?.stop();
+      const source = context.createBufferSource();
+      source.buffer = buffer;
+      source.connect(context.destination);
+      source.onended = () => {
+        if (audioSourceRef.current === source) {
+          audioSourceRef.current = null;
+          setAudioState('stopped');
+        }
+      };
+      source.start();
+      audioSourceRef.current = source;
+      setAudioState('playing');
+    } catch (cause) {
+      setAudioState('idle');
+      setError(cause instanceof Error ? cause.message : '音乐生成或试听失败。');
+    }
+  };
 
   const buildBrief = async () => {
     if (!topic.trim()) { setError('先写下你真正想讲的主题。'); return; }
@@ -108,7 +212,7 @@ export function CreativeV3Workbench({ onSwitchToLegacy }: Props) {
       const validation = validateCreativeProjectSpecV3(result.project);
       if (!validation.valid) throw new Error('V3 工程校验失败：' + validation.issues.map(issue => issue.path).join('、'));
       setProject(result.project);
-      setStep(3);
+      setPreviewTime(0); previewTimeRef.current = 0; setIsPreviewPlaying(false); setStep(3);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : '生成分镜失败。');
     } finally { setBusy(false); setBusyLabel(''); }
@@ -122,6 +226,7 @@ export function CreativeV3Workbench({ onSwitchToLegacy }: Props) {
       const validation = validateCreativeProjectSpecV3(parsed);
       if (!validation.valid) throw new Error('不是有效的 CreativeProjectSpec V3：' + validation.issues.map(issue => issue.path).join('、'));
       setProject(parsed as CreativeProjectSpecV3);
+      setPreviewTime(0); previewTimeRef.current = 0; setIsPreviewPlaying(false);
       setTopic((parsed as CreativeProjectSpecV3).brief.topic);
       setStep(3);
     } catch (cause) { setError(cause instanceof Error ? cause.message : '导入失败。'); }
@@ -313,6 +418,38 @@ export function CreativeV3Workbench({ onSwitchToLegacy }: Props) {
               <div className="rounded-xl border border-white/10 bg-[#111722] p-4"><div className="text-xs text-slate-500">内容观点</div><p className="mt-2 text-sm leading-6 text-slate-200">{project.direction.editorialThesis}</p></div>
               <div className="rounded-xl border border-white/10 bg-[#111722] p-4"><div className="text-xs text-slate-500">视觉 Grammar</div><p className="mt-2 break-all text-sm text-sky-200">{project.visualSpec.masterSystem.grammarId}</p><p className="mt-2 text-xs text-slate-500">{project.visualSpec.masterSystem.intent}</p></div>
               <div className="rounded-xl border border-white/10 bg-[#111722] p-4"><div className="text-xs text-slate-500">音频 Grammar</div><p className="mt-2 break-all text-sm text-violet-200">{project.audioSpec.grammar.id}</p><p className="mt-2 text-xs text-slate-500">{project.audioSpec.narrativePurpose}</p></div>
+            </div>
+            <div className="grid gap-4 lg:grid-cols-[minmax(0,1.4fr)_minmax(280px,.6fr)]">
+              <div className="rounded-2xl border border-white/10 bg-[#111722] p-4">
+                <div className="mb-3 flex items-center justify-between gap-3">
+                  <h2 className="text-sm font-semibold">实时画面预览</h2>
+                  <span className="text-xs text-slate-500 tabular-nums">{previewTime.toFixed(1)} / {project.timeline.durationSec.toFixed(1)}s</span>
+                </div>
+                <canvas ref={previewCanvasRef} className="block w-full rounded-xl border border-white/10 bg-black" />
+                <div className="mt-3 flex items-center gap-3">
+                  <button type="button" onClick={() => setIsPreviewPlaying(value => !value)} disabled={!project.productionPlan.renderPlan} className="rounded-lg bg-amber-400 px-3 py-2 text-xs font-semibold text-slate-950 disabled:opacity-40">
+                    {isPreviewPlaying ? '暂停画面' : '播放画面'}
+                  </button>
+                  <input aria-label="预览时间" type="range" min={0} max={project.timeline.durationSec} step={0.05} value={Math.min(previewTime, project.timeline.durationSec)} onChange={event => { const value = Number(event.target.value); previewTimeRef.current = value; setPreviewTime(value); }} className="min-w-0 flex-1 accent-amber-400" />
+                </div>
+                {!project.productionPlan.renderPlan && <p className="mt-3 text-xs leading-5 text-rose-200">当前项目有未匹配的视觉能力，预览会显示阻塞原因；不会回退成旧版 Canvas 样式。</p>}
+              </div>
+              <div className="rounded-2xl border border-white/10 bg-[#111722] p-5">
+                <h2 className="flex items-center gap-2 text-sm font-semibold"><Music2 size={15}/>独立音乐编曲预览</h2>
+                <p className="mt-3 text-xs leading-6 text-slate-400">按 AudioSpec 的节奏、和声、音色和情绪弧线在浏览器本地合成试听。当前编曲器是程序化合成，不代表采样库、真实演奏或 TTS。</p>
+                {project.productionPlan.composerPlan ? (
+                  <div className="mt-4 space-y-3">
+                    <div className="break-all text-xs text-violet-200">{project.productionPlan.composerPlan.adapterId} · {project.productionPlan.composerPlan.outputSampleRate} Hz stereo</div>
+                    <button type="button" disabled={audioState === 'generating'} onClick={() => void generateAndPlayAudio()} className="w-full rounded-lg bg-violet-400 px-3 py-2.5 text-xs font-semibold text-slate-950 disabled:opacity-40">
+                      {audioState === 'generating' ? '正在本地编曲…' : audioState === 'playing' ? '重新生成并试听' : '生成并试听配乐'}
+                    </button>
+                    {audioState === 'playing' && <button type="button" onClick={stopAudioPreview} className="w-full rounded-lg border border-white/10 px-3 py-2 text-xs text-slate-300">停止音乐</button>}
+                    <span className="text-[11px] text-slate-500">{audioState === 'playing' ? '正在播放独立音乐轨' : audioState === 'generating' ? '使用 OfflineAudioContext 生成完整音轨' : '尚未生成试听音轨'}</span>
+                  </div>
+                ) : (
+                  <div className="mt-4 rounded-lg border border-amber-400/20 bg-amber-400/5 p-3 text-xs leading-5 text-amber-100">音乐能力尚未匹配。{project.productionPlan.unresolvedCapabilities.filter(gap => gap.subsystem === 'audio').map(gap => gap.capability).join('、') || '请检查 AudioSpec 的能力要求。'}</div>
+                )}
+              </div>
             </div>
             <div className="rounded-2xl border border-white/10 bg-[#111722] p-5">
               <div className="flex items-center justify-between gap-3">
