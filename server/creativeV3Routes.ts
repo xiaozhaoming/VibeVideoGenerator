@@ -62,7 +62,7 @@ const directionSchema = {
         }, required: ['intent', 'grammarId', 'parameters'] },
         requiredCapabilities: { type: A, items: { type: S } },
         preferredRendererIds: { type: A, items: { type: S } },
-        previewFidelity: { type: S },
+        previewFidelity: { type: S, enum: ['native', 'approximate', 'concept-only'] },
       }, required: ['masterSystem', 'requiredCapabilities', 'preferredRendererIds', 'previewFidelity'] },
       audioSpec: { type: O, properties: {
         brief: { type: S }, narrativePurpose: { type: S },
@@ -101,7 +101,7 @@ const storyboardSchema = {
           grammarId: { type: S }, grammarVersion: { type: S },
           parameters: { type: O, properties: { composition: { type: S }, motion: { type: S }, lighting: { type: S }, subject: { type: S }, camera: { type: S } } },
           requiredCapabilities: { type: A, items: { type: S } }, preferredRendererIds: { type: A, items: { type: S } },
-          previewFidelity: { type: S },
+          previewFidelity: { type: S, enum: ['native', 'approximate', 'concept-only'] },
         } },
         audioCues: { type: A, items: { type: O, properties: {
           id: { type: S }, kind: { type: S }, intent: { type: S }, offsetSec: { type: N }, durationSec: { type: N }, assetRef: { type: S },
@@ -110,6 +110,32 @@ const storyboardSchema = {
       }, required: ['id', 'order', 'purpose', 'narrationOrText', 'visualDescription', 'durationSec', 'visualIntent', 'audioCues', 'annotations'] } },
     }, required: ['totalDurationSec', 'pacingNotes', 'shots'] },
   }, required: ['title', 'storyboard'],
+};
+
+/**
+ * Direction-preview variant: exactly one representative shot.
+ *
+ * The route rejects anything but a single shot, but the shared schema placed
+ * no bound on `shots`, so the model had no way to know and returned four. The
+ * count is now stated in the schema itself (and therefore in the generated
+ * prompt contract) instead of living only in prose the model can ignore.
+ */
+const singleShotStoryboardSchema = {
+  ...storyboardSchema,
+  properties: {
+    ...storyboardSchema.properties,
+    storyboard: {
+      ...storyboardSchema.properties.storyboard,
+      properties: {
+        ...storyboardSchema.properties.storyboard.properties,
+        shots: {
+          ...storyboardSchema.properties.storyboard.properties.shots,
+          minItems: 1,
+          maxItems: 1,
+        },
+      },
+    },
+  },
 };
 
 function isObject(value: unknown): value is Record<string, any> {
@@ -323,10 +349,15 @@ export function createCreativeV3Router(options: CreativeV3RouteOptions): express
           + '\nConceptArchitecture：\n' + JSON.stringify(conceptArchitecture, null, 2)
           + '\n候选 Direction + VisualSpec：\n' + JSON.stringify({ direction: proposal.direction, visualSpec: proposal.visualSpec }, null, 2),
         '你是视觉导演。只为候选方向生成一个代表性单镜头样片。必须忠实继承候选 VisualSpec 的 grammarId 和 requiredCapabilities，不得把 3D/物理模拟要求偷换为 Canvas。只输出一个镜头，体现内容观点与构图、材质、排版、运动、摄影机、灯光和视觉语义。这只是方向比较样片，不是最终分镜。',
-        storyboardSchema,
+        singleShotStoryboardSchema,
       );
       validateStoryboard(output);
-      if (output.storyboard.shots.length !== 1) throw new Error('方向预览必须且只能生成一个代表性镜头。');
+      if (output.storyboard.shots.length !== 1) {
+        console.warn(
+          `[V3 direction-preview] expected exactly 1 shot, model returned ${output.storyboard.shots.length}`
+        );
+        throw new Error('方向预览必须且只能生成一个代表性镜头。');
+      }
       const previewProject = assembleCreativeProjectV3({
         title: output.title, brief: previewBrief, researchPack, conceptArchitecture, proposal, storyboard: output.storyboard,
       });

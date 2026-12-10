@@ -231,3 +231,119 @@ test('unknown provider modes fail closed instead of silently falling back', () =
     /Unsupported AI_MODE/
   );
 });
+
+test('array element type is enforced, not just that the array exists', () => {
+  const schemaWithObjects = {
+    type: 'OBJECT',
+    properties: {
+      facts: {
+        type: 'ARRAY',
+        items: {
+          type: 'OBJECT',
+          properties: { claim: { type: 'STRING' }, sources: { type: 'ARRAY', items: { type: 'OBJECT', properties: { url: { type: 'STRING' } }, required: ['url'] } } },
+          required: ['claim', 'sources'],
+        },
+      },
+    },
+    required: ['facts'],
+  };
+
+  assertShape({ facts: [{ claim: 'c', sources: [{ url: 'u' }] }] }, schemaWithObjects);
+  // A bare string where an object belongs must be rejected with a clear path.
+  assert.throws(
+    () => assertShape({ facts: [{ claim: 'c', sources: ['https://example.test'] }] }, schemaWithObjects),
+    /facts\[0\]\.sources\[0\] 应为对象/
+  );
+  // And an object where a primitive belongs.
+  assert.throws(
+    () => assertShape({ facts: [{ claim: { nested: true }, sources: [] }] }, schemaWithObjects),
+    /facts\[0\]\.claim 应为字符串/
+  );
+});
+
+test('primitive type mismatches are reported per field', () => {
+  const schema = {
+    type: 'OBJECT',
+    properties: { n: { type: 'NUMBER' }, i: { type: 'INTEGER' }, b: { type: 'BOOLEAN' } },
+    required: ['n', 'i', 'b'],
+  };
+  assertShape({ n: 1.5, i: 2, b: true }, schema);
+  assert.throws(() => assertShape({ n: 'x', i: 2, b: true }, schema), /应为数字/);
+  assert.throws(() => assertShape({ n: 1, i: 1.5, b: true }, schema), /应为整数/);
+  assert.throws(() => assertShape({ n: 1, i: 2, b: 'yes' }, schema), /应为布尔值/);
+});
+
+test('a length-capped reply reports truncation, not a misleading schema error', async () => {
+  const client = new HermesGeminiCompatClient({
+    baseUrl: 'https://example.test/v1',
+    apiKey: 'k',
+    model: 'm',
+    fetchImpl: (async () => ({
+      ok: true,
+      json: async () => ({ choices: [{ message: { content: '{"a":' }, finish_reason: 'length' }] }),
+    })) as unknown as typeof fetch,
+  });
+  await assert.rejects(
+    () => client.models.generateContent({ model: 'm', contents: 'x', config: { responseMimeType: 'application/json', responseSchema: { type: 'OBJECT', properties: {}, required: [] } } } as never),
+    /finish_reason=length/
+  );
+});
+
+test('maxOutputTokens is sent so large payloads are not silently truncated', async () => {
+  let sent: Record<string, unknown> = {};
+  const client = new HermesGeminiCompatClient({
+    baseUrl: 'https://example.test/v1',
+    apiKey: 'k',
+    model: 'm',
+    maxOutputTokens: 32768,
+    fetchImpl: (async (_u: string, init: { body: string }) => {
+      sent = JSON.parse(init.body);
+      return { ok: true, json: async () => ({ choices: [{ message: { content: 'ok' }, finish_reason: 'stop' }] }) };
+    }) as unknown as typeof fetch,
+  });
+  await client.models.generateContent({ model: 'm', contents: 'x' } as never);
+  assert.equal(sent.max_tokens, 32768);
+});
+
+test('resolveHermesConfig defaults and honours the output ceiling', () => {
+  const base = { ALIYUN_TOKEN_PLAN_KEY: 'k' } as unknown as NodeJS.ProcessEnv;
+  assert.equal(resolveHermesConfig(base).maxOutputTokens, 32768);
+  assert.equal(
+    resolveHermesConfig({ ...base, HERMES_LLM_MAX_OUTPUT_TOKENS: '16000' } as unknown as NodeJS.ProcessEnv).maxOutputTokens,
+    16000
+  );
+});
+
+test('nested object and array-of-object shapes are spelled out, not just declared', () => {
+  const A = 'ARRAY', O = 'OBJECT', S = 'STRING', N = 'NUMBER';
+  const schema = {
+    type: O,
+    properties: {
+      audioSpec: {
+        type: O,
+        properties: {
+          emotionalArc: {
+            type: A,
+            items: { type: O, properties: { timeSec: { type: N }, emotion: { type: S }, intensity: { type: N } }, required: ['timeSec', 'emotion', 'intensity'] },
+          },
+          arrangement: {
+            type: A,
+            items: { type: O, properties: { id: { type: S }, startSec: { type: N } }, required: ['id', 'startSec'] },
+          },
+        },
+        required: ['emotionalArc', 'arrangement'],
+      },
+    },
+    required: ['audioSpec'],
+  };
+
+  const contract = buildJsonContract(schema, 'application/json');
+  // The model must be told what sits inside the arrays, otherwise it emits
+  // strings where objects are required.
+  assert.match(contract, /emotionalArc.*ARRAY/);
+  assert.match(contract, /每项结构/);
+  assert.match(contract, /timeSec.*NUMBER/);
+  assert.match(contract, /emotion.*STRING/);
+  assert.match(contract, /arrangement/);
+  assert.match(contract, /startSec.*NUMBER/);
+});
