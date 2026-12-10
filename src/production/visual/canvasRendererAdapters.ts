@@ -8,7 +8,7 @@ const FALLBACK_PALETTE: Palette = {
 function readPalette(input: unknown): Palette {
   if (typeof input === 'string') {
     const colors = input.match(/#[0-9a-fA-F]{6}/g) ?? [];
-    if (colors.length >= 2) return { background: colors[0], foreground: '#F4F1E9', accent: colors[1], muted: '#8998A8' };
+    if (colors.length >= 2) return { background: colors[0] ?? FALLBACK_PALETTE.background, foreground: '#F4F1E9', accent: colors[1] ?? FALLBACK_PALETTE.accent, muted: '#8998A8' };
   }
   if (input && typeof input === 'object') {
     const value = input as Record<string, unknown>;
