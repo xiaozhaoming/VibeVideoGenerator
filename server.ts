@@ -301,7 +301,7 @@ async function startServer() {
     }
   });
 
-  // 2. Generate 3 Distinct MOCK Style Previews (Fast Mode: ThinkingLevel.LOW, optional drawCode so theme blueprints render instantaneously)
+  // 2. Generate case-driven direction candidates (legacy V2 compatibility endpoint)
   const mockSampleSceneSchema = {
     type: Type.OBJECT,
     properties: {
@@ -364,8 +364,8 @@ async function startServer() {
                   type: Type.OBJECT,
                   properties: {
                     id: { type: Type.STRING },
-                    name: { type: Type.STRING, description: 'e.g. 方案 A · 黑金史诗线稿' },
-                    themeId: { type: Type.STRING, enum: ['obsidian-gold', 'cyan-blueprint', 'editorial-paper', 'dark-math', 'kinetic-pulse'] },
+                    name: { type: Type.STRING, description: 'A concise, case-specific direction name; avoid generic style labels or reference-work imitation.' },
+                    themeId: { type: Type.STRING, enum: ['obsidian-gold', 'cyan-blueprint', 'editorial-paper', 'dark-math', 'kinetic-pulse'], description: 'Legacy V2 palette compatibility only. This field does not define the direction identity, visual grammar, composition or production style.' },
                     visualDirection: { type: Type.STRING },
                     hookConcept: { type: Type.STRING },
                     recommendedBpm: { type: Type.INTEGER },
@@ -426,10 +426,10 @@ async function startServer() {
         pacingArc === 'auto'
           ? '自动节奏：按内容模型、信息密度、情绪目标和主视觉系统规划，不得机械套用固定六镜或统一高潮模板。'
           : pacingArc === 'steady-deep'
-            ? '稳态深挖配方：从容展开复杂概念，允许较长镜头和必要停顿。'
+            ? '用户偏好从容节奏；仍按内容决定镜头拆分、时长和留白，不强制长镜头。'
             : pacingArc === 'fast-kinetic'
-              ? '高频卡点配方：仅在题材需要高信息密度时使用短镜头和较强节奏。'
-              : '起承转合配方：可选参考，不是所有题材的硬性结构。';
+              ? '用户偏好较快节奏；仍按内容判断密度，不为速度切碎必要的理解过程。'
+              : '用户偏好清晰的论证或情绪推进；不要求固定起承转合结构。';
 
       const ai = getAiClient('scriptwriter', 'project_generation');
       const response = await generateContentWithRetry(ai, {
@@ -438,7 +438,7 @@ async function startServer() {
 目标总时长：${safeDur} 秒（允许范围 ${safeDur - tolSec}s ~ ${safeDur + tolSec}s）
 镜头数量、拆分方式和单镜时长由内容结构及表达需要自主判断，不以代码估算或既有工程作为创作模板。
 叙事节奏弧线：${pacingArc}（${arcInstruction}）
-已确认创作方向：${selectedMock.name} (themeId: ${selectedMock.themeId}, BPM: ${selectedMock.recommendedBpm})
+已确认创作方向：${selectedMock.name}
 编辑观点：${(selectedMock as any).editorialThesis ?? ''}
 观众收益：${(selectedMock as any).audienceOutcome ?? ''}
 叙事方法：${(selectedMock as any).narrativeApproach ?? ''}
