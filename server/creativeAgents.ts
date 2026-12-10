@@ -591,6 +591,22 @@ ${JSON.stringify(researchBrief)}
           "beatIntensity": 0.65
         }
       ]
+    },
+    {
+      "id": "dir-2",
+      "name": "方案 B · 与方案 A 截然不同的另一个导演方向名（不要学术黑话）",
+      "visualWorld": "必须与 dir-1 不同",
+      "visualMotif": "必须从 dir-2 所选 visualWorld 的母题中选 1 个，且与 dir-1 的母题不同",
+      "themeId": "必须与 dir-2 的 visualWorld 匹配，且与 dir-1 不同",
+      "recommendedAudioStyleId": "与 dir-1 不同",
+      "recommendedBpm": 108,
+      "coreThesis": "另一个切入同一选题的核心观点（必须换一个故事，不是换说法）",
+      "observationalLens": "另一个完全不同的切入角度（换人物、换场景、换反转）",
+      "visualMetaphor": "另一个视觉意象演变，严禁写英文原语 ID",
+      "crossDisciplinaryLens": "另一个跨学科类比（没有则留空字符串）",
+      "reversalHook": "另一个前 3 秒反转钩子（不要与 dir-1 同款句式）",
+      "audioMood": "与 dir-1 不同的配乐情绪",
+      "sampleBeats": "结构与 dir-1 完全相同（3 帧 hook/core/outro），但 headline 与 visualLayers 必须全部换新"
     }
   ],
   "nextActions": [
