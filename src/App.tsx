@@ -529,6 +529,8 @@ function LegacyApp() {
       async () => {
         const brief: CreativeBrief = {
           topic: topicInput,
+          audience: '由 Hermes 根据本次选题和上下文识别',
+          intendedOutcome: '由 Hermes 根据本次受众与内容确定',
           targetDurationSec,
           aspectRatio: project.aspectRatio,
           constraints: [discussionSummary, refineFeedback].filter(Boolean),

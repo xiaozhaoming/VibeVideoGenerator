@@ -352,7 +352,7 @@ export function MockStyleGallery({
                   <Sparkles className="w-4 h-4" aria-hidden="true" />
                 )}
                 <span>
-                  {isBusy ? activeTaskLabel || '正在处理中...' : seatDrivenMode ? '确认方向并导出制作单' : mock.creativeProposal ? '确认方向并生成完整分镜工程' : `生成约 ${targetDurationSec}s 成片`}
+                  {isBusy ? activeTaskLabel || '正在处理中...' : seatDrivenMode ? '确认方向并导出制作单' : selectedMock?.creativeProposal ? '确认方向并生成完整分镜工程' : `生成约 ${targetDurationSec}s 成片`}
                 </span>
               </button>
             )}
