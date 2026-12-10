@@ -3,11 +3,13 @@ import { ThinkingLevel, Type, type GenerateContentParameters } from '@google/gen
 import { generateContentWithRetry, type GenerateContentClient } from './geminiResilience.js';
 import { validateCreativeProjectSpecV3 } from '../src/domain/creativeProjectV3.js';
 import { assembleCreativeProjectV3 } from '../src/domain/creativePipeline.js';
+import { CreativeV3ProjectRepository } from './creativeV3Repository.js';
 import type { CreativeBrief, ConceptArchitecture, CreativeDirectionProposal, ResearchPack, Storyboard } from '../src/domain/creativeProjectV3.js';
 
 export interface CreativeV3RouteOptions {
   getAiClient: () => GenerateContentClient;
   modelName: string;
+  projectRepository?: CreativeV3ProjectRepository;
 }
 const O = Type.OBJECT;
 const S = Type.STRING;
@@ -173,6 +175,50 @@ async function generate<T>(options: CreativeV3RouteOptions, contents: string, sy
 
 export function createCreativeV3Router(options: CreativeV3RouteOptions): express.Router {
   const router = express.Router();
+  const repository = options.projectRepository ?? new CreativeV3ProjectRepository();
+
+  router.get('/api/creative/v3/projects', async (_req, res) => {
+    try {
+      const projects = await repository.list();
+      res.json({ projects: projects.map(project => ({
+        id: project.id, title: project.title, topic: project.brief.topic,
+        updatedAt: project.updatedAt, status: project.productionPlan.status,
+        durationSec: project.timeline.durationSec, shotCount: project.storyboard.shots.length,
+      })) });
+    } catch (error) {
+      res.status(500).json({ error: error instanceof Error ? error.message : '读取本地 V3 工程列表失败。' });
+    }
+  });
+
+  router.get('/api/creative/v3/projects/:projectId', async (req, res) => {
+    try {
+      const project = await repository.get(req.params.projectId);
+      if (!project) { res.status(404).json({ error: '工程不存在。' }); return; }
+      res.json({ project });
+    } catch (error) {
+      res.status(400).json({ error: error instanceof Error ? error.message : '读取 V3 工程失败。' });
+    }
+  });
+
+  router.post('/api/creative/v3/projects', async (req, res) => {
+    const validation = validateCreativeProjectSpecV3(req.body);
+    if (!validation.valid) { res.status(422).json({ error: 'CreativeProjectSpec V3 校验失败。', issues: validation.issues }); return; }
+    try {
+      const project = await repository.save(req.body);
+      res.json({ project, persistence: { saved: true, location: 'local-project-repository' } });
+    } catch (error) {
+      res.status(400).json({ error: error instanceof Error ? error.message : '保存 V3 工程失败。' });
+    }
+  });
+
+  router.delete('/api/creative/v3/projects/:projectId', async (req, res) => {
+    try {
+      const deleted = await repository.delete(req.params.projectId);
+      res.json({ deleted });
+    } catch (error) {
+      res.status(400).json({ error: error instanceof Error ? error.message : '删除 V3 工程失败。' });
+    }
+  });
 
   router.post('/api/creative/v3/brief', async (req, res) => {
     try {
@@ -250,7 +296,13 @@ export function createCreativeV3Router(options: CreativeV3RouteOptions): express
         res.status(422).json({ error: '生成的 CreativeProjectSpec V3 未通过契约校验。', issues: validation.issues });
         return;
       }
-      res.json({ project });
+      let persistence: { saved: boolean; warning?: string } = { saved: false };
+      try { await repository.save(project); persistence.saved = true; }
+      catch (persistError) {
+        persistence.warning = persistError instanceof Error ? persistError.message : '本地磁盘保存失败。';
+        console.error('[Creative V3 Repository]', persistence.warning);
+      }
+      res.json({ project, persistence });
     } catch (error) {
       res.status(400).json({ error: error instanceof Error ? error.message : 'V3 Storyboard 构建失败' });
     }

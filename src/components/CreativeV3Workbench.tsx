@@ -4,6 +4,8 @@ import type {
   CreativeBrief, CreativeDirectionProposal, CreativeProjectSpecV3, ConceptArchitecture, ResearchPack,
 } from '../domain/creativeProjectV3';
 import { validateCreativeProjectSpecV3 } from '../domain/creativeProjectV3';
+import { migrateVibeProjectToV3 } from '../domain/legacyProjectAdapter';
+import type { VibeProject } from '../types/vibe';
 import { renderCreativeProjectFrame } from '../production/renderPreview';
 import { createProductionRegistries } from '../production/registries';
 import { exportCreativeProjectV3, type CreativeExportProgress } from '../production/exporter';
@@ -84,6 +86,9 @@ export function CreativeV3Workbench({ onSwitchToLegacy }: Props) {
   const [selectedShotId, setSelectedShotId] = useState('');
   const [exporting, setExporting] = useState(false);
   const [exportProgress, setExportProgress] = useState<CreativeExportProgress | null>(null);
+  const [persistenceState, setPersistenceState] = useState<'saving' | 'saved' | 'browser-only'>('saved');
+  const [savedProjects, setSavedProjects] = useState<Array<{ id: string; title: string; updatedAt: string; status: string }>>([]);
+  const saveQueueRef = useRef<Promise<void>>(Promise.resolve());
   const previewCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const previewTimeRef = useRef(0);
   const audioContextRef = useRef<AudioContext | null>(null);
@@ -95,7 +100,50 @@ export function CreativeV3Workbench({ onSwitchToLegacy }: Props) {
   );
 
   useEffect(() => {
-    if (project) window.localStorage.setItem(STORAGE_KEY, JSON.stringify(project));
+    let active = true;
+    fetch('/api/creative/v3/projects')
+      .then(response => response.ok ? response.json() as Promise<{ projects: Array<{ id: string; title: string; updatedAt: string; status: string }> }> : Promise.reject(new Error('local repository unavailable')))
+      .then(async result => {
+        if (!active) return;
+        setSavedProjects(result.projects);
+        if (!project && result.projects.length) {
+          const latest = await fetch('/api/creative/v3/projects/' + encodeURIComponent(result.projects[0].id));
+          if (!latest.ok) return;
+          const payload = await latest.json() as { project: CreativeProjectSpecV3 };
+          if (active && validateCreativeProjectSpecV3(payload.project).valid) {
+            setProject(payload.project);
+            setSelectedShotId(payload.project.storyboard.shots[0]?.id ?? '');
+            setStep(3);
+          }
+        }
+      })
+      .catch(() => undefined);
+    return () => { active = false; };
+  }, []);
+
+  useEffect(() => {
+    if (!project) return;
+    const serialized = JSON.stringify(project);
+    window.localStorage.setItem(STORAGE_KEY, serialized);
+    setPersistenceState('saving');
+    const timer = window.setTimeout(() => {
+      saveQueueRef.current = saveQueueRef.current.catch(() => undefined).then(async () => {
+        try {
+          const response = await fetch('/api/creative/v3/projects', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' }, body: serialized,
+          });
+          if (!response.ok) throw new Error('local project persistence unavailable');
+          setPersistenceState('saved');
+          setSavedProjects(items => {
+            const summary = { id: project.id, title: project.title, updatedAt: project.updatedAt, status: project.productionPlan.status };
+            return [summary, ...items.filter(item => item.id !== project.id)].sort((a,b) => b.updatedAt.localeCompare(a.updatedAt));
+          });
+        } catch {
+          setPersistenceState('browser-only');
+        }
+      });
+    }, 450);
+    return () => window.clearTimeout(timer);
   }, [project]);
 
   useEffect(() => {
@@ -255,13 +303,24 @@ export function CreativeV3Workbench({ onSwitchToLegacy }: Props) {
     if (!file) return;
     setError('');
     try {
-      const parsed = JSON.parse(await file.text());
+      const parsed: unknown = JSON.parse(await file.text());
+      let imported: CreativeProjectSpecV3;
       const validation = validateCreativeProjectSpecV3(parsed);
-      if (!validation.valid) throw new Error('不是有效的 CreativeProjectSpec V3：' + validation.issues.map(issue => issue.path).join('、'));
-      setProject(parsed as CreativeProjectSpecV3);
-      setSelectedShotId((parsed as CreativeProjectSpecV3).storyboard.shots[0]?.id ?? '');
+      if (validation.valid) {
+        imported = parsed as CreativeProjectSpecV3;
+      } else if (parsed && typeof parsed === 'object'
+        && typeof (parsed as Record<string, unknown>).id === 'string'
+        && typeof (parsed as Record<string, unknown>).topic === 'string'
+        && typeof (parsed as Record<string, unknown>).themeId === 'string'
+        && Array.isArray((parsed as Record<string, unknown>).scenes)) {
+        imported = migrateVibeProjectToV3(parsed as VibeProject);
+      } else {
+        throw new Error('文件既不是有效的 CreativeProjectSpec V3，也不是可迁移的 V1/V2 VibeProject：' + validation.issues.map(issue => issue.path).join('、'));
+      }
+      setProject(imported);
+      setSelectedShotId(imported.storyboard.shots[0]?.id ?? '');
       setPreviewTime(0); previewTimeRef.current = 0; setIsPreviewPlaying(false);
-      setTopic((parsed as CreativeProjectSpecV3).brief.topic);
+      setTopic(imported.brief.topic);
       setStep(3);
     } catch (cause) { setError(cause instanceof Error ? cause.message : '导入失败。'); }
   };
@@ -456,7 +515,23 @@ export function CreativeV3Workbench({ onSwitchToLegacy }: Props) {
                 <h1 className="text-2xl font-semibold md:text-3xl">{project.title}</h1>
                 <p className="mt-2 text-sm text-slate-400">{project.brief.topic} · {project.storyboard.shots.length} 镜 · {project.timeline.durationSec.toFixed(1)} 秒</p>
               </div>
-              <div className="flex flex-wrap gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className={`rounded-lg border px-3 py-2 text-[11px] ${persistenceState === 'saved' ? 'border-emerald-400/20 text-emerald-200' : persistenceState === 'saving' ? 'border-amber-400/20 text-amber-200' : 'border-white/10 text-slate-500'}`}>{persistenceState === 'saved' ? '本地工程库已保存' : persistenceState === 'saving' ? '正在保存…' : '浏览器缓存（服务端不可用）'}</span>
+                <select aria-label="打开历史工程" value={project.id} onChange={async event => {
+                  const id = event.target.value;
+                  if (!id || id === project.id) return;
+                  try {
+                    const response = await fetch('/api/creative/v3/projects/' + encodeURIComponent(id));
+                    if (!response.ok) throw new Error('无法读取本地历史工程。');
+                    const payload = await response.json() as { project: CreativeProjectSpecV3 };
+                    if (!validateCreativeProjectSpecV3(payload.project).valid) throw new Error('历史工程契约无效。');
+                    setProject(payload.project); setSelectedShotId(payload.project.storyboard.shots[0]?.id ?? '');
+                    setPreviewTime(0); previewTimeRef.current = 0; setStep(3);
+                  } catch (cause) { setError(cause instanceof Error ? cause.message : '打开历史工程失败。'); }
+                }} className="max-w-48 rounded-lg border border-white/10 bg-[#0A0E15] px-3 py-2 text-xs text-slate-300">
+                  <option value={project.id}>当前工程</option>
+                  {savedProjects.filter(item => item.id !== project.id).map(item => <option key={item.id} value={item.id}>{item.title}</option>)}
+                </select>
                 <button type="button" onClick={() => downloadJson('creative-project-v3.json', project)} className="inline-flex items-center gap-2 rounded-xl border border-white/10 px-4 py-3 text-sm font-medium text-slate-200 hover:border-white/25"><Download size={15}/>导出工程 JSON</button>
                 <button type="button" disabled={exporting || project.productionPlan.status !== 'ready'} title={project.productionPlan.status !== 'ready' ? '先解决 Renderer / Composer 能力缺口' : '按已确认 RenderPlan / ComposerPlan 导出'} onClick={() => void exportVideo()} className="inline-flex items-center gap-2 rounded-xl bg-amber-400 px-4 py-3 text-sm font-semibold text-slate-950 hover:bg-amber-300 disabled:cursor-not-allowed disabled:opacity-40"><Film size={15}/>{exporting ? '正在导出…' : '导出视频'}</button>
               </div>

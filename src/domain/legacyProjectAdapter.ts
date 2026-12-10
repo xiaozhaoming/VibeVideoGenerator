@@ -85,7 +85,7 @@ export function migrateVibeProjectToV3(project: VibeProject, options: LegacyMigr
     id: `legacy-cue-${scene.id}`, kind: 'music', intent: scene.audioMode, offsetSec: 0, durationSec: scene.durationSec,
   }] : []);
   const migrated: CreativeProjectSpecV3 = {
-    kind: 'creative-project', schemaVersion: 3, id: project.id, title: project.title,
+    kind: 'creative-project', schemaVersion: 3, id: 'migrated-' + project.id.replace(/[^a-zA-Z0-9_-]/g, '-').slice(0, 96), title: project.title,
     createdAt: importedAt, updatedAt: new Date(project.updatedAt).toISOString(),
     brief: {
       topic: project.topic, audience: project.creativeSpec?.brief.audience ?? 'Not specified in legacy project',
