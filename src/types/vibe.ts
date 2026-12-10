@@ -23,7 +23,7 @@ export type VisualModuleType =
   | 'timeline-flow'
   | 'quote-outro';
 
-export type SceneRole = 'hook' | 'analogy' | 'core' | 'outro';
+export type SceneRole = 'hook' | 'analogy' | 'core' | 'interlude' | 'outro';
 
 export type StudioStage = 'idea' | 'plan' | 'studio';
 
@@ -159,7 +159,16 @@ export interface SceneVisualProps {
 
 export type SceneAudioMode = 'normal' | 'accelerando' | 'hush' | 'sunrise-major';
 
-export type PacingArc = 'classic-arc' | 'steady-deep' | 'fast-kinetic';
+export type SceneMoodShift =
+  | 'neutral'
+  | 'cold-tension'
+  | 'crimson-pressure'
+  | 'warm-sunrise'
+  | 'starlight-release'
+  | 'blackout-interlude'
+  | 'whiteout-dawn';
+
+export type PacingArc = 'classic-arc' | 'steady-deep' | 'fast-kinetic' | 'exponential-montage';
 
 export interface BeatMapCue {
   timeSec: number;
@@ -209,10 +218,15 @@ export interface ResearchModelBoundary {
 }
 
 export interface NarrativeBridge {
-  narrativeStructure?: 'dilemma-question' | 'quantified-calculation' | 'reversal-story';
+  narrativeStructure?:
+    | 'dilemma-question'
+    | 'quantified-calculation'
+    | 'science-to-emotion-flip'
+    | 'reversal-story';
   humanHook: string;
   coreMetaphor: string;
   emotionalArc: string;
+  closingQuestion?: string;
   plainLanguageNotes: string[];
   storyboardContract: string;
 }
@@ -389,6 +403,7 @@ export interface VibeScene {
   beatIntensity: number;
   tempoScale?: number;
   audioMode?: SceneAudioMode;
+  moodShift?: SceneMoodShift;
   visualProps: SceneVisualProps;
 }
 

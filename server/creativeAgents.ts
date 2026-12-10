@@ -35,6 +35,7 @@ import type {
   PipelineSignalEvent,
   ResearchBrief,
   ResearchSource,
+  SceneMoodShift,
   StyleThemeId,
   VibeScene,
   VisualBuildAuditSummary,
@@ -140,10 +141,10 @@ export const SCENE_SCHEMA = {
   type: Type.OBJECT,
   properties: {
     id: { type: Type.STRING },
-    role: { type: Type.STRING, description: 'One of: hook, analogy, core, outro' },
-    durationSec: { type: Type.NUMBER, description: 'Fast cinema beat duration in seconds (2.0 to 4.5)' },
+    role: { type: Type.STRING, description: 'One of: hook, analogy, core, interlude, outro' },
+    durationSec: { type: Type.NUMBER, description: 'Variable-speed cinema beat duration in seconds (1.4 to 4.5; slow anchor or blackout interlude 3.0-4.2s, rapid montage 1.4-2.0s)' },
     headline: { type: Type.STRING, description: 'Single conversational spoken-language relay sentence (6 to 18 Chinese chars, ZERO academic jargon)' },
-    subline: { type: Type.STRING, description: 'Leave empty string "" on most beats; only fill on finale/key breather (<=18 chars)' },
+    subline: { type: Type.STRING, description: 'Leave empty string "" on most beats; only fill on finale/key breather/interlude (<=18 chars)' },
     highlightKeyword: { type: Type.STRING, description: 'Short 2-6 char substring inside headline to highlight' },
     visualStage: { type: Type.NUMBER, description: 'Continuous 0..1 world evolution stage progressing across scenes' },
     cameraScale: { type: Type.STRING, description: 'One of: micro, meso, macro, reveal' },
@@ -158,7 +159,7 @@ export const SCENE_SCHEMA = {
     },
     carryOverElement: {
       type: Type.STRING,
-      description: 'Core visual element inherited and evolved from the previous scene so cuts morph continuously instead of jumping like PPT slides (leave empty only on scene 1)',
+      description: 'Core visual element inherited and evolved from the previous scene so cuts morph continuously instead of jumping like PPT slides (leave empty only on scene 1 or blackout-interlude)',
     },
     visualLayers: {
       type: Type.ARRAY,
@@ -184,6 +185,11 @@ export const SCENE_SCHEMA = {
     audioMode: {
       type: Type.STRING,
       description: 'Optional acoustic mood: normal, accelerando, hush, sunrise-major',
+    },
+    moodShift: {
+      type: Type.STRING,
+      description:
+        'Optional scene-level emotional lighting flip: neutral | cold-tension (压抑寒夜冷蓝) | crimson-pressure (暗红紧绷控制压迫) | warm-sunrise (破晓暖金日出大反转治愈) | starlight-release (星河释怀升华) | blackout-interlude (纯黑静默衬线转折插卡) | whiteout-dawn (指数极速白光闪切→行星地平线破晓)',
     },
   },
   required: [
@@ -538,7 +544,7 @@ ${JSON.stringify(researchBrief)}
             properties: {
               narrativeStructure: {
                 type: Type.STRING,
-                description: 'Must choose one viral structure: dilemma-question (提问两难型，开场抛出直击灵魂的选择或反常识发问) | quantified-calculation (量化计算型，把日常现象算成震撼人心的数字/概率/时间) | reversal-story (反常识故事型)',
+                description: 'Must choose one viral structure: dilemma-question (提问两难型，开场抛出直击灵魂的选择或反常识发问) | quantified-calculation (量化计算型，把日常现象算成震撼人心的数字/概率/时间) | science-to-emotion-flip (硬核原理×情感反转治愈型：物理/心理冷知识→扎心生活映射→冷暖色调大反转治愈→互动提问) | reversal-story (反常识故事型)',
               },
               humanHook: {
                 type: Type.STRING,
@@ -550,7 +556,11 @@ ${JSON.stringify(researchBrief)}
               },
               emotionalArc: {
                 type: Type.STRING,
-                description: '四拍情绪弧线：日常错觉 → 反直觉震撼 → 底层机理揭秘 → 人文余韵',
+                description: '五拍爆款情绪弧线：扎心现象 → 硬核机理具象化 → 生活痛点映射 → 视觉与情绪大反转 → 温暖余韵',
+              },
+              closingQuestion: {
+                type: Type.STRING,
+                description: '结尾最后5秒专门撬动评论区互动的第二人称灵魂短提问（<=26字，例如“上一次让你差点没绷住的那片雪花是什么？”）',
               },
               plainLanguageNotes: {
                 type: Type.ARRAY,
@@ -559,7 +569,7 @@ ${JSON.stringify(researchBrief)}
               },
               storyboardContract: {
                 type: Type.STRING,
-                description: '全局视觉契约（类似 STORYBOARD.md）：固定克制双色深浅配色方案、必须画出的具象物体、严禁出现的无关元素与跨镜元素承接演化原则',
+                description: '全局视觉契约（类似 STORYBOARD.md）：固定克制双色深浅配色方案、必须画出的具象物体、高潮镜的冷暖情绪光色大反转计划、严禁出现的无关元素与跨镜元素承接演化原则',
               },
             },
             required: [
@@ -567,6 +577,7 @@ ${JSON.stringify(researchBrief)}
               'humanHook',
               'coreMetaphor',
               'emotionalArc',
+              'closingQuestion',
               'plainLanguageNotes',
               'storyboardContract',
             ],
@@ -578,9 +589,10 @@ ${JSON.stringify(researchBrief)}
         const validStruct =
           parsedStory.narrativeStructure === 'dilemma-question' ||
           parsedStory.narrativeStructure === 'quantified-calculation' ||
+          parsedStory.narrativeStructure === 'science-to-emotion-flip' ||
           parsedStory.narrativeStructure === 'reversal-story'
             ? parsedStory.narrativeStructure
-            : 'reversal-story';
+            : 'science-to-emotion-flip';
         researchBrief = {
           ...researchBrief,
           narrativeBridge: {
@@ -588,6 +600,7 @@ ${JSON.stringify(researchBrief)}
             humanHook: parsedStory.humanHook.trim(),
             coreMetaphor: parsedStory.coreMetaphor.trim(),
             emotionalArc: (parsedStory.emotionalArc || '').trim(),
+            closingQuestion: (parsedStory.closingQuestion || '').trim() || undefined,
             plainLanguageNotes: Array.isArray(parsedStory.plainLanguageNotes)
               ? parsedStory.plainLanguageNotes.slice(0, 4)
               : [],
@@ -1011,7 +1024,7 @@ ${bgmContext}
 ${researchBrief?.narrativeBridge ? `人文科普叙事桥与视觉契约（请贯穿全片）：
 - 共情切口：${researchBrief.narrativeBridge.humanHook}
 - 通俗核心类比：${researchBrief.narrativeBridge.coreMetaphor}
-- 情绪弧线：${researchBrief.narrativeBridge.emotionalArc}
+- 情绪弧线：${researchBrief.narrativeBridge.emotionalArc}${researchBrief.narrativeBridge.closingQuestion ? `\n- 结尾评论区互动提问（请自然落到最后一镜）：${researchBrief.narrativeBridge.closingQuestion}` : ''}
 - 大白话转译：${researchBrief.narrativeBridge.plainLanguageNotes.join('；')}
 - 全局视觉契约：${researchBrief.narrativeBridge.storyboardContract}
 
@@ -1019,7 +1032,7 @@ ${researchBrief?.narrativeBridge ? `人文科普叙事桥与视觉契约（请�
 ${factsLines.join('\n') || '无补充'}
 
 请严格仅输出一个合法 JSON 对象，确保：
-1. 生成精确 ${sceneCount} 个连续推进的故事节拍（每镜 2.0~4.0 秒，高潮骤停或结尾可放宽至 4.2 秒）；${pilotMode ? '\n   （当前为【10 秒开场样片试跑模式】：3 镜分别为 第 1 镜灵魂提问/反常识钩子 → 第 2 镜具象递进/量化冲击 → 第 3 镜首波高潮结论，方便创作者快速验证动效、双色质感与音乐卡点！）' : '\n   （全片请构建【三波“蓄力→释放”小高潮】：在全片约 28%、60%、86% 位置各砸出一个震撼数字或反转结论，并与音乐节拍咬合！）'}
+1. 生成精确 ${sceneCount} 个连续推进的故事节拍（支持变速叙事节奏：开场沉淀或转折黑幕插卡可留足 3.2~4.2 秒，冲刺蒙太奇可压缩至 1.5~2.2 秒，拒绝所有镜头等长像 PPT！）；${pilotMode ? '\n   （当前为【10 秒开场样片试跑模式】：3 镜分别为 第 1 镜灵魂提问/反常识钩子 → 第 2 镜具象递进/量化冲击 → 第 3 镜首波高潮结论，方便创作者快速验证动效、双色质感与音乐卡点！）' : '\n   （全片请构建【三波“蓄力→释放”小高潮】：在全片约 28%、60%、86% 位置各砸出一个震撼数字或反转结论；如涉及从“现象/历史”切入“心理真相/未来推演”的大转折，可插入 1 镜 role="interlude" + moodShift="blackout-interlude" + audioMode="hush" 的极简纯黑静默衬线转折卡；并在后半段 70% 左右安排一次【情绪光色大反转】——前半压抑/冲突镜用 moodShift="cold-tension" 或 "crimson-pressure"，反转治愈/宏大升华镜切换为 moodShift="warm-sunrise"、"starlight-release" 或 "whiteout-dawn"，最后一镜用一句走心的第二人称互动提问收尾！）'}
 2. 从第 2 镜开始，每一镜都必须填写 \`carryOverElement\`，明确说明本镜画面是如何从上一镜已有核心图形自然变形/放大/演化而来的，杜绝 PPT 式凭空换图；
 3. 每一镜都有明确的 \`visualEvent\` 和量身组合的 1~2 个 \`visualLayers\`（充分利用 14 种原语，相邻镜头必须有画面事件变化，绝不连续几镜原地不动！）；
 4. 全程讲人话！每镜 \`headline\` 是一句 6~18 字的口语接力故事台词，绝大多数镜头 \`subline\` 填空字符串 \`""\`，严禁学术黑话与翻译腔！`,
@@ -1067,6 +1080,16 @@ ${VISUAL_WORLDS_GUIDE}`
     bgmAnalysis?.estimatedBpm || Number(parsed.bpm) || selectedDirection.recommendedBpm || 108;
 
   const validScales = new Set<CameraScale>(['micro', 'meso', 'macro', 'reveal']);
+  const validMoodShifts = new Set<SceneMoodShift>([
+    'neutral',
+    'cold-tension',
+    'crimson-pressure',
+    'warm-sunrise',
+    'starlight-release',
+    'blackout-interlude',
+    'whiteout-dawn',
+  ]);
+  const validRoles = new Set<VibeScene['role']>(['hook', 'analogy', 'core', 'interlude', 'outro']);
   const totalRaw = Math.max(1, parsed.scenes.length);
   const rawScenes = Array.isArray(parsed.scenes)
     ? parsed.scenes.map((s, idx) => {
@@ -1077,9 +1100,25 @@ ${VISUAL_WORLDS_GUIDE}`
           normalizeSceneVisualLayers(s.visualLayers),
           `${topic} ${s.headline || ''}`
         );
+        const normalizedRole: VibeScene['role'] = validRoles.has(s.role)
+          ? s.role
+          : idx === 0
+            ? 'hook'
+            : idx === totalRaw - 1
+              ? 'outro'
+              : 'core';
+        const normalizedMood: SceneMoodShift | undefined = validMoodShifts.has(
+          s.moodShift as SceneMoodShift
+        )
+          ? (s.moodShift as SceneMoodShift)
+          : normalizedRole === 'interlude'
+            ? 'blackout-interlude'
+            : undefined;
         return {
           ...s,
           id: s.id || `scene-${idx + 1}`,
+          role: normalizedRole,
+          moodShift: normalizedMood,
           subline: s.subline?.trim() || undefined,
           visualType: 'procedural' as const,
           visualEvent: normalizeVisualEvent(s.visualEvent),
@@ -1094,11 +1133,13 @@ ${VISUAL_WORLDS_GUIDE}`
           tension:
             typeof s.tension === 'number' && Number.isFinite(s.tension)
               ? Math.max(0, Math.min(1, s.tension))
-              : s.role === 'core'
+              : normalizedRole === 'core'
                 ? 0.85
-                : s.role === 'outro'
-                  ? 0.32
-                  : 0.52,
+                : normalizedRole === 'interlude'
+                  ? 0.18
+                  : normalizedRole === 'outro'
+                    ? 0.32
+                    : 0.52,
           drawCode: '',
           visualProps: s.visualProps ?? {},
         };

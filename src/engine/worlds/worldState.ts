@@ -1,6 +1,7 @@
 import { clamp01, easeInOutCubic, easeOutExpo, getSceneAtTime, getTotalDuration } from '../layout';
 import type {
   CameraScale,
+  SceneMoodShift,
   StyleThemeId,
   VibeProject,
   VibeScene,
@@ -379,6 +380,8 @@ export interface ContinuousWorldState {
   secondaryHex: string;
   bgHex: string;
   isLight: boolean;
+  moodShift: SceneMoodShift;
+  moodBlend: number;
 }
 
 /**
@@ -446,6 +449,7 @@ export function sampleContinuousWorldState(
     if (role === 'hook') return 0.45;
     if (role === 'analogy') return 0.62;
     if (role === 'core') return 0.88;
+    if (role === 'interlude') return 0.18;
     if (role === 'outro') return 0.35;
     return clamp01(0.35 + (idx / Math.max(1, totalScenes)) * 0.5);
   };
@@ -464,8 +468,46 @@ export function sampleContinuousWorldState(
   const exitAlpha = sceneProgress > 0.90 ? clamp01((1 - sceneProgress) / 0.10) : 1;
   const sceneAlpha = enterAlpha * exitAlpha;
 
+  // Scene-level emotional lighting flip (V3): supports cold-tension, crimson-pressure,
+  // warm-sunrise, starlight-release, blackout-interlude, and whiteout-dawn.
+  const resolvedMoodShift: SceneMoodShift =
+    currentScene?.moodShift && currentScene.moodShift !== 'neutral'
+      ? currentScene.moodShift
+      : currentScene?.role === 'interlude'
+        ? 'blackout-interlude'
+        : currentScene?.audioMode === 'sunrise-major'
+          ? 'warm-sunrise'
+          : 'neutral';
+
+  const prevMoodShift: SceneMoodShift =
+    prevScene?.moodShift && prevScene.moodShift !== 'neutral'
+      ? prevScene.moodShift
+      : prevScene?.role === 'interlude'
+        ? 'blackout-interlude'
+        : prevScene?.audioMode === 'sunrise-major'
+          ? 'warm-sunrise'
+          : 'neutral';
+
+  const moodBlend =
+    resolvedMoodShift === 'neutral'
+      ? 0
+      : resolvedMoodShift === prevMoodShift && sceneIndex > 0
+        ? 1
+        : resolvedMoodShift === 'blackout-interlude'
+          ? easeOutExpo(clamp01(localTime / 0.28))
+          : easeInOutCubic(clamp01(localTime / 0.65));
+
   const palette = motifMeta.palette ?? worldMeta.palette;
-  const accentHex = currentScene?.accentOverride || palette[1];
+  let accentHex = currentScene?.accentOverride || palette[1];
+  if (!currentScene?.accentOverride && !worldMeta.isLight) {
+    if (resolvedMoodShift === 'warm-sunrise' || resolvedMoodShift === 'whiteout-dawn') {
+      accentHex = '#F5C451';
+    } else if (resolvedMoodShift === 'crimson-pressure') {
+      accentHex = '#FB7185';
+    } else if (resolvedMoodShift === 'blackout-interlude') {
+      accentHex = '#F8FAFC';
+    }
+  }
   const secondaryHex = palette[2];
   const bgHex = palette[0];
 
@@ -488,5 +530,7 @@ export function sampleContinuousWorldState(
     secondaryHex,
     bgHex,
     isLight: worldMeta.isLight,
+    moodShift: resolvedMoodShift,
+    moodBlend,
   };
 }

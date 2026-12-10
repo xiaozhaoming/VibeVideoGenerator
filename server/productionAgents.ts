@@ -285,11 +285,20 @@ export async function authorBespokeDrawCodeForScenes(params: {
     );
   }
 
+  const MOOD_LABELS: Record<string, string> = {
+    'cold-tension': '寒夜冷蓝蓄力(冷色调+隐形压抑)',
+    'crimson-pressure': '暗红紧绷压迫(警示红+挤压张力)',
+    'warm-sunrise': '破晓暖金日出大反转(暖金琥珀+柔光融化释怀)',
+    'starlight-release': '深空星河释怀(星芒汇聚+宏大升华)',
+    'blackout-interlude': '全黑静默转折卡(极简留白屏息，图形极度克制)',
+    'whiteout-dawn': '白屏闪爆→星球弧线破晓日出(终章升华)',
+  };
+
   const runBatch = async (batch: Array<{ index: number; scene: VibeScene }>) => {
     const specLines = batch
       .map(
         ({ index, scene }) =>
-          `- index ${index} | 角色:${scene.role} | 事件:${scene.visualEvent || 'appear'} | 台词:「${scene.headline}」 | 画面意图: ${scene.visualBrief || scene.headline}${scene.carryOverElement ? ` | 承接上一镜演化元素:${scene.carryOverElement}` : ''}${scene.metricCallout?.value ? ` | 核心数字:${scene.metricCallout.value}${scene.metricCallout.unit || ''}${scene.metricCallout.note ? `(${scene.metricCallout.note})` : ''}` : ''}`
+          `- index ${index} | 角色:${scene.role} | 事件:${scene.visualEvent || 'appear'}${scene.moodShift && scene.moodShift !== 'neutral' ? ` | 情绪光色:${scene.moodShift}(${MOOD_LABELS[scene.moodShift] || scene.moodShift})` : ''} | 台词:「${scene.headline}」 | 画面意图: ${scene.visualBrief || scene.headline}${scene.carryOverElement ? ` | 承接上一镜演化元素:${scene.carryOverElement}` : ''}${scene.metricCallout?.value ? ` | 核心数字:${scene.metricCallout.value}${scene.metricCallout.unit || ''}${scene.metricCallout.note ? `(${scene.metricCallout.note})` : ''}` : ''}`
       )
       .join('\n');
 

@@ -210,9 +210,228 @@ function renderCinemaWorldFoundation(
 }
 
 /**
+ * Scene-Level Emotional Color-Flip Atmosphere (`scene.moodShift`):
+ * Breaks monotonous single-palette films by smoothly flipping the studio atmosphere
+ * on climax/turn/outro beats (e.g. cold-tension / crimson-pressure -> warm-sunrise / starlight-release).
+ */
+function renderMoodShiftAtmosphere(
+  ctx: CanvasRenderingContext2D,
+  state: ContinuousWorldState,
+  w: number,
+  h: number
+): void {
+  const blend = clamp01(state.moodBlend);
+  if (state.moodShift === 'neutral' || blend <= 0.01) return;
+  const unit = Math.min(w, h);
+
+  ctx.save();
+
+  if (state.moodShift === 'warm-sunrise') {
+    // 1. Warm amber-to-gold horizon dawn veil (works on both dark and light studios)
+    const horizonY = h * 0.56;
+    const sky = ctx.createLinearGradient(0, 0, 0, h);
+    if (state.isLight) {
+      sky.addColorStop(0, `rgba(251, 191, 36, ${0.06 * blend})`);
+      sky.addColorStop(0.55, `rgba(245, 158, 11, ${0.14 * blend})`);
+      sky.addColorStop(1, `rgba(217, 119, 6, ${0.18 * blend})`);
+    } else {
+      sky.addColorStop(0, `rgba(45, 24, 18, ${0.42 * blend})`);
+      sky.addColorStop(0.42, `rgba(146, 64, 14, ${0.52 * blend})`);
+      sky.addColorStop(0.62, `rgba(245, 158, 11, ${0.44 * blend})`);
+      sky.addColorStop(1, `rgba(18, 12, 10, ${0.58 * blend})`);
+    }
+    ctx.fillStyle = sky;
+    ctx.fillRect(0, 0, w, h);
+
+    // 2. Soft horizon sun disc & Tyndall God Rays
+    ctx.globalCompositeOperation = 'lighter';
+    const sunRadius = unit * (0.14 + state.beatPulse * 0.015);
+    const sunGlow = ctx.createRadialGradient(
+      w * 0.5,
+      horizonY,
+      sunRadius * 0.12,
+      w * 0.5,
+      horizonY,
+      unit * 0.68
+    );
+    sunGlow.addColorStop(0, `rgba(255, 248, 220, ${(state.isLight ? 0.35 : 0.62) * blend})`);
+    sunGlow.addColorStop(0.28, `rgba(251, 191, 36, ${(state.isLight ? 0.2 : 0.36) * blend})`);
+    sunGlow.addColorStop(0.65, `rgba(249, 115, 22, ${0.14 * blend})`);
+    sunGlow.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    ctx.fillStyle = sunGlow;
+    ctx.fillRect(0, 0, w, h);
+
+    // Subtle Tyndall rays fanning upward from horizon
+    ctx.save();
+    ctx.translate(w * 0.5, horizonY);
+    const rayCount = 12;
+    for (let i = 0; i < rayCount; i++) {
+      const baseAngle = -Math.PI + ((i + 0.5) / rayCount) * Math.PI;
+      const sway = Math.sin(state.globalTime * 0.45 + i * 1.1) * 0.025;
+      const a = baseAngle + sway;
+      const spread = 0.045 + (i % 3) * 0.012;
+      const len = Math.max(w, h) * 0.9;
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.lineTo(Math.cos(a - spread) * len, Math.sin(a - spread) * len);
+      ctx.lineTo(Math.cos(a + spread) * len, Math.sin(a + spread) * len);
+      ctx.closePath();
+      ctx.fillStyle = `rgba(254, 215, 130, ${(state.isLight ? 0.05 : 0.085) * blend})`;
+      ctx.fill();
+    }
+    ctx.restore();
+
+    // Rising golden motes
+    for (let i = 0; i < 18; i++) {
+      const seed = i * 53 + 17;
+      const mx = (((seed * 31) % 100) / 100) * w;
+      const my =
+        ((((seed * 47) % 100) / 100) * h - state.globalTime * (12 + (i % 4) * 5) + h * 10) %
+        (h * 0.72);
+      const mr = Math.max(1.2, unit * (0.0022 + (i % 3) * 0.001));
+      ctx.fillStyle = `rgba(254, 240, 138, ${0.38 * blend})`;
+      ctx.beginPath();
+      ctx.arc(mx, my, mr, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  } else if (state.moodShift === 'crimson-pressure') {
+    // Tense crimson vignette + subtle breathing confinement frames (control / squeeze pressure)
+    const vig = ctx.createRadialGradient(
+      w * 0.5,
+      h * 0.42,
+      unit * 0.18,
+      w * 0.5,
+      h * 0.46,
+      Math.max(w, h) * 0.72
+    );
+    vig.addColorStop(0, 'rgba(0, 0, 0, 0)');
+    vig.addColorStop(0.68, `rgba(159, 18, 57, ${0.18 * blend})`);
+    vig.addColorStop(1, `rgba(136, 19, 55, ${(0.38 + state.beatPulse * 0.12) * blend})`);
+    ctx.fillStyle = vig;
+    ctx.fillRect(0, 0, w, h);
+
+    // Dual subtle breathing pressure frames around upper stage
+    const squeeze = (0.012 + state.beatPulse * 0.008) * unit;
+    for (let k = 0; k < 2; k++) {
+      const inset = unit * (0.055 + k * 0.032) + squeeze * (k + 1) * 0.4;
+      const boxW = Math.max(40, w - inset * 2);
+      const boxH = Math.max(40, h * 0.62 - inset);
+      ctx.strokeStyle = `rgba(244, 63, 94, ${(0.24 - k * 0.08) * blend})`;
+      ctx.lineWidth = 1.25;
+      ctx.beginPath();
+      ctx.roundRect(inset, inset * 0.7, boxW, boxH, 16);
+      ctx.stroke();
+    }
+  } else if (state.moodShift === 'cold-tension') {
+    // Cold midnight blue atmosphere + subtle horizon ice-line divider
+    const cold = ctx.createLinearGradient(0, 0, 0, h);
+    cold.addColorStop(0, `rgba(15, 23, 42, ${0.22 * blend})`);
+    cold.addColorStop(0.46, `rgba(30, 58, 138, ${0.26 * blend})`);
+    cold.addColorStop(1, `rgba(7, 15, 32, ${0.34 * blend})`);
+    ctx.fillStyle = cold;
+    ctx.fillRect(0, 0, w, h);
+
+    const moonGlow = ctx.createRadialGradient(
+      w * 0.76,
+      h * 0.14,
+      unit * 0.01,
+      w * 0.76,
+      h * 0.14,
+      unit * 0.28
+    );
+    moonGlow.addColorStop(0, `rgba(186, 230, 253, ${0.22 * blend})`);
+    moonGlow.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    ctx.fillStyle = moonGlow;
+    ctx.fillRect(0, 0, w, h * 0.5);
+  } else if (state.moodShift === 'starlight-release') {
+    // Deep serene starlight release canopy
+    ctx.globalCompositeOperation = 'lighter';
+    for (let i = 0; i < 36; i++) {
+      const seed = (i + 7) * 71;
+      const sx = (((seed * 37) % 94) + 3) * 0.01 * w;
+      const sy = (((seed * 53) % 62) + 4) * 0.01 * h;
+      const twinkle = 0.28 + 0.45 * (0.5 + 0.5 * Math.sin(state.globalTime * (1.8 + (i % 5) * 0.4) + i));
+      const sr = Math.max(1.0, unit * (0.0018 + (i % 4) * 0.0008));
+      const color =
+        i % 3 === 0 ? '254, 240, 138' : i % 3 === 1 ? '186, 230, 253' : '244, 180, 224';
+      ctx.fillStyle = `rgba(${color}, ${twinkle * blend})`;
+      ctx.beginPath();
+      ctx.arc(sx, sy, sr, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  } else if (state.moodShift === 'blackout-interlude') {
+    // Pure cinema blackout void (inspired by The Second Day's silent serif chapter cards)
+    ctx.fillStyle = `rgba(3, 4, 8, ${0.96 * blend})`;
+    ctx.fillRect(0, 0, w, h);
+    const softCenter = ctx.createRadialGradient(
+      w * 0.5,
+      h * 0.5,
+      unit * 0.04,
+      w * 0.5,
+      h * 0.5,
+      Math.max(w, h) * 0.55
+    );
+    softCenter.addColorStop(0, `rgba(255, 255, 255, ${0.035 * blend})`);
+    softCenter.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    ctx.fillStyle = softCenter;
+    ctx.fillRect(0, 0, w, h);
+  } else if (state.moodShift === 'whiteout-dawn') {
+    // Exponential whiteout flash decaying into a curved planetary dawn horizon
+    const flash = Math.max(0, 1 - state.sceneProgress * 2.4) * blend;
+    const dawnReveal = clamp01((state.sceneProgress - 0.14) / 0.65) * blend;
+
+    // Deep twilight zenith into curved horizon glow
+    const zenith = ctx.createLinearGradient(0, 0, 0, h);
+    zenith.addColorStop(0, `rgba(4, 9, 24, ${0.72 * dawnReveal})`);
+    zenith.addColorStop(0.54, `rgba(30, 64, 135, ${0.42 * dawnReveal})`);
+    zenith.addColorStop(0.76, `rgba(251, 191, 36, ${0.32 * dawnReveal})`);
+    zenith.addColorStop(1, `rgba(3, 6, 14, ${0.86 * dawnReveal})`);
+    ctx.fillStyle = zenith;
+    ctx.fillRect(0, 0, w, h);
+
+    // Curved planetary limb rim-light
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    const planetR = Math.max(w, h) * 1.45;
+    const planetCy = h * 0.64 + planetR;
+    const limbGlow = ctx.createRadialGradient(
+      w * 0.5,
+      h * 0.64,
+      unit * 0.02,
+      w * 0.5,
+      h * 0.64,
+      unit * 0.62
+    );
+    limbGlow.addColorStop(0, `rgba(255, 252, 235, ${0.75 * dawnReveal})`);
+    limbGlow.addColorStop(0.26, `rgba(186, 230, 253, ${0.38 * dawnReveal})`);
+    limbGlow.addColorStop(0.58, `rgba(251, 191, 36, ${0.18 * dawnReveal})`);
+    limbGlow.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    ctx.fillStyle = limbGlow;
+    ctx.fillRect(0, 0, w, h);
+
+    ctx.beginPath();
+    ctx.arc(w * 0.5, planetCy, planetR, Math.PI * 1.32, Math.PI * 1.68);
+    ctx.strokeStyle = `rgba(255, 250, 235, ${0.82 * dawnReveal})`;
+    ctx.lineWidth = Math.max(2, unit * 0.0045);
+    ctx.shadowColor = 'rgba(186, 230, 253, 0.9)';
+    ctx.shadowBlur = 24;
+    ctx.stroke();
+    ctx.restore();
+
+    // Initial singularity whiteout flash
+    if (flash > 0.01) {
+      ctx.fillStyle = `rgba(255, 253, 246, ${0.88 * flash})`;
+      ctx.fillRect(0, 0, w, h);
+    }
+  }
+
+  ctx.restore();
+}
+
+/**
  * Unified Layered Cinema Frame Renderer:
  * - Layer 0: High-Craft Cinema World Foundation (Three.js 3D Cosmos, Volumetric Optics,
- *            Archival Paper, or per-scene 2.5D Ken Burns Custom Art Backdrop).
+ *            Archival Paper, or per-scene 2.5D Ken Burns Custom Art Backdrop) + Emotional Mood Flip.
  * - Layer 1: Open-World Rich Layered SVG Artwork (`scene.svgCode`) with 2.5D motion.
  * - Layer 2: Bespoke Kinetic Code Overlay (`scene.drawCode`) for live animation/data motion.
  * - Fallback: Full Composable Scene Graph or Procedural World when a beat has no bespoke art.
@@ -243,9 +462,15 @@ export function renderProjectFrame(
   const hasBackdrop = Boolean(scene?.backdropImageUrl && scene.backdropImageUrl.trim().length > 0);
   const hasBespokeForeground = Boolean(compiledCustom.fn || hasSvgArt);
 
-  if (scene && (hasBespokeForeground || hasBackdrop)) {
-    // Layer 0: High-Craft Cinema World Foundation (or 2.5D Custom Art Backdrop)
+  if (state.moodShift === 'blackout-interlude') {
+    // Silent cinema blackout interlude card: pure dark void so centered serif typography breathes
+    ctx.fillStyle = '#030408';
+    ctx.fillRect(0, 0, width, height);
+    renderMoodShiftAtmosphere(ctx, state, width, height);
+  } else if (scene && (hasBespokeForeground || hasBackdrop)) {
+    // Layer 0: High-Craft Cinema World Foundation (or 2.5D Custom Art Backdrop) + Mood Shift
     renderCinemaWorldFoundation(ctx, project, state, scene, width, height, hasBespokeForeground);
+    renderMoodShiftAtmosphere(ctx, state, width, height);
 
     // Layer 1: Open-World Rich Layered SVG Artwork (strictly clipped above subtitle zone)
     let renderedSvg = false;
@@ -262,16 +487,20 @@ export function renderProjectFrame(
     }
   } else if (scene && hasComposableSceneGraph(scene)) {
     renderSceneGraphFrame(ctx, state, scene, width, height);
+    renderMoodShiftAtmosphere(ctx, state, width, height);
   } else if (state.visualWorld === 'cosmic-3d') {
     if (!scene || shouldUseCosmic3DBackdrop(project, scene)) {
       renderCosmic3DWorld(ctx, state, width, height);
     } else {
       renderNeutralDarkCinemaStage(ctx, state, scene, width, height);
     }
+    renderMoodShiftAtmosphere(ctx, state, width, height);
   } else if (state.visualWorld === 'physical-matter') {
     renderPhysicalMatterWorld(ctx, state, width, height);
+    renderMoodShiftAtmosphere(ctx, state, width, height);
   } else {
     renderEditorialHumanistWorld(ctx, state, width, height);
+    renderMoodShiftAtmosphere(ctx, state, width, height);
   }
 
   // 3. CLEAN CONVERSATIONAL RELAY CINEMA TYPOGRAPHY
@@ -463,7 +692,8 @@ function renderCinemaTypography(
     h: h * (1 - safe.top - safe.bottom),
   };
   const unit = Math.min(w, h);
-  const isLight = state.isLight;
+  const isInterludeCard = state.moodShift === 'blackout-interlude' || scene.role === 'interlude';
+  const isLight = state.isLight && !isInterludeCard;
 
   const textPrimary = isLight ? '#1C1917' : '#F8FAFC';
   const textSecondary = isLight ? '#57534E' : 'rgba(226, 232, 240, 0.76)';
@@ -474,13 +704,17 @@ function renderCinemaTypography(
   const exitWhip = exitRaw * exitRaw * exitRaw;
   const exitFade = 1 - exitWhip;
   const sceneDur = Math.max(0.8, scene.durationSec || 3.2);
-  const titleDelay = sceneDur >= 2.2 ? 0.22 : Math.min(0.22, Math.max(0.1, sceneDur * 0.09));
-  const subDelay = titleDelay + 0.14;
-  const titleReveal = staggeredReveal(state.localTime, titleDelay, 0.30) * exitFade;
-  const subReveal = staggeredReveal(state.localTime, subDelay, 0.32) * exitFade;
+  const titleDelay = isInterludeCard
+    ? 0.14
+    : sceneDur >= 2.2
+      ? 0.22
+      : Math.min(0.22, Math.max(0.1, sceneDur * 0.09));
+  const subDelay = titleDelay + 0.18;
+  const titleReveal = staggeredReveal(state.localTime, titleDelay, isInterludeCard ? 0.42 : 0.30) * exitFade;
+  const subReveal = staggeredReveal(state.localTime, subDelay, 0.36) * exitFade;
 
-  // Soft legibility bottom scrim (dark studios only — light paper needs zero scrim)
-  if (!isLight) {
+  // Soft legibility bottom scrim (dark studios only — light paper and blackout interludes need zero scrim)
+  if (!isLight && !isInterludeCard) {
     ctx.save();
     const scrim = ctx.createLinearGradient(0, h * 0.62, 0, h);
     scrim.addColorStop(0, 'rgba(4, 6, 13, 0)');
@@ -493,33 +727,37 @@ function renderCinemaTypography(
 
   const align: CanvasTextAlign = 'center';
   const textX = w * 0.5;
-  const textMaxW = safeBox.w * 0.9;
+  const textMaxW = safeBox.w * (isInterludeCard ? 0.82 : 0.9);
   const isPortrait = h > w * 1.1;
   const subtitleCeilingY = h * (isPortrait ? 0.655 : 0.675);
   const bottomMargin = unit * 0.042;
   const maxSubtitleBlockH = Math.max(48, safeBox.y + safeBox.h - bottomMargin - subtitleCeilingY);
 
-  let headlineSize = Math.round(unit * (isPortrait ? 0.048 : 0.046));
-  let subSize = Math.max(13, Math.round(unit * 0.023));
+  let headlineSize = Math.round(
+    unit * (isInterludeCard ? (isPortrait ? 0.056 : 0.054) : isPortrait ? 0.048 : 0.046)
+  );
+  let subSize = Math.max(13, Math.round(unit * (isInterludeCard ? 0.026 : 0.023)));
   const makeHeadlineFont = (sz: number) =>
-    isLight
-      ? `700 ${sz}px "Noto Serif SC", "Songti SC", "Georgia", serif`
+    isLight || isInterludeCard
+      ? `${isInterludeCard ? '500' : '700'} ${sz}px "Noto Serif SC", "Songti SC", "Georgia", serif`
       : `700 ${sz}px "Plus Jakarta Sans", "PingFang SC", sans-serif`;
   let headlineFont = makeHeadlineFont(headlineSize);
-  let subFont = `400 ${subSize}px "DM Sans", "PingFang SC", sans-serif`;
+  let subFont = isInterludeCard
+    ? `400 ${subSize}px "Noto Serif SC", "Songti SC", "Georgia", serif`
+    : `400 ${subSize}px "DM Sans", "PingFang SC", sans-serif`;
 
   ctx.font = headlineFont;
-  let headlineLines = wrapText(ctx, scene.headline, textMaxW).slice(0, 2);
+  let headlineLines = wrapText(ctx, scene.headline, textMaxW).slice(0, isInterludeCard ? 3 : 2);
   const cleanSub = (scene.subline || '').trim();
   ctx.font = subFont;
   let subLines = cleanSub ? wrapText(ctx, cleanSub, textMaxW * 0.92).slice(0, 1) : [];
 
   let totalBlockH =
-    headlineLines.length * headlineSize * 1.22 +
-    (subLines.length > 0 ? subSize * 0.45 + subLines.length * subSize * 1.35 : 0);
+    headlineLines.length * headlineSize * 1.26 +
+    (subLines.length > 0 ? subSize * 0.5 + subLines.length * subSize * 1.35 : 0);
 
   // Dynamically scale down slightly if 2-line headline + subline would push above subtitleCeilingY
-  if (totalBlockH > maxSubtitleBlockH && headlineSize > 18) {
+  if (!isInterludeCard && totalBlockH > maxSubtitleBlockH && headlineSize > 18) {
     const shrink = Math.max(0.76, maxSubtitleBlockH / totalBlockH);
     headlineSize = Math.max(18, Math.round(headlineSize * shrink));
     subSize = Math.max(12, Math.round(subSize * shrink));
@@ -534,7 +772,9 @@ function renderCinemaTypography(
       (subLines.length > 0 ? subSize * 0.45 + subLines.length * subSize * 1.35 : 0);
   }
 
-  let y = Math.max(subtitleCeilingY, safeBox.y + safeBox.h - bottomMargin - totalBlockH);
+  let y = isInterludeCard
+    ? Math.max(safeBox.y + unit * 0.08, (h - totalBlockH) * 0.48)
+    : Math.max(subtitleCeilingY, safeBox.y + safeBox.h - bottomMargin - totalBlockH);
 
   // Main Conversational Relay Line
   ctx.save();

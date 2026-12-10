@@ -352,7 +352,9 @@ export function DirectionPlanView({
                               ? '提问两难型结构'
                               : researchBrief.narrativeBridge.narrativeStructure === 'quantified-calculation'
                                 ? '量化计算型结构'
-                                : '反常识叙事结构'}
+                                : researchBrief.narrativeBridge.narrativeStructure === 'science-to-emotion-flip'
+                                  ? '硬核×情感反转结构'
+                                  : '反常识叙事结构'}
                           </span>
                         )}
                       </div>
@@ -369,6 +371,12 @@ export function DirectionPlanView({
                           <span className="text-slate-400">情感与故事弧线：</span>
                           {researchBrief.narrativeBridge.emotionalArc}
                         </div>
+                        {researchBrief.narrativeBridge.closingQuestion && (
+                          <div className="md:col-span-2">
+                            <span className="text-amber-300/90">结尾评论区互动提问：</span>
+                            {researchBrief.narrativeBridge.closingQuestion}
+                          </div>
+                        )}
                       </div>
                     </div>
                   )}
