@@ -649,6 +649,24 @@ export default function App() {
           etherealVocal: project.etherealVocal !== false,
           customBeatTimesSec: project.customBeatTimesSec,
           factsSummary: Array.isArray(data.factsSummary) ? data.factsSummary : verifiedFacts,
+          // Persist the chosen editorial kernel output instead of reducing it to a theme color.
+          creativeSpec: {
+            kind: 'creative-spec',
+            schemaVersion: 2,
+            brief: { topic: topicInput || project.topic, targetDurationSec },
+            direction: {
+              editorialThesis: mock.editorialThesis || mock.hookConcept,
+              audienceOutcome: mock.audienceOutcome || '理解并记住本片核心观点',
+              narrativeApproach: mock.narrativeApproach,
+              conceptualArchitecture: discussionSummary,
+              skillIds: mock.skillIds,
+            },
+            visual: {
+              grammarSelections: mock.visualGrammar ? [mock.visualGrammar] : [],
+              preferredRendererIds: mock.visualGrammar?.preferredRendererIds,
+            },
+            production: { allowPostExportReframe: true },
+          },
           scenes: nextScenes,
           updatedAt: Date.now(),
         };
