@@ -1117,7 +1117,12 @@ function LegacyApp() {
       setRedoStack([]);
       lastDirectUndoRef.current = now;
     }
-    setProject((prev) => updateSceneInProject(prev, sceneId, updater));
+    setProject((prev) => {
+      const updated = updateSceneInProject(prev, sceneId, updater);
+      if (!updated.creativeProjectV3) return updated;
+      const synchronized = synchronizeVibeProjectToCreativeProjectV3(updated);
+      return synchronized ? { ...updated, creativeProjectV3: synchronized } : updated;
+    });
   };
 
   const handleAddScene = () => {
@@ -1126,9 +1131,12 @@ function LegacyApp() {
       id: newId,
       role: 'core',
       durationSec: 5,
-      eraLabel: `CHAPTER 0${project.scenes.length + 1} · MODEL`,
-      headline: '秩序与突变的几何临界点',
-      subline: '在右侧属性栏修改标题与 drawCode，实时驱动 3D 线框演化',
+      ...(project.creativeProjectV3 ? {
+        creativeShotPurpose: '新镜头',
+        creativeVisualDescription: '根据本次创作方向，描述这个镜头需要表达的画面内容。',
+      } : { eraLabel: `CHAPTER 0${project.scenes.length + 1} · MODEL` }),
+      headline: '新镜头',
+      subline: project.creativeProjectV3 ? '补充这个镜头要传达的信息。' : '在右侧属性栏修改标题与 drawCode。'
       highlightKeyword: '临界点',
       footnote: 'CUSTOM PROCEDURAL BLUEPRINT',
       hudMetricLabel: 'K-INDEX',

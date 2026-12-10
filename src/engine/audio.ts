@@ -430,13 +430,7 @@ export class VibeAudioEngine {
       this.isPlaying = true;
       // A custom upload deliberately overrides the project's generated soundtrack.
       if (this.customAudioBuffer) {
-        const source = this.ctx.createBufferSource();
-        source.buffer = this.customAudioBuffer;
-        source.loop = true;
-        source.connect(this.gainNode);
-        const offset = startTimeSec % Math.max(0.1, this.customAudioBuffer.duration);
-        source.start(0, offset);
-        this.customSource = source;
+        this.startCreativeBufferPlayback(this.customAudioBuffer, getTimeSec, generation);
         return;
       }
       // If the composer is unresolved, do not fall back to a legacy preset.

@@ -45,17 +45,18 @@ function withShots(project: CreativeProjectSpecV3, sourceShots: Shot[]): Creativ
     cursor += shot.durationSec;
     return clip;
   });
-  const musicSections = arrangement.length ? arrangement : [{
-    id: 'music-bed', label: 'Music bed', startSec: 0, durationSec, intent: audioSpec.brief,
-  }];
   const tracks: TimelineTrack[] = [
     { id: 'track-video-main', kind: 'video', name: '画面', clips: videoClips },
-    { id: 'track-music-main', kind: 'music', name: '音乐', clips: musicSections.map(section => ({
-      id: 'music-' + section.id, sourceId: section.id, startSec: section.startSec,
-      durationSec: Math.max(0.001, Math.min(section.durationSec, durationSec - section.startSec)),
-      metadata: { label: section.label, intent: section.intent },
-    })) },
   ];
+  if (arrangement.length > 0) {
+    tracks.push({
+      id: 'track-music-main', kind: 'music', name: '音乐', clips: arrangement.map(section => ({
+        id: 'music-' + section.id, sourceId: section.id, startSec: section.startSec,
+        durationSec: Math.max(0.001, Math.min(section.durationSec, durationSec - section.startSec)),
+        metadata: { label: section.label, intent: section.intent },
+      })),
+    });
+  }
   const cueClips = new Map<string, TimelineClip[]>();
   cursor = 0;
   for (const shot of shots) {

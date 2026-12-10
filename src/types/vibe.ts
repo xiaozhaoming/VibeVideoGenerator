@@ -110,6 +110,10 @@ export interface VibeScene {
   role: SceneRole;
   durationSec: number;
   eraLabel?: string; // e.g. "432 BC · ATHENS" or "1865 · CLAUSIUS"
+  /** Canonical V3 shot purpose, projected for editing in the V2 inspector. */
+  creativeShotPurpose?: string;
+  /** Canonical V3 visual description, projected for editing in the V2 inspector. */
+  creativeVisualDescription?: string;
   headline: string;
   subline: string;
   highlightKeyword?: string;

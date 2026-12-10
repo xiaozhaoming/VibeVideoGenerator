@@ -59,6 +59,16 @@ test('cannot delete the last shot', () => {
 });
 
 
+test('shot edits preserve an intentional no-music decision', () => {
+  const project = fixture();
+  project.audioSpec.arrangement = [];
+  const result = updateCreativeShot(project, 's1', { purpose: 'A new purpose', visualDescription: 'A new image', durationSec: 0.4 });
+  assert.equal(result.storyboard.shots[0].purpose, 'A new purpose');
+  assert.equal(result.storyboard.shots[0].visualDescription, 'A new image');
+  assert.ok(!result.timeline.tracks.some(track => track.kind === 'music'));
+  assert.deepEqual(result.productionPlan.composerPlan?.stemIds, []);
+});
+
 test('audio spec and arrangement edits rebuild the separate music timeline track', () => {
   let project = fixture();
   project = updateCreativeAudioSpec(project, {

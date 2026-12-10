@@ -239,7 +239,7 @@ export function SceneInspector({
               </div>
 
               <div className={seatDrivenMode ? 'grid grid-cols-1 gap-2.5' : 'grid grid-cols-2 gap-2.5'}>
-                {!seatDrivenMode && <div>
+                {!seatDrivenMode && !project.creativeProjectV3 && <div>
                   <label htmlFor="scene-role" className="block text-[11px] text-slate-400 mb-1">
                     叙事角色
                   </label>
@@ -269,14 +269,16 @@ export function SceneInspector({
                   <input
                     id="scene-duration"
                     type="number"
-                    min={2}
-                    max={15}
-                    step={0.5}
+                    min={project.creativeProjectV3 ? 0.01 : 2}
+                    max={project.creativeProjectV3 ? undefined : 15}
+                    step={project.creativeProjectV3 ? 0.01 : 0.5}
                     value={selectedScene.durationSec}
                     onChange={(e) =>
                       onUpdateScene(selectedScene.id, (s) => ({
                         ...s,
-                        durationSec: Math.max(2, Math.min(15, Number(e.target.value) || 4)),
+                        durationSec: project.creativeProjectV3
+                          ? Math.max(0.01, Number(e.target.value) || s.durationSec)
+                          : Math.max(2, Math.min(15, Number(e.target.value) || 4)),
                       }))
                     }
                     className="w-full rounded-lg bg-[#151A24] border border-white/10 px-2.5 py-1.5 text-xs font-mono-tabular text-slate-100"
@@ -284,7 +286,7 @@ export function SceneInspector({
                 </div>
               </div>
 
-              <div>
+              {!project.creativeProjectV3 && <div>
                 <label htmlFor="scene-era" className="block text-[11px] text-slate-400 mb-1">
                   时代 / 章节印记 (Era Stamp)
                 </label>
@@ -298,7 +300,21 @@ export function SceneInspector({
                   placeholder="例如：432 BC · ATHENS"
                   className="w-full rounded-lg bg-[#151A24] border border-white/10 px-2.5 py-1.5 text-xs font-mono-tabular text-slate-100 focus:outline-none focus:border-amber-400"
                 />
-              </div>
+              </div>}
+
+              {project.creativeProjectV3 && (
+                <div>
+                  <label htmlFor="creative-shot-purpose" className="block text-[11px] text-slate-400 mb-1">镜头目的</label>
+                  <input
+                    id="creative-shot-purpose"
+                    type="text"
+                    value={selectedScene.creativeShotPurpose ?? ''}
+                    onChange={(e) => onUpdateScene(selectedScene.id, (s) => ({ ...s, creativeShotPurpose: e.target.value }))}
+                    placeholder="这个镜头在本次叙事中承担什么作用？"
+                    className="w-full rounded-lg bg-[#151A24] border border-white/10 px-2.5 py-1.5 text-xs text-slate-100 focus:outline-none focus:border-amber-400"
+                  />
+                </div>
+              )}
 
               <div>
                 <label htmlFor="scene-headline" className="block text-[11px] text-slate-400 mb-1">
@@ -315,7 +331,7 @@ export function SceneInspector({
                 />
               </div>
 
-              <div>
+              {!project.creativeProjectV3 && <div>
                 <label htmlFor="scene-keyword" className="block text-[11px] text-slate-400 mb-1">
                   高亮关键词（须为主标题中的词）
                 </label>
@@ -331,7 +347,7 @@ export function SceneInspector({
                   }
                   className="w-full rounded-lg bg-[#151A24] border border-white/10 px-2.5 py-1.5 text-xs text-slate-100 focus:outline-none focus:border-amber-400"
                 />
-              </div>
+              </div>}
 
               <div>
                 <label htmlFor="scene-subline" className="block text-[11px] text-slate-400 mb-1">
@@ -348,6 +364,20 @@ export function SceneInspector({
                 />
               </div>
 
+              {project.creativeProjectV3 && (
+                <div>
+                  <label htmlFor="creative-visual-description" className="block text-[11px] text-slate-400 mb-1">画面表达意图</label>
+                  <textarea
+                    id="creative-visual-description"
+                    rows={3}
+                    value={selectedScene.creativeVisualDescription ?? ''}
+                    onChange={(e) => onUpdateScene(selectedScene.id, (s) => ({ ...s, creativeVisualDescription: e.target.value }))}
+                    placeholder="描述这个镜头要让观众看到什么，以及它与内容的关系。"
+                    className="w-full rounded-lg bg-[#151A24] border border-white/10 px-2.5 py-1.5 text-xs text-slate-100 focus:outline-none focus:border-amber-400 resize-y"
+                  />
+                </div>
+              )}
+
               <div>
                 <label htmlFor="scene-footnote" className="block text-[11px] text-slate-400 mb-1">
                   底部出处脚注
@@ -363,7 +393,7 @@ export function SceneInspector({
                 />
               </div>
 
-              <details open={false} className="space-y-2.5 pt-2 border-t border-white/10">
+              {!project.creativeProjectV3 && <details open={false} className="space-y-2.5 pt-2 border-t border-white/10">
                 <summary className="cursor-pointer text-[11px] font-semibold text-slate-300">高级视觉参数（通常无需修改）</summary>
               {/* Continuous Camera Zoom & HUD Metric */}
               <div className="space-y-2.5 pt-2 border-t border-white/10">
@@ -524,7 +554,7 @@ export function SceneInspector({
                   }))
                 }
               />
-              </details>
+              </details>}
             </div>
           ) : (
             <div className="text-xs text-slate-500">请在时间轴中选择一个分镜进行编辑。</div>

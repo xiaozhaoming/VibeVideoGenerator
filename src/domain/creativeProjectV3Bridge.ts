@@ -50,6 +50,8 @@ export function creativeProjectV3ToVibeProject(
     const scene: VibeScene = {
       id: shot.id,
       role: mapSceneRole(shot.purpose),
+      creativeShotPurpose: shot.purpose,
+      creativeVisualDescription: shot.visualDescription,
       durationSec: shot.durationSec,
       headline: lines[0] ?? shot.purpose ?? project.brief.topic,
       subline: lines.slice(1).join('\n') || shot.visualDescription,
@@ -134,6 +136,9 @@ export function synchronizeVibeProjectToCreativeProjectV3(
   const shots: Shot[] = vibeProject.scenes.map((scene, index) => {
     const previous = existing.get(scene.id);
     const intent = scene.visualIntent;
+    const annotations = { ...(previous?.annotations ?? {}), legacySceneRole: scene.role };
+    if (scene.footnote?.trim()) annotations.sourceNote = scene.footnote;
+    else delete annotations.sourceNote;
     return {
       ...(previous ?? {
         id: scene.id,
@@ -147,9 +152,9 @@ export function synchronizeVibeProjectToCreativeProjectV3(
       }),
       id: scene.id,
       order: index + 1,
-      purpose: previous?.purpose ?? scene.role,
+      purpose: scene.creativeShotPurpose ?? previous?.purpose ?? scene.role,
       narrationOrText: [scene.headline, scene.subline].filter(Boolean).join('\n'),
-      visualDescription: previous?.visualDescription ?? intent?.scenePurpose ?? '',
+      visualDescription: scene.creativeVisualDescription ?? previous?.visualDescription ?? intent?.scenePurpose ?? '',
       durationSec: scene.durationSec,
       visualIntent: intent ? {
         grammarId: intent.id,
@@ -159,11 +164,7 @@ export function synchronizeVibeProjectToCreativeProjectV3(
         preferredRendererIds: intent.preferredRendererIds ?? [],
         previewFidelity: intent.previewFidelity ?? 'approximate',
       } : previous?.visualIntent ?? fallbackIntent,
-      annotations: {
-        ...(previous?.annotations ?? {}),
-        legacySceneRole: scene.role,
-        ...(scene.footnote ? { sourceNote: scene.footnote } : {}),
-      },
+      annotations,
     };
   });
   return synchronizeCreativeProjectShots(source, shots);
