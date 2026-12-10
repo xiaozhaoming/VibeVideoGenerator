@@ -508,6 +508,12 @@ export default function App() {
       setPlanError(null);
       setIsPlanning(true);
       setPipelineSignals([]);
+      if (!refinementFeedback) {
+        setResearchBrief(null);
+        setDirections([]);
+        setSelectedDirectionId(null);
+        setPlanNextActions([]);
+      }
 
       try {
         const result = await runAsyncCreativeJob<{
@@ -653,8 +659,8 @@ export default function App() {
     [isRunningVisionAudit, showToast, triggerCanvasPulse]
   );
 
-  // --- STAGE 2 -> STAGE 3: Production Build SSE Pipeline ---
-  const handleConfirmBuild = useCallback(async () => {
+  // --- STAGE 2 -> STAGE 3: Production Build SSE Pipeline (supports fast 10s 3-scene pilotMode) ---
+  const handleConfirmBuild = useCallback(async (pilotMode = false) => {
     const chosen =
       directions.find((d) => d.id === selectedDirectionId) ?? directions[0] ?? null;
     if (!chosen) return;
@@ -680,8 +686,9 @@ export default function App() {
           researchBrief,
           selectedDirection: chosen,
           aspectRatio: briefAspectRatio,
-          targetDurationSec,
+          targetDurationSec: pilotMode ? 10 : targetDurationSec,
           bgmAnalysis,
+          pilotMode,
         },
         (signals) => setPipelineSignals(signals)
       );
@@ -698,7 +705,8 @@ export default function App() {
         customScore: result.customScore,
         buildAudit: result.buildAudit,
         bpm: result.customScore?.bpm || result.bpm || chosen.recommendedBpm,
-        targetDurationSec,
+        targetDurationSec: pilotMode ? 10 : targetDurationSec,
+        isPilotSample: pilotMode,
         etherealVocal: true,
         customBeatTimesSec: bgmAnalysis?.beatTimesSec,
         bgmAnalysis: bgmAnalysis ?? undefined,
@@ -1265,14 +1273,12 @@ export default function App() {
         <IdeaBriefView
           topic={ideaTopic}
           targetDurationSec={targetDurationSec}
-          aspectRatio={briefAspectRatio}
           bgmAnalysis={bgmAnalysis}
           isBusy={isPlanning}
           hasSavedDraft={Boolean(savedDraft)}
           savedDraftTitle={savedDraft?.title}
           onChangeTopic={setIdeaTopic}
           onChangeDuration={setTargetDurationSec}
-          onChangeAspectRatio={setBriefAspectRatio}
           onUploadBgm={(file) => void handleUploadBgm(file)}
           onClearBgm={handleClearBgm}
           onStartPlan={() => void runPlanPipeline('')}
@@ -1296,7 +1302,8 @@ export default function App() {
           onBackToIdea={() => setStage('idea')}
           onSelectDirection={setSelectedDirectionId}
           onRefineDirections={(feedback) => void runPlanPipeline(feedback)}
-          onConfirmBuild={() => void handleConfirmBuild()}
+          onConfirmBuild={() => void handleConfirmBuild(false)}
+          onConfirmPilotBuild={() => void handleConfirmBuild(true)}
         />
       )}
 

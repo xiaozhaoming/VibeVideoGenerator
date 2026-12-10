@@ -43,6 +43,7 @@ interface DirectionPlanViewProps {
   onSelectDirection: (id: string) => void;
   onRefineDirections: (feedback: string) => void;
   onConfirmBuild: () => void;
+  onConfirmPilotBuild?: () => void;
 }
 
 const PROOF_BEATS: Array<{ label: string; stage: number; timeSec: number }> = [
@@ -161,6 +162,7 @@ export function DirectionPlanView({
   onSelectDirection,
   onRefineDirections,
   onConfirmBuild,
+  onConfirmPilotBuild,
 }: DirectionPlanViewProps) {
   const [showResearch, setShowResearch] = useState(false);
   const [refineText, setRefineText] = useState('');
@@ -196,11 +198,11 @@ export function DirectionPlanView({
                 </button>
                 <span aria-hidden="true">·</span>
                 <span className="font-mono-tabular">
-                  {targetDurationSec}秒 · {aspectRatio}
+                  目标 {targetDurationSec} 秒
                 </span>
               </div>
               <h1 className="font-display text-xl md:text-2xl font-bold text-slate-100 truncate">
-                {researchBrief?.topic || topic}
+                {isPlanning ? (topic || researchBrief?.topic) : (researchBrief?.topic || topic)}
               </h1>
             </div>
           </div>
@@ -338,6 +340,38 @@ export function DirectionPlanView({
 
               {showResearch && (
                 <div className="px-4 pb-4 pt-2 border-t border-white/[0.08] grid grid-cols-1 md:grid-cols-2 gap-5 text-xs">
+                  {researchBrief.narrativeBridge && (
+                    <div className="md:col-span-2 rounded-lg bg-amber-500/[0.06] border border-amber-400/20 p-3 space-y-2">
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="text-[11px] font-semibold text-amber-300 uppercase tracking-wider">
+                          人文科普叙事桥（Storyteller 转译）
+                        </div>
+                        {researchBrief.narrativeBridge.narrativeStructure && (
+                          <span className="text-[10px] px-2 py-0.5 rounded-full bg-amber-400/15 border border-amber-400/30 text-amber-200 font-medium">
+                            {researchBrief.narrativeBridge.narrativeStructure === 'dilemma-question'
+                              ? '提问两难型结构'
+                              : researchBrief.narrativeBridge.narrativeStructure === 'quantified-calculation'
+                                ? '量化计算型结构'
+                                : '反常识叙事结构'}
+                          </span>
+                        )}
+                      </div>
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-slate-200 leading-relaxed">
+                        <div>
+                          <span className="text-slate-400">共情切口：</span>
+                          {researchBrief.narrativeBridge.humanHook}
+                        </div>
+                        <div>
+                          <span className="text-slate-400">通俗核心类比：</span>
+                          {researchBrief.narrativeBridge.coreMetaphor}
+                        </div>
+                        <div className="md:col-span-2">
+                          <span className="text-slate-400">情感与故事弧线：</span>
+                          {researchBrief.narrativeBridge.emotionalArc}
+                        </div>
+                      </div>
+                    </div>
+                  )}
                   <div className="space-y-2.5">
                     <div className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider">
                       已核查事实与可视化锚点
@@ -578,24 +612,38 @@ export function DirectionPlanView({
                 </button>
               </form>
 
-              <button
-                type="button"
-                disabled={!selectedDirection || isStreaming}
-                onClick={onConfirmBuild}
-                className="inline-flex items-center justify-center gap-2 px-6 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 active:scale-[0.98] text-slate-950 text-sm font-bold transition-all disabled:opacity-45 shadow-lg shadow-amber-500/15 shrink-0"
-              >
-                {isBuilding ? (
-                  <>
-                    <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
-                    <span>正在制作视频...</span>
-                  </>
-                ) : (
-                  <>
-                    <span>就用这个方案，开始制作视频</span>
-                    <ArrowRight className="w-4 h-4" aria-hidden="true" />
-                  </>
+              <div className="flex items-center gap-2 shrink-0">
+                {onConfirmPilotBuild && (
+                  <button
+                    type="button"
+                    disabled={!selectedDirection || isStreaming}
+                    onClick={onConfirmPilotBuild}
+                    title="只生成前 3 镜约 10 秒开场样片，快速实机验证动效、配色与音乐卡点，省时省 Token"
+                    className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-white/[0.07] hover:bg-white/[0.13] border border-amber-400/30 text-amber-200 text-xs font-semibold transition-all disabled:opacity-45 shrink-0"
+                  >
+                    <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span>先试做 10 秒样片</span>
+                  </button>
                 )}
-              </button>
+                <button
+                  type="button"
+                  disabled={!selectedDirection || isStreaming}
+                  onClick={onConfirmBuild}
+                  className="inline-flex items-center justify-center gap-2 px-6 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 active:scale-[0.98] text-slate-950 text-sm font-bold transition-all disabled:opacity-45 shadow-lg shadow-amber-500/15 shrink-0"
+                >
+                  {isBuilding ? (
+                    <>
+                      <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
+                      <span>正在制作视频...</span>
+                    </>
+                  ) : (
+                    <>
+                      <span>就用这个方案，开始制作视频</span>
+                      <ArrowRight className="w-4 h-4" aria-hidden="true" />
+                    </>
+                  )}
+                </button>
+              </div>
             </div>
           </div>
         </div>

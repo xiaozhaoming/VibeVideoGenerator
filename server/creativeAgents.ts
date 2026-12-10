@@ -156,6 +156,10 @@ export const SCENE_SCHEMA = {
       type: Type.STRING,
       description: 'Concrete Chinese visual staging direction describing exact objects/people/stages/labels to draw matching this beat headline (e.g. "左画蹒跚学步幼儿与1岁标签，右画持杖长者与年轮时钟，中段用时间轴串联")',
     },
+    carryOverElement: {
+      type: Type.STRING,
+      description: 'Core visual element inherited and evolved from the previous scene so cuts morph continuously instead of jumping like PPT slides (leave empty only on scene 1)',
+    },
     visualLayers: {
       type: Type.ARRAY,
       items: VISUAL_LAYER_SCHEMA,
@@ -507,14 +511,127 @@ export async function runResearchAndDirectionPipeline(params: {
     });
   }
 
+  // --- STAGE 1.5: Storyteller Agent (Humanist + Popular Science Narrative Bridge & Storyboard Contract) ---
+  if (!researchBrief.narrativeBridge) {
+    const tStory = Date.now();
+    emit({
+      phase: 'storyteller',
+      status: 'running',
+      label: 'Storyteller 正在把硬核调研转译为人文科普故事与视觉契约',
+      detail: '提炼生活共情切口、12岁也能听懂的核心类比与全局 STORYBOARD 风格约束...',
+    });
+    try {
+      const storyResp = await generateContentWithRetry(ai, {
+        model: CREATIVE_MODEL_TIERS.fast_chat.model,
+        contents: `选题：${researchBrief.topic}
+Stage 1 调研证据模型：
+${JSON.stringify(researchBrief)}
+
+请把上面偏学术/理性的调研证据，转译成一座“人文 + 科普深入浅出”的叙事桥梁，严格输出合法 JSON：`,
+        config: {
+          thinkingConfig: { thinkingLevel: CREATIVE_MODEL_TIERS.fast_chat.thinkingLevel },
+          systemInstruction:
+            '你是顶级人文科普纪录片总撰稿（兼具通俗穿透力、Vox 的清晰结构与 Kurzgesagt 的故事感）。你的任务不是复述学术论文，而是把硬核机理翻译成普通人有共情、有画面、一听就懂的故事骨架与视觉契约。严禁学术黑话。只输出合法 JSON。',
+          responseMimeType: 'application/json',
+          responseSchema: {
+            type: Type.OBJECT,
+            properties: {
+              narrativeStructure: {
+                type: Type.STRING,
+                description: 'Must choose one viral structure: dilemma-question (提问两难型，开场抛出直击灵魂的选择或反常识发问) | quantified-calculation (量化计算型，把日常现象算成震撼人心的数字/概率/时间) | reversal-story (反常识故事型)',
+              },
+              humanHook: {
+                type: Type.STRING,
+                description: '1句从普通人日常体验切入的共情发问或反常识钩子（<=35字）',
+              },
+              coreMetaphor: {
+                type: Type.STRING,
+                description: '1句把核心机理讲给12岁孩子也能秒懂的生活化类比（<=40字）',
+              },
+              emotionalArc: {
+                type: Type.STRING,
+                description: '四拍情绪弧线：日常错觉 → 反直觉震撼 → 底层机理揭秘 → 人文余韵',
+              },
+              plainLanguageNotes: {
+                type: Type.ARRAY,
+                items: { type: Type.STRING },
+                description: '2-3条把调研里的专业术语翻译成大白话的对照说明',
+              },
+              storyboardContract: {
+                type: Type.STRING,
+                description: '全局视觉契约（类似 STORYBOARD.md）：固定克制双色深浅配色方案、必须画出的具象物体、严禁出现的无关元素与跨镜元素承接演化原则',
+              },
+            },
+            required: [
+              'narrativeStructure',
+              'humanHook',
+              'coreMetaphor',
+              'emotionalArc',
+              'plainLanguageNotes',
+              'storyboardContract',
+            ],
+          },
+        },
+      });
+      const parsedStory = parseJsonLenient<ResearchBrief['narrativeBridge']>(storyResp.text, undefined);
+      if (parsedStory?.humanHook && parsedStory?.coreMetaphor) {
+        const validStruct =
+          parsedStory.narrativeStructure === 'dilemma-question' ||
+          parsedStory.narrativeStructure === 'quantified-calculation' ||
+          parsedStory.narrativeStructure === 'reversal-story'
+            ? parsedStory.narrativeStructure
+            : 'reversal-story';
+        researchBrief = {
+          ...researchBrief,
+          narrativeBridge: {
+            narrativeStructure: validStruct,
+            humanHook: parsedStory.humanHook.trim(),
+            coreMetaphor: parsedStory.coreMetaphor.trim(),
+            emotionalArc: (parsedStory.emotionalArc || '').trim(),
+            plainLanguageNotes: Array.isArray(parsedStory.plainLanguageNotes)
+              ? parsedStory.plainLanguageNotes.slice(0, 4)
+              : [],
+            storyboardContract: (parsedStory.storyboardContract || '').trim(),
+          },
+        };
+      }
+      emit({
+        phase: 'storyteller',
+        status: 'done',
+        label: '人文科普叙事桥与视觉契约构建完成',
+        detail: researchBrief.narrativeBridge?.coreMetaphor || '已将调研证据转化为通俗故事骨架',
+        elapsedMs: Date.now() - tStory,
+      });
+    } catch {
+      emit({
+        phase: 'storyteller',
+        status: 'done',
+        label: '叙事桥已就绪',
+        detail: '将直接基于调研要点构思通俗导演方案',
+        elapsedMs: Date.now() - tStory,
+      });
+    }
+  }
+
   // --- STAGE 2: Director Agent (Conceptual Architecture + Cross-Disciplinary Lens) ---
   const tDir = Date.now();
   emit({
     phase: 'director',
     status: 'running',
     label: 'Director Agent 正在构思核心命题、主视觉隐喻与跨学科视角',
-    detail: '正在基于选题气质设计 2 套本质不同的导演概念方案（非固定换皮模板）...',
+    detail: '正在基于人文科普叙事桥设计 2 套本质不同的导演概念方案...',
   });
+
+  const narrativeBridgeBlock = researchBrief.narrativeBridge
+    ? `
+Stage 1.5 人文科普叙事桥（请严格吸收，确保脚本深入浅出、有人情味）：
+- 共情切口：${researchBrief.narrativeBridge.humanHook}
+- 通俗核心类比：${researchBrief.narrativeBridge.coreMetaphor}
+- 情绪弧线：${researchBrief.narrativeBridge.emotionalArc}
+- 术语大白话转译：${researchBrief.narrativeBridge.plainLanguageNotes.join('；')}
+- 全局视觉契约：${researchBrief.narrativeBridge.storyboardContract}
+`
+    : '';
 
   const directorTier = CREATIVE_MODEL_TIERS.director_architecture;
   const directorResponse = await generateContentWithRetry(ai, {
@@ -522,7 +639,7 @@ export async function runResearchAndDirectionPipeline(params: {
     contents: `选题：${researchBrief.topic}
 目标成片时长：${safeDur} 秒（画幅 ${aspectRatio}）
 ${bgmContext}
-${refinementFeedback ? `创作者本轮调整要求：${refinementFeedback}\n` : ''}
+${refinementFeedback ? `创作者本轮调整要求：${refinementFeedback}\n` : ''}${narrativeBridgeBlock}
 Stage 1 调研证据模型：
 ${JSON.stringify(researchBrief)}
 
@@ -823,6 +940,7 @@ export async function runProductionBuildPipeline(params: {
   aspectRatio: AspectRatio;
   targetDurationSec: number;
   bgmAnalysis?: BgmAnalysis | null;
+  pilotMode?: boolean;
   emit: SignalEmitter;
 }): Promise<{
   title: string;
@@ -842,12 +960,13 @@ export async function runProductionBuildPipeline(params: {
     aspectRatio,
     targetDurationSec,
     bgmAnalysis,
+    pilotMode = false,
     emit,
   } = params;
 
-  const safeDur = clampTargetDurationSec(targetDurationSec);
-  const tolSec = getDurationToleranceSec(safeDur);
-  const sceneCount = recommendSceneCountForDuration(safeDur, 'classic-arc');
+  const safeDur = pilotMode ? 10 : clampTargetDurationSec(targetDurationSec);
+  const tolSec = pilotMode ? 2 : getDurationToleranceSec(safeDur);
+  const sceneCount = pilotMode ? 3 : recommendSceneCountForDuration(safeDur, 'classic-arc');
   const avgSceneSec = Number((safeDur / sceneCount).toFixed(1));
   const bgmContext = buildBgmPromptContext(bgmAnalysis);
 
@@ -855,7 +974,9 @@ export async function runProductionBuildPipeline(params: {
   emit({
     phase: 'world',
     status: 'running',
-    label: 'Production Agent 正在建立全片统一的视觉世界与节奏骨架',
+    label: pilotMode
+      ? 'Production Agent 正在快速生成 10 秒开场样片（3 镜实机验证）'
+      : 'Production Agent 正在建立全片统一的视觉世界与节奏骨架',
     detail: `围绕「${selectedDirection.visualMetaphor}」规划 ${sceneCount} 镜 · 目标 ${safeDur} 秒...`,
   });
 
@@ -903,13 +1024,21 @@ ${bgmContext}
 - 视觉编排思路：${selectedDirection.visualMetaphor}
 - 开场钩子：${selectedDirection.reversalHook}
 
-已核实事实（供你转写成生动好懂的故事和具象数字对比，严禁照抄学术句式）：
+${researchBrief?.narrativeBridge ? `人文科普叙事桥与视觉契约（请贯穿全片）：
+- 共情切口：${researchBrief.narrativeBridge.humanHook}
+- 通俗核心类比：${researchBrief.narrativeBridge.coreMetaphor}
+- 情绪弧线：${researchBrief.narrativeBridge.emotionalArc}
+- 大白话转译：${researchBrief.narrativeBridge.plainLanguageNotes.join('；')}
+- 全局视觉契约：${researchBrief.narrativeBridge.storyboardContract}
+
+` : ''}已核实事实（供你转写成生动好懂的故事和具象数字对比，严禁照抄学术句式）：
 ${factsLines.join('\n') || '无补充'}
 
 请严格仅输出一个合法 JSON 对象，确保：
-1. 生成精确 ${sceneCount} 个连续推进的故事节拍（每镜 2.0~4.0 秒，高潮骤停或结尾可放宽至 4.2 秒）；
-2. 每一镜都有明确的 \`visualEvent\` 和量身组合的 1~2 个 \`visualLayers\`（充分利用 14 种原语，相邻镜头必须有画面事件变化，绝不连续几镜原地不动！）；
-3. 全程讲人话！每镜 \`headline\` 是一句 6~18 字的口语接力故事台词，绝大多数镜头 \`subline\` 填空字符串 \`""\`，严禁学术黑话与翻译腔！`,
+1. 生成精确 ${sceneCount} 个连续推进的故事节拍（每镜 2.0~4.0 秒，高潮骤停或结尾可放宽至 4.2 秒）；${pilotMode ? '\n   （当前为【10 秒开场样片试跑模式】：3 镜分别为 第 1 镜灵魂提问/反常识钩子 → 第 2 镜具象递进/量化冲击 → 第 3 镜首波高潮结论，方便创作者快速验证动效、双色质感与音乐卡点！）' : '\n   （全片请构建【三波“蓄力→释放”小高潮】：在全片约 28%、60%、86% 位置各砸出一个震撼数字或反转结论，并与音乐节拍咬合！）'}
+2. 从第 2 镜开始，每一镜都必须填写 \`carryOverElement\`，明确说明本镜画面是如何从上一镜已有核心图形自然变形/放大/演化而来的，杜绝 PPT 式凭空换图；
+3. 每一镜都有明确的 \`visualEvent\` 和量身组合的 1~2 个 \`visualLayers\`（充分利用 14 种原语，相邻镜头必须有画面事件变化，绝不连续几镜原地不动！）；
+4. 全程讲人话！每镜 \`headline\` 是一句 6~18 字的口语接力故事台词，绝大多数镜头 \`subline\` 填空字符串 \`""\`，严禁学术黑话与翻译腔！`,
     config: {
       thinkingConfig: { thinkingLevel: prodTier.thinkingLevel },
       systemInstruction: skillRegistry.composeSystemPrompt(
@@ -1022,7 +1151,9 @@ ${VISUAL_WORLDS_GUIDE}`
       ai,
       topic,
       visualWorld: resolvedWorld.visualWorld,
+      visualMotif: resolvedWorld.visualMotif,
       visualMetaphor: selectedDirection.visualMetaphor,
+      storyboardContract: researchBrief?.narrativeBridge?.storyboardContract,
       aspectRatio,
       isLight: isLightStudio,
       scenes: quantizedScenes,

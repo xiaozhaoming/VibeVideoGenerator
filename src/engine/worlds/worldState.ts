@@ -44,12 +44,12 @@ export const VISUAL_WORLD_META: Record<VisualWorldId, VisualWorldMeta> = {
   },
   'physical-matter': {
     id: 'physical-matter',
-    name: '真实物理与光学模拟',
-    shortLabel: '物理光学模拟',
-    tagline: '确定性粒子物理、雪花分形结晶、流沙重力与体积光晕，无网格无 HUD，适合微观物理与隐喻叙事',
-    engineLabel: 'Physics Particle Engine',
+    name: '结构蓝图与微距光学棚',
+    shortLabel: '蓝图微距光学',
+    tagline: '暗底精密工程蓝图、具象分层 SVG 图解与克制光学氛围（仅在微观物理/流体力学题材启用物理粒子）',
+    engineLabel: 'Blueprint & Optical Studio',
     isLight: false,
-    defaultMotif: 'snowflake-fracture',
+    defaultMotif: 'entropy-lattice',
     defaultThemeId: 'cyan-blueprint',
     palette: ['#060B14', '#93C5FD', '#F59E0B'],
   },
@@ -287,19 +287,25 @@ export function inferWorldAndMotifFromTopic(
   themeId?: StyleThemeId
 ): { visualWorld: VisualWorldId; visualMotif: VisualMotifId } {
   const t = (topicHint || '').toLowerCase();
-  if (
-    /雪花|高压线|冰|冻结|沙|握沙|热泉|深海|熵增|流体|力学|物理/.test(t) ||
-    (INDUSTRIAL_REALWORLD_TOPIC_RE.test(t) && !isCosmicSpaceTopic(t))
-  ) {
+  if (/雪花|高压线|冰晶|冻结|沙|握沙|热泉|深海|熵增|流体|力学|热力学|物理/.test(t)) {
     return {
       visualWorld: 'physical-matter',
       visualMotif: inferMotifForWorldAndTopic('physical-matter', t),
     };
   }
-  if (/富兰克林|心理|人际|信任|情绪|哲学|商业|认知|习惯|沟通|讨好/.test(t) || themeId === 'editorial-paper') {
+  if (
+    /富兰克林|心理|人际|信任|情绪|哲学|商业|经济|历史|公司|城市|贸易|习惯|沟通|讨好|认知|文化|社会/.test(t) ||
+    themeId === 'editorial-paper'
+  ) {
     return {
       visualWorld: 'editorial-humanist',
       visualMotif: inferMotifForWorldAndTopic('editorial-humanist', t),
+    };
+  }
+  if (INDUSTRIAL_REALWORLD_TOPIC_RE.test(t) && !isCosmicSpaceTopic(t)) {
+    return {
+      visualWorld: 'physical-matter',
+      visualMotif: inferMotifForWorldAndTopic('physical-matter', t),
     };
   }
   return {
