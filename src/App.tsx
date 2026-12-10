@@ -280,7 +280,10 @@ function LegacyApp() {
 
     setAuditioningStyleId(null);
     audioEngineRef.current?.setMuted(isMuted);
-    audioEngineRef.current?.start(project, currentTimeRef.current, () => currentTimeRef.current);
+    void audioEngineRef.current?.start(project, currentTimeRef.current, () => currentTimeRef.current).catch((err) => {
+      const message = err instanceof Error ? err.message : '音频预览生成失败';
+      setErrorMessage(message);
+    });
 
     let rafId = 0;
     let lastPerf = performance.now();

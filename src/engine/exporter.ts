@@ -1,5 +1,6 @@
 import { Muxer, ArrayBufferTarget } from 'mp4-muxer';
 import { renderOfflineAudioTrack } from './audio';
+import { composeCreativeProjectAudio } from '../production/audio/composeCreativeProjectAudio';
 import { getResolutionDimensions, getTotalDuration } from './layout';
 import { renderProjectFrame } from './renderer';
 import type { ExportOptions, VibeProject } from '../types/vibe';
@@ -47,6 +48,33 @@ async function findSupportedAvcCodec(
   return null;
 }
 
+async function renderCustomAudioLoop(
+  buffer: AudioBuffer,
+  durationSec: number,
+  sampleRate: number,
+): Promise<AudioBuffer> {
+  const offline = new OfflineAudioContext(2, Math.ceil(durationSec * sampleRate), sampleRate);
+  const source = offline.createBufferSource();
+  source.buffer = buffer;
+  source.loop = true;
+  source.connect(offline.destination);
+  source.start(0);
+  return offline.startRendering();
+}
+
+async function renderProjectAudio(
+  project: VibeProject,
+  durationSec: number,
+  customAudioBuffer: AudioBuffer | null,
+  sampleRate: number,
+): Promise<AudioBuffer> {
+  if (project.creativeProjectV3) {
+    if (customAudioBuffer) return renderCustomAudioLoop(customAudioBuffer, durationSec, sampleRate);
+    return composeCreativeProjectAudio(project.creativeProjectV3, sampleRate);
+  }
+  return renderOfflineAudioTrack(project, durationSec, customAudioBuffer, sampleRate);
+}
+
 export async function exportProjectVideo(
   project: VibeProject,
   options: ExportOptions,
@@ -67,6 +95,27 @@ export async function exportProjectVideo(
     scenes: effectiveScenes,
   };
   const bitrate = options.resolution === '1080p' ? 6_000_000 : 3_500_000;
+
+  if (project.creativeProjectV3) {
+    const creative = project.creativeProjectV3;
+    if (!creative.productionPlan.renderPlan) {
+      throw new Error('V3 项目没有可执行的 RenderPlan，不能导出旧版占位画面。');
+    }
+    if (options.scope === 'scene') {
+      throw new Error('V3 工程的音画时间轴是整体编排；请使用完整视频导出。');
+    }
+    if (options.aspectRatio !== creative.brief.aspectRatio) {
+      throw new Error('V3 工程的输出画幅已绑定 Renderer Plan，请回到创作 Brief 调整画幅并重新生成计划。');
+    }
+    const visualGaps = creative.productionPlan.unresolvedCapabilities.filter(gap => gap.subsystem === 'visual');
+    if (visualGaps.length) throw new Error('V3 工程仍有未满足的视觉能力：' + visualGaps.map(gap => gap.capability).join('、'));
+    if (options.includeAudio && !customAudioBuffer) {
+      const audioGaps = creative.productionPlan.unresolvedCapabilities.filter(gap => gap.subsystem === 'audio');
+      if (!creative.productionPlan.composerPlan || audioGaps.length) {
+        throw new Error('V3 工程的声音设计尚有未满足能力：' + audioGaps.map(gap => gap.capability).join('、'));
+      }
+    }
+  }
 
   const canUseWebCodecs =
     typeof window !== 'undefined' &&
@@ -135,7 +184,7 @@ async function exportViaWebCodecsMp4(
       });
       if (audioSupport.supported) {
         onProgress({ phase: 'audio', percent: 10, message: '正在合成卡点节奏音轨...' });
-        audioBuffer = await renderOfflineAudioTrack(project, totalDuration, customAudioBuffer, sampleRate);
+        audioBuffer = await renderProjectAudio(project, totalDuration, customAudioBuffer, sampleRate);
         hasAudioEncoder = true;
       }
     } catch {
@@ -306,7 +355,7 @@ async function exportViaMediaRecorderWebm(
   let audioCtx: AudioContext | null = null;
   if (options.includeAudio) {
     try {
-      const rendered = await renderOfflineAudioTrack(project, totalDuration, customAudioBuffer, 48000);
+      const rendered = await renderProjectAudio(project, totalDuration, customAudioBuffer, 48000);
       audioCtx = new AudioContext({ sampleRate: 48000 });
       const dest = audioCtx.createMediaStreamDestination();
       const src = audioCtx.createBufferSource();

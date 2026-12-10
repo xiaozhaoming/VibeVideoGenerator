@@ -1,6 +1,7 @@
 import { ArrayBufferTarget, Muxer } from 'mp4-muxer';
 import type { CreativeProjectSpecV3 } from '../domain/creativeProjectV3';
 import { createProductionRegistries } from './registries';
+import { composeCreativeProjectAudio } from './audio/composeCreativeProjectAudio';
 import { renderCreativeProjectFrame } from './renderPreview';
 
 export interface CreativeExportProgress {
@@ -48,18 +49,7 @@ async function findSupportedAvcCodec(width: number, height: number, bitrate: num
 }
 
 async function composeAudio(project: CreativeProjectSpecV3): Promise<AudioBuffer> {
-  const plan = project.productionPlan.composerPlan;
-  if (!plan) throw new Error('当前 CreativeProject 没有可执行的 ComposerPlan。');
-  const composer = createProductionRegistries().composers.get(plan.adapterId);
-  if (!composer || composer.manifest.version !== plan.adapterVersion) {
-    throw new Error('项目指定的音频编曲器未安装或版本不匹配。');
-  }
-  return composer.compose({
-    audioSpec: project.audioSpec,
-    durationSec: project.timeline.durationSec,
-    sampleRate: plan.outputSampleRate,
-    timeline: project.timeline,
-  });
+  return composeCreativeProjectAudio(project);
 }
 
 export async function exportCreativeProjectV3(

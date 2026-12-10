@@ -9,6 +9,7 @@ import {
 } from './audioStyles';
 import { extractAudioBeatTimes } from './beatMap';
 import type { AudioStyleId, SceneAudioMode, SceneRole, VibeProject } from '../types/vibe';
+import { composeCreativeProjectAudio } from '../production/audio/composeCreativeProjectAudio';
 
 interface SpatialAudioBus {
   dry: GainNode;
@@ -205,6 +206,9 @@ export class VibeAudioEngine {
   private noiseBuffer: AudioBuffer | null = null;
   private customAudioBuffer: AudioBuffer | null = null;
   private customSource: AudioBufferSourceNode | null = null;
+  private creativeSource: AudioBufferSourceNode | null = null;
+  private creativeSyncTimer: number | null = null;
+  private playbackGeneration = 0;
 
   private isPlaying = false;
   private timerId: number | null = null;
@@ -280,6 +284,54 @@ export class VibeAudioEngine {
       this.customSource.disconnect();
       this.customSource = null;
     }
+  }
+
+  private stopCreativeSource(): void {
+    if (this.creativeSource) {
+      try { this.creativeSource.stop(); } catch { /* already stopped */ }
+      this.creativeSource.disconnect();
+      this.creativeSource = null;
+    }
+  }
+
+  private startCreativeBufferPlayback(
+    buffer: AudioBuffer,
+    getTimeSec: () => number,
+    generation: number,
+  ): void {
+    if (!this.ctx || !this.gainNode) return;
+    const duration = Math.max(0.1, buffer.duration);
+    const normalize = (time: number) => ((time % duration) + duration) % duration;
+    const createSource = (offset: number) => {
+      this.stopCreativeSource();
+      if (!this.ctx || !this.gainNode) return;
+      const source = this.ctx.createBufferSource();
+      source.buffer = buffer;
+      source.loop = true;
+      source.connect(this.gainNode);
+      source.start(0, normalize(offset));
+      this.creativeSource = source;
+    };
+
+    let baseProjectTime = normalize(getTimeSec());
+    let baseAudioTime = this.ctx.currentTime;
+    createSource(baseProjectTime);
+
+    const synchronize = () => {
+      if (!this.isPlaying || generation !== this.playbackGeneration || !this.ctx) return;
+      const actual = normalize(getTimeSec());
+      const expected = normalize(baseProjectTime + this.ctx.currentTime - baseAudioTime);
+      const rawDifference = Math.abs(expected - actual);
+      const difference = Math.min(rawDifference, duration - rawDifference);
+      // Re-seek after a user timeline jump; ordinary playback remains sample-continuous.
+      if (difference > 0.3) {
+        baseProjectTime = actual;
+        baseAudioTime = this.ctx.currentTime;
+        createSource(actual);
+      }
+      this.creativeSyncTimer = window.setTimeout(synchronize, 100);
+    };
+    synchronize();
   }
 
   public stopAudition(): void {
@@ -367,10 +419,38 @@ export class VibeAudioEngine {
     this.auditionTimers.push(endTimer);
   }
 
-  public start(project: VibeProject, startTimeSec: number, getTimeSec: () => number): void {
+  public async start(project: VibeProject, startTimeSec: number, getTimeSec: () => number): Promise<void> {
     this.ensureContext();
     this.stop();
     if (!this.ctx || !this.gainNode) return;
+
+    if (project.creativeProjectV3) {
+      const creativeProject = project.creativeProjectV3;
+      const generation = this.playbackGeneration;
+      this.isPlaying = true;
+      // A custom upload deliberately overrides the project's generated soundtrack.
+      if (this.customAudioBuffer) {
+        const source = this.ctx.createBufferSource();
+        source.buffer = this.customAudioBuffer;
+        source.loop = true;
+        source.connect(this.gainNode);
+        const offset = startTimeSec % Math.max(0.1, this.customAudioBuffer.duration);
+        source.start(0, offset);
+        this.customSource = source;
+        return;
+      }
+      // If the composer is unresolved, do not fall back to a legacy preset.
+      if (!creativeProject.productionPlan.composerPlan) return;
+      try {
+        const rendered = await composeCreativeProjectAudio(creativeProject);
+        if (!this.isPlaying || generation !== this.playbackGeneration) return;
+        this.startCreativeBufferPlayback(rendered, getTimeSec, generation);
+      } catch (error) {
+        if (generation === this.playbackGeneration) this.isPlaying = false;
+        throw error;
+      }
+      return;
+    }
 
     const styleId: AudioStyleId = project.audioStyleId ?? 'monument-valley';
     const preset = AUDIO_STYLE_PRESETS[styleId] ?? AUDIO_STYLE_PRESETS['monument-valley'];
@@ -490,7 +570,13 @@ export class VibeAudioEngine {
   }
 
   public stop(): void {
+    this.playbackGeneration += 1;
     this.isPlaying = false;
+    if (this.creativeSyncTimer !== null) {
+      window.clearTimeout(this.creativeSyncTimer);
+      this.creativeSyncTimer = null;
+    }
+    this.stopCreativeSource();
     if (this.timerId !== null) {
       window.clearTimeout(this.timerId);
       this.timerId = null;

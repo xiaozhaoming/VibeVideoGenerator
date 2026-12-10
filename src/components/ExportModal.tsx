@@ -63,6 +63,19 @@ export function ExportModal({
 
   if (!open) return null;
 
+  const isV3Project = Boolean(project.creativeProjectV3);
+  const v3Audio = project.creativeProjectV3?.audioSpec;
+  const audioDescription = isV3Project
+    ? customAudioBuffer
+      ? '使用上传的自定义音频覆盖项目声音设计'
+      : v3Audio?.arrangement.length
+        ? v3Audio.narrativePurpose || v3Audio.brief
+        : v3Audio?.foley.length
+          ? '本项目无配乐段落，仅包含明确指定的拟音'
+          : 'Audio Director 已选择静默表达'
+    : customAudioBuffer
+      ? '使用你上传的自定义背景音乐 + 切镜拟音'
+      : `${(AUDIO_STYLE_PRESETS[project.audioStyleId ?? 'monument-valley'] ?? AUDIO_STYLE_PRESETS['monument-valley']).name} · ${project.bpm} BPM`;
   const dims = getResolutionDimensions(options.aspectRatio, options.resolution);
   const selectedScene = project.scenes.find((s) => s.id === selectedSceneId);
   const totalDur =
@@ -144,7 +157,7 @@ export function ExportModal({
                 <button
                   key={ratio}
                   type="button"
-                  disabled={isExporting}
+                  disabled={isExporting || (isV3Project && ratio !== project.creativeProjectV3?.brief.aspectRatio)}
                   onClick={() => setOptions((o) => ({ ...o, aspectRatio: ratio }))}
                   className={`py-2 rounded-lg border text-xs font-mono-tabular font-semibold transition-colors ${
                     options.aspectRatio === ratio
@@ -156,6 +169,9 @@ export function ExportModal({
                 </button>
               ))}
             </div>
+            {isV3Project && (
+              <p className="mt-2 text-[11px] text-slate-500">V3 项目的画幅已绑定 Renderer Plan；如需换画幅，请回到创作 Brief 修改后重新生成计划。</p>
+            )}
           </div>
 
           {/* Resolution & FPS */}
@@ -204,7 +220,7 @@ export function ExportModal({
           </div>
 
           {/* Scope Toggle (Full Video vs Selected Scene) */}
-          {selectedScene && (
+          {selectedScene && !isV3Project && (
             <div>
               <div className="text-xs font-medium text-slate-300 mb-2">导出范围</div>
               <div className="grid grid-cols-2 gap-2">
@@ -239,12 +255,8 @@ export function ExportModal({
           {/* Audio Toggle */}
           <label className="flex items-center justify-between p-3 rounded-lg bg-[#171C2A] border border-white/10 cursor-pointer">
             <div>
-              <div className="text-xs font-medium text-slate-200">合成配乐与转场拟音轨</div>
-              <div className="text-[11px] text-slate-400">
-                {customAudioBuffer
-                  ? '使用你上传的自定义背景音乐 + 切镜拟音'
-                  : `${(AUDIO_STYLE_PRESETS[project.audioStyleId ?? 'monument-valley'] ?? AUDIO_STYLE_PRESETS['monument-valley']).name} · ${project.bpm} BPM`}
-              </div>
+              <div className="text-xs font-medium text-slate-200">包含本项目声音设计</div>
+              <div className="text-[11px] text-slate-400">{audioDescription}</div>
             </div>
             <input
               type="checkbox"
