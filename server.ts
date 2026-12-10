@@ -313,7 +313,7 @@ async function startServer() {
       durationSec: { type: Type.NUMBER },
       eraLabel: { type: Type.STRING },
       headline: { type: Type.STRING },
-      subline: { type: Type.STRING }
+      subline: { type: Type.STRING },
       highlightKeyword: { type: Type.STRING },
       footnote: { type: Type.STRING },
       hudMetricLabel: { type: Type.STRING },
