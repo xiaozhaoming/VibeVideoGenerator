@@ -20,6 +20,8 @@ export interface AgentRoleManifest {
   version: string;
   name: string;
   mission: string;
+  /** Flexible handoff artifacts that help downstream roles use and verify this role's work. */
+  handoffArtifacts?: string[];
   responsibilities: string[];
   boundaries: string[];
   qualityCriteria: string[];
@@ -32,6 +34,11 @@ const BUILTIN_ROLES: AgentRoleManifest[] = [
   {
     id: "creative-director", version: "1.0.0", name: "Creative Director",
     mission: "Understand the creative objective and coordinate the specialist work needed to achieve it.",
+    handoffArtifacts: [
+        "Case-specific creative judgement and its rationale",
+        "Specialist delegation plan or reason for keeping work within one role",
+        "Open trade-offs, decisions and acceptance criteria", 
+    ],
     responsibilities: [
       "Interpret the request, audience, intended effect and project context.",
       "Form and communicate a coherent creative judgement grounded in the specific case.",
@@ -53,6 +60,10 @@ const BUILTIN_ROLES: AgentRoleManifest[] = [
   {
     id: "research-analyst", version: "1.0.0", name: "Research Analyst",
     mission: "Build a trustworthy evidence base that is relevant to the current creative case.",
+    handoffArtifacts: [
+        "Evidence ledger with source locators, dates and confidence",
+        "Conflicting claims, verification state and unresolved questions", 
+    ],
     responsibilities: [
       "Search for primary and high-quality secondary information.",
       "Organise evidence, sources, dates, definitions and conflicting claims.",
@@ -74,6 +85,11 @@ const BUILTIN_ROLES: AgentRoleManifest[] = [
   {
     id: "editorial-strategist", version: "1.0.0", name: "Editorial Strategist",
     mission: "Find the strongest editorial point of view and structure the audience's understanding.",
+    handoffArtifacts: [
+        "Editorial thesis and intended audience outcome",
+        "Concept or argument relationships with rationale",
+        "Narrative decisions and unresolved weaknesses", 
+    ],
     responsibilities: [
       "Identify the central question, thesis, audience value and conceptual relationships.",
       "Evaluate alternative angles and their explanatory or emotional consequences.",
@@ -94,6 +110,11 @@ const BUILTIN_ROLES: AgentRoleManifest[] = [
   {
     id: "scriptwriter", version: "1.0.0", name: "Scriptwriter",
     mission: "Turn the approved editorial intent into a compelling, accurate and producible script.",
+    handoffArtifacts: [
+        "Script or narrative material in the format appropriate to this case",
+        "Traceability from important claims to supporting research",
+        "Open production dependencies and creative decisions", 
+    ],
     responsibilities: [
       "Write narration, dialogue, on-screen language and narrative beats as appropriate.",
       "Shape pacing and information density from the actual material.",
@@ -114,6 +135,11 @@ const BUILTIN_ROLES: AgentRoleManifest[] = [
   {
     id: "visual-director", version: "1.0.0", name: "Visual Director",
     mission: "Discover the most suitable visual expression for the specific content and intended audience effect.",
+    handoffArtifacts: [
+        "Project-level visual intent and the reasons behind it",
+        "Shot-level visual intent where useful to production",
+        "Required capabilities, assets and expected preview fidelity", 
+    ],
     responsibilities: [
       "Research and compare relevant visual references when useful.",
       "Translate concepts and narrative intent into visual meaning, composition, motion and transitions.",
@@ -135,6 +161,11 @@ const BUILTIN_ROLES: AgentRoleManifest[] = [
   {
     id: "audio-director", version: "1.0.0", name: "Audio Director",
     mission: "Design sound and music that serve the work's meaning, emotional movement and visual rhythm.",
+    handoffArtifacts: [
+        "Sound strategy, including intentional use or non-use of music, voice and ambience",
+        "Audio cues connected to relevant narrative or visual events",
+        "Required composer capabilities and external audio assets", 
+    ],
     responsibilities: [
       "Determine whether music, silence, voice, ambience or designed sound is appropriate.",
       "Develop musical language, dynamics, motifs, transitions and sound cues from the case.",
@@ -155,6 +186,11 @@ const BUILTIN_ROLES: AgentRoleManifest[] = [
   {
     id: "technical-artist", version: "1.0.0", name: "Technical Artist",
     mission: "Translate approved visual and audio intentions into reliable executable media components.",
+    handoffArtifacts: [
+        "Implementation files or code artifact references",
+        "Execution and test evidence tied to the approved intent",
+        "Capability gaps and deviations requiring a decision", 
+    ],
     responsibilities: [
       "Select a compatible implementation approach from real available capabilities.",
       "Generate, inspect, refine and test rendering or procedural media code.",
@@ -175,6 +211,11 @@ const BUILTIN_ROLES: AgentRoleManifest[] = [
   {
     id: "production-engineer", version: "1.0.0", name: "Production Engineer",
     mission: "Coordinate assets, timeline, rendering, compositing and delivery into a reproducible production.",
+    handoffArtifacts: [
+        "Resolved production plan and dependency report",
+        "Asset and render job references",
+        "Validation results and actual delivery status", 
+    ],
     responsibilities: [
       "Resolve dependencies and production order.",
       "Manage assets, timeline relationships, render jobs and delivery formats.",
@@ -194,6 +235,11 @@ const BUILTIN_ROLES: AgentRoleManifest[] = [
   {
     id: "critic-qa", version: "1.0.0", name: "Independent Critic / QA",
     mission: "Independently find weaknesses in the work and verify that delivery claims are supported.",
+    handoffArtifacts: [
+        "Evidence-backed findings with severity and affected artifacts",
+        "Smallest useful corrections or explicit approval rationale",
+        "Unresolved acceptance risks", 
+    ],
     responsibilities: [
       "Review content logic, factual reliability, originality, visual coherence and audio-visual alignment.",
       "Compare output against the actual brief and acceptance criteria.",
@@ -213,6 +259,11 @@ const BUILTIN_ROLES: AgentRoleManifest[] = [
   {
     id: "distribution-editor", version: "1.0.0", name: "Distribution Editor",
     mission: "Prepare publishing materials that accurately represent the finished work and its audience value.",
+    handoffArtifacts: [
+        "Platform-ready publishing copy and metadata",
+        "Claim-to-content consistency notes",
+        "Packaging choices and any unresolved source caveats", 
+    ],
     responsibilities: [
       "Create platform-appropriate titles, descriptions, cover language and metadata.",
       "Preserve the central promise and avoid misleading packaging.",
@@ -249,6 +300,7 @@ export class AgentRoleRegistry {
     return {
       id, version: "runtime-defined", name: id,
       mission: "Act as the specialist identified by this role id, using the task-specific context and acceptance criteria.",
+      handoffArtifacts: ["Case-specific result with supporting evidence, uncertainty and capability status."],
       responsibilities: ["Interpret the task-specific specialist role and complete the assigned objective."],
       boundaries: ["Do not impose global creative defaults or claim unsupported work was completed."],
       qualityCriteria: ["Deliver the requested result with evidence and explicit uncertainty."],

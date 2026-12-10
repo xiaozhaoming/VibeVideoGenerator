@@ -45,6 +45,10 @@ test("orchestrator builds an open role-aware task envelope and returns structure
   assert.equal(orchestration?.mode, "dynamic-specialist-orchestration");
   assert.equal(orchestration?.modelSelection, "hermes-managed");
   assert.equal((orchestration?.agentRole as Record<string, unknown>).id, "visual-researcher/custom");
+  assert.deepEqual(
+    (orchestration?.agentRole as Record<string, unknown>).handoffArtifacts,
+    ["Case-specific result with supporting evidence, uncertainty and capability status."],
+  );
   assert.equal((assignment?.objective),
     "Research and propose the appropriate expression for this project.");
   assert.equal(bridge.request?.correlation.projectId, "project-1");

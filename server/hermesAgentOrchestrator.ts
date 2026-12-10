@@ -42,6 +42,7 @@ function describeRole(role: AgentRoleManifest): Record<string, unknown> {
   return {
     id: role.id, version: role.version, name: role.name, mission: role.mission,
     responsibilities: role.responsibilities, boundaries: role.boundaries,
+    handoffArtifacts: role.handoffArtifacts ?? ["Case-specific result with supporting evidence, uncertainty and capability status."],
     qualityCriteria: role.qualityCriteria, preferredToolFamilies: role.preferredToolFamilies,
     delegation: role.delegation, ...(role.instructions ? { instructions: role.instructions } : {}),
   };
