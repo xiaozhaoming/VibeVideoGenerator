@@ -38,10 +38,10 @@ test('duration tolerance follows user spec from 30s to 300s max', () => {
   assert.equal(clampTargetDurationSec(600), 300);
 });
 
-test('recommendSceneCountForDuration scales scenes logically across 30s..300s', () => {
-  assert.equal(recommendSceneCountForDuration(30, 'classic-arc'), 6);
-  assert.ok(recommendSceneCountForDuration(60, 'classic-arc') >= 9);
-  assert.ok(recommendSceneCountForDuration(300, 'classic-arc') >= 16);
+test('recommendSceneCountForDuration scales to fast cinema beat density across 30s..300s', () => {
+  assert.ok(recommendSceneCountForDuration(30, 'classic-arc') >= 10);
+  assert.ok(recommendSceneCountForDuration(60, 'classic-arc') >= 17);
+  assert.ok(recommendSceneCountForDuration(300, 'classic-arc') >= 40);
   assert.ok(
     recommendSceneCountForDuration(120, 'fast-kinetic') >
       recommendSceneCountForDuration(120, 'steady-deep')

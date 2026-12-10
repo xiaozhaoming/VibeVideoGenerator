@@ -1,15 +1,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildFixedStyleOptions, DEMO_PROJECT, STYLE_THEMES } from './presets';
+import { buildFixedStyleOptions, DEMO_PROJECT, SHOWCASE_WORLD_LIST } from './presets';
 
-test('buildFixedStyleOptions returns all 5 fixed visual themes instantaneously with valid drawCode', () => {
+test('buildFixedStyleOptions returns all 3 contrasting visual world presets instantaneously', () => {
   const options = buildFixedStyleOptions(DEMO_PROJECT, '测试选题：费马大定理');
-  assert.equal(options.length, Object.keys(STYLE_THEMES).length);
+  assert.equal(options.length, SHOWCASE_WORLD_LIST.length);
 
   const themeIds = new Set(options.map((o) => o.themeId));
-  assert.equal(themeIds.size, 5);
+  assert.equal(themeIds.size, 3);
   for (const opt of options) {
-    assert.ok(opt.sampleScene.drawCode && opt.sampleScene.drawCode.trim().length > 20);
+    assert.ok(opt.sampleScene.headline && opt.sampleScene.headline.trim().length > 0);
     assert.equal(opt.palettePreview.length, 3);
   }
 });

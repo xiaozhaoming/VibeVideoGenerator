@@ -18,11 +18,11 @@ export const MIN_TARGET_DURATION_SEC = 30;
 export const MAX_TARGET_DURATION_SEC = 300; // 5 minutes max
 
 export const DURATION_PRESETS: DurationPreset[] = [
-  { sec: 30, label: '30秒', toleranceSec: 5, recommendedScenes: 6 },
-  { sec: 60, label: '1分钟', toleranceSec: 10, recommendedScenes: 10 },
-  { sec: 120, label: '2分钟', toleranceSec: 15, recommendedScenes: 14 },
-  { sec: 180, label: '3分钟', toleranceSec: 20, recommendedScenes: 18 },
-  { sec: 300, label: '5分钟', toleranceSec: 30, recommendedScenes: 22 },
+  { sec: 30, label: '30秒', toleranceSec: 5, recommendedScenes: 11 },
+  { sec: 60, label: '1分钟', toleranceSec: 10, recommendedScenes: 18 },
+  { sec: 120, label: '2分钟', toleranceSec: 15, recommendedScenes: 28 },
+  { sec: 180, label: '3分钟', toleranceSec: 20, recommendedScenes: 36 },
+  { sec: 300, label: '5分钟', toleranceSec: 30, recommendedScenes: 44 },
 ];
 
 export const PACING_ARC_OPTIONS: Array<{
@@ -30,9 +30,9 @@ export const PACING_ARC_OPTIONS: Array<{
   label: string;
   hint: string;
 }> = [
-  { id: 'classic-arc', label: '起承转合', hint: '开篇定锚→中段提速→静默→破晓升华' },
-  { id: 'steady-deep', label: '稳态深挖', hint: '均匀绵长推演，适合哲学/原理/长视频' },
-  { id: 'fast-kinetic', label: '高频卡点', hint: '短镜强切+密集鼓点，信息密度极高' },
+  { id: 'classic-arc', label: '起承转合', hint: '前快后重 · 2~3.5秒一拍，高潮骤停后升华' },
+  { id: 'steady-deep', label: '稳态深挖', hint: '沉稳叙事呼吸，适合长篇哲思与深度推演' },
+  { id: 'fast-kinetic', label: '高频卡点', hint: '1.8~2.5秒强切节奏，视觉事件密度极高' },
 ];
 
 export function clampTargetDurationSec(rawSec: number): number {
@@ -53,6 +53,14 @@ export function getDurationToleranceSec(targetDurationSec: number): number {
   return Math.round(20 + ((sec - 180) / 120) * 10);
 }
 
+/**
+ * High-retention visual essay beat density:
+ * 30s -> ~11 beats (~2.7s/beat)
+ * 60s -> ~18 beats (~3.3s/beat, mix of 2.0-2.5s rapid beats + 4.0s breathers)
+ * 120s -> ~28 beats
+ * 180s -> ~36 beats
+ * 300s -> ~44 beats
+ */
 export function recommendSceneCountForDuration(
   targetDurationSec: number,
   pacingArc: PacingArc = 'classic-arc'
@@ -60,17 +68,21 @@ export function recommendSceneCountForDuration(
   const sec = clampTargetDurationSec(targetDurationSec);
   const avgSceneSec =
     pacingArc === 'fast-kinetic'
-      ? Math.max(4.4, sec / 18)
+      ? Math.max(2.2, sec <= 60 ? 2.5 : sec / 34)
       : pacingArc === 'steady-deep'
-        ? Math.max(7.5, sec / 16)
-        : sec <= 45
-          ? 5.0
-          : sec <= 90
-            ? 6.4
-            : Math.max(8.5, sec / 17);
+        ? Math.max(3.8, sec <= 60 ? 4.2 : sec / 24)
+        : sec <= 35
+          ? 2.8
+          : sec <= 75
+            ? 3.3
+            : sec <= 150
+              ? 4.3
+              : sec <= 210
+                ? 5.0
+                : 6.8;
   const rawCount = Math.round(sec / avgSceneSec);
-  const minCount = sec <= 40 ? 5 : 6;
-  const maxCount = 18;
+  const minCount = sec <= 35 ? 9 : 14;
+  const maxCount = 46;
   return Math.max(minCount, Math.min(maxCount, rawCount));
 }
 

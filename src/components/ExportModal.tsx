@@ -223,13 +223,23 @@ export function ExportModal({
 
           {/* Audio Toggle */}
           <label className="flex items-center justify-between p-3 rounded-lg bg-[#171C2A] border border-white/10 cursor-pointer">
-            <div>
-              <div className="text-xs font-medium text-slate-200">合成配乐与转场拟音轨</div>
+            <div className="space-y-0.5 pr-3">
+              <div className="text-xs font-medium text-slate-200">合成配乐、旁白与转场拟音轨</div>
               <div className="text-[11px] text-slate-400">
                 {customAudioBuffer
                   ? '使用你上传的自定义背景音乐 + 切镜拟音'
-                  : `${(AUDIO_STYLE_PRESETS[project.audioStyleId ?? 'monument-valley'] ?? AUDIO_STYLE_PRESETS['monument-valley']).name} · ${project.bpm} BPM`}
+                  : project.customScore
+                    ? `AI 原创乐谱：《${project.customScore.title}》 · ${project.customScore.keyName} · ${project.customScore.bpm} BPM`
+                    : `${(AUDIO_STYLE_PRESETS[project.audioStyleId ?? 'monument-valley'] ?? AUDIO_STYLE_PRESETS['monument-valley']).name} · ${project.bpm} BPM`}
               </div>
+              {project.voiceoverEnabled !== false &&
+                project.scenes.some((s) => Boolean(s.voiceoverAudioBase64)) && (
+                  <div className="text-[11px] text-sky-300/90">
+                    + AI 纪录片旁白（已含{' '}
+                    {project.scenes.filter((s) => Boolean(s.voiceoverAudioBase64)).length}/
+                    {project.scenes.length} 镜 · BGM 自动闪避混音）
+                  </div>
+                )}
             </div>
             <input
               type="checkbox"

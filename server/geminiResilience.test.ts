@@ -75,7 +75,7 @@ test('generateContentWithRetry recovers after transient 503 failures using backo
   assert.deepEqual(sleeps, [100, 200]);
 });
 
-test('generateContentWithRetry falls back once to gemini-3.1-flash-lite on persistent 503 and downgrades XHIGH', async () => {
+test('generateContentWithRetry falls back once to gemini-3.5-flash-lite on persistent 503 and downgrades XHIGH', async () => {
   const calledModels: string[] = [];
   const calledLevels: unknown[] = [];
 
@@ -109,7 +109,7 @@ test('generateContentWithRetry falls back once to gemini-3.1-flash-lite on persi
   );
 
   assert.equal(res.text, '{"fallback":true}');
-  assert.deepEqual(calledModels, ['gemini-4-hydrogen', 'gemini-4-hydrogen', 'gemini-3.1-flash-lite']);
+  assert.deepEqual(calledModels, ['gemini-4-hydrogen', 'gemini-4-hydrogen', 'gemini-3.5-flash-lite']);
   assert.deepEqual(calledLevels, [ThinkingLevel.XHIGH, ThinkingLevel.XHIGH, ThinkingLevel.HIGH]);
 });
 
@@ -133,6 +133,38 @@ test('generateContentWithRetry does not retry or fall back on 403/invalid key er
         { retryDelaysMs: [50, 100], sleep: async () => {} }
       ),
     /API_KEY_INVALID/
+  );
+  assert.equal(calls, 1);
+});
+
+test('formatGeminiApiError and generateContentWithRetry stop immediately on 402 prepayment credits depleted', async () => {
+  const err402 = new Error(
+    '{"error":{"code":402,"message":"Your prepayment credits are depleted. Please go to AI Studio at https://ai.studio/projects to manage your project and billing.","status":"RESOURCE_EXHAUSTED"}}'
+  );
+  const formatted = formatGeminiApiError(err402, '失败');
+  assert.equal(formatted.status, 402);
+  assert.equal(formatted.retryable, false);
+  assert.match(formatted.message, /402/);
+  assert.match(formatted.message, /ai\.studio\/projects/);
+
+  let calls = 0;
+  const mockClient: GenerateContentClient = {
+    models: {
+      generateContent: async () => {
+        calls += 1;
+        throw err402;
+      },
+    },
+  };
+
+  await assert.rejects(
+    () =>
+      generateContentWithRetry(
+        mockClient,
+        { model: 'gemini-4-hydrogen', contents: 'hi' },
+        { retryDelaysMs: [50, 100], sleep: async () => {} }
+      ),
+    /prepayment credits are depleted/
   );
   assert.equal(calls, 1);
 });

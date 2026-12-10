@@ -1,9 +1,6 @@
 import { buildProjectBeatMap, getBeatPulseFromMap } from './beatMap';
 import {
   clamp01,
-  createSeededRandom,
-  easeInOutCubic,
-  easeOutExpo,
   getBeatPulse,
   getSafeZoneInsets,
   getSceneAtTime,
@@ -11,17 +8,38 @@ import {
 } from './layout';
 import { STYLE_THEMES } from './presets';
 import { compileSceneScript, createVibeHelpers, hexToRgba } from './sandbox';
+import {
+  renderBackdropImageLayer,
+  renderSvgArtworkLayer,
+} from './svgLayer';
+import { renderCosmic3DWorld } from './worlds/threeCosmicWorld';
+import { renderPhysicalMatterWorld } from './worlds/physicalMatterWorld';
+import { renderEditorialHumanistWorld } from './worlds/editorialHumanistWorld';
+import {
+  hasComposableSceneGraph,
+  renderSceneGraphFrame,
+  renderStudioAtmosphereBackdrop,
+} from './worlds/sceneGraphEngine';
+import {
+  VISUAL_WORLD_META,
+  normalizeVisualWorldAndMotif,
+  sampleContinuousWorldState,
+  shouldUseCosmic3DBackdrop,
+  staggeredReveal,
+  type ContinuousWorldState,
+} from './worlds/worldState';
 import type {
   AspectRatio,
   BeatMapData,
+  CreativeDirection,
   MockStyleOption,
-  StyleTheme,
   VibeProject,
   VibeScene,
 } from '../types/vibe';
 
 export interface RenderOptions {
   showSafeZones?: boolean;
+  hideCaption?: boolean;
 }
 
 const beatMapCache = new WeakMap<
@@ -47,6 +65,159 @@ function getCachedBeatMap(project: VibeProject): BeatMapData {
   return map;
 }
 
+/**
+ * Topic-neutral dark cinema studio stage (Apple Keynote / Vox / Kurzgesagt documentary look):
+ * Deep studio radial spotlight, delicate architectural blueprint grid, gentle atmospheric haze,
+ * and subtle floating dust motes — ZERO unrelated stars, galaxies, or relativity lightcones!
+ */
+function renderNeutralDarkCinemaStage(
+  ctx: CanvasRenderingContext2D,
+  state: ContinuousWorldState,
+  scene: VibeScene,
+  w: number,
+  h: number
+): void {
+  renderStudioAtmosphereBackdrop(ctx, state, scene, w, h);
+  const unit = Math.min(w, h);
+
+  ctx.save();
+
+  // 1. Subtle architectural cinema backdrop grid (ultra-low opacity, adds tactile precision)
+  const gridStep = Math.max(36, Math.round(unit * 0.08));
+  ctx.strokeStyle = hexToRgba(state.secondaryHex, 0.045);
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  for (let x = (w % gridStep) * 0.5; x < w; x += gridStep) {
+    ctx.moveTo(x, 0);
+    ctx.lineTo(x, h);
+  }
+  for (let y = (h % gridStep) * 0.5; y < h * 0.78; y += gridStep) {
+    ctx.moveTo(0, y);
+    ctx.lineTo(w, y);
+  }
+  ctx.stroke();
+
+  // 2. Soft cinema top-down volumetric spotlight cone behind the upper art stage
+  ctx.globalCompositeOperation = 'lighter';
+  const spotlight = ctx.createRadialGradient(
+    w * 0.5,
+    h * 0.22,
+    unit * 0.03,
+    w * 0.5,
+    h * 0.4,
+    unit * 0.76
+  );
+  spotlight.addColorStop(0, hexToRgba(state.secondaryHex, 0.12 + state.beatPulse * 0.035));
+  spotlight.addColorStop(0.45, hexToRgba(state.accentHex, 0.055));
+  spotlight.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = spotlight;
+  ctx.fillRect(0, 0, w, h);
+
+  // 3. Minimal fine studio dust motes (delicate periphery only — never large competing bokeh circles)
+  for (let i = 0; i < 14; i++) {
+    const seed = (state.sceneIndex + 3) * 43 + i * 29;
+    const rawX = ((seed * 67) % 100) / 100;
+    const mx = rawX * w;
+    const my = ((((seed * 37) % 85) / 100) * h - state.globalTime * (4 + (i % 4) * 2.5) + h * 10) % h;
+    const mr = Math.max(1.1, unit * (0.002 + (i % 3) * 0.001));
+    const twinkle = 0.14 + 0.12 * Math.sin(state.globalTime * 1.4 + i * 1.7);
+    ctx.fillStyle = hexToRgba(i % 2 === 0 ? state.accentHex : state.secondaryHex, twinkle);
+    ctx.beginPath();
+    ctx.arc(mx, my, mr, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // 4. Lower-third cinema subtitle contrast scrim
+  ctx.globalCompositeOperation = 'source-over';
+  const subScrim = ctx.createLinearGradient(0, h * 0.64, 0, h);
+  subScrim.addColorStop(0, 'rgba(4, 7, 16, 0)');
+  subScrim.addColorStop(0.5, 'rgba(4, 7, 16, 0.42)');
+  subScrim.addColorStop(1, 'rgba(3, 5, 12, 0.76)');
+  ctx.fillStyle = subScrim;
+  ctx.fillRect(0, h * 0.64, w, h * 0.36);
+
+  ctx.restore();
+}
+
+/**
+ * Renders the unified high-craft cinema world foundation behind foreground bespoke art:
+ * - Uses Three.js 3D Cosmos ONLY for genuinely cosmic/relativity/space/macro-life-curve topics!
+ * - Uses Topic-Neutral Dark Cinema Stage for industrial/trade/engineering/history dark topics.
+ * - Preserves Volumetric Optics (`physical-matter`) and Archival Paper (`editorial-humanist`).
+ * - Supports user-uploaded per-scene 2.5D Ken Burns art backdrops (`scene.backdropImageUrl`).
+ */
+function renderCinemaWorldFoundation(
+  ctx: CanvasRenderingContext2D,
+  project: VibeProject,
+  state: ContinuousWorldState,
+  scene: VibeScene,
+  w: number,
+  h: number,
+  hasForegroundArt: boolean
+): void {
+  // 0. Per-scene user-uploaded 2.5D Ken Burns art backdrop takes priority when present & decoded
+  if (scene.backdropImageUrl && scene.backdropImageUrl.trim().length > 0) {
+    const drewBackdrop = renderBackdropImageLayer(ctx, scene.backdropImageUrl, state, w, h);
+    if (drewBackdrop) return;
+  }
+
+  const unit = Math.min(w, h);
+
+  // 1. Dark Cinema World: Three.js 3D Cosmos ONLY for space/cosmic/relativity topics;
+  //    Topic-Neutral Dark Cinema Stage for real-world/industrial/trade/history topics!
+  if (state.visualWorld === 'cosmic-3d' && !state.isLight) {
+    if (!shouldUseCosmic3DBackdrop(project, scene)) {
+      renderNeutralDarkCinemaStage(ctx, state, scene, w, h);
+      return;
+    }
+
+    renderCosmic3DWorld(ctx, state, w, h);
+    if (hasForegroundArt) {
+      ctx.save();
+      const stageVeil = ctx.createRadialGradient(
+        w * 0.5,
+        h * 0.39,
+        unit * 0.05,
+        w * 0.5,
+        h * 0.42,
+        Math.max(w, h) * 0.58
+      );
+      stageVeil.addColorStop(0, 'rgba(4, 7, 16, 0.72)');
+      stageVeil.addColorStop(0.52, 'rgba(4, 7, 16, 0.54)');
+      stageVeil.addColorStop(0.85, 'rgba(4, 7, 16, 0.28)');
+      stageVeil.addColorStop(1, 'rgba(3, 5, 12, 0.14)');
+      ctx.fillStyle = stageVeil;
+      ctx.fillRect(0, 0, w, h);
+
+      const subScrim = ctx.createLinearGradient(0, h * 0.64, 0, h);
+      subScrim.addColorStop(0, 'rgba(4, 7, 16, 0)');
+      subScrim.addColorStop(0.45, 'rgba(4, 7, 16, 0.48)');
+      subScrim.addColorStop(1, 'rgba(3, 5, 12, 0.78)');
+      ctx.fillStyle = subScrim;
+      ctx.fillRect(0, h * 0.64, w, h * 0.36);
+      ctx.restore();
+    }
+    return;
+  }
+
+  // 2. Physical Optical Studio / Editorial Archival Paper Foundation
+  if (state.visualWorld === 'physical-matter' && !state.isLight) {
+    renderNeutralDarkCinemaStage(ctx, state, scene, w, h);
+    return;
+  }
+
+  renderStudioAtmosphereBackdrop(ctx, state, scene, w, h);
+}
+
+/**
+ * Unified Layered Cinema Frame Renderer:
+ * - Layer 0: High-Craft Cinema World Foundation (Three.js 3D Cosmos, Volumetric Optics,
+ *            Archival Paper, or per-scene 2.5D Ken Burns Custom Art Backdrop).
+ * - Layer 1: Open-World Rich Layered SVG Artwork (`scene.svgCode`) with 2.5D motion.
+ * - Layer 2: Bespoke Kinetic Code Overlay (`scene.drawCode`) for live animation/data motion.
+ * - Fallback: Full Composable Scene Graph or Procedural World when a beat has no bespoke art.
+ * - Layer 3: Clean Conversational Relay Cinema Typography.
+ */
 export function renderProjectFrame(
   ctx: CanvasRenderingContext2D,
   project: VibeProject,
@@ -55,45 +226,145 @@ export function renderProjectFrame(
   height: number,
   options: RenderOptions = {}
 ): void {
-  const theme = STYLE_THEMES[project.themeId] ?? STYLE_THEMES['obsidian-gold'];
   const totalDur = Math.max(1, getTotalDuration(project.scenes));
   const match = getSceneAtTime(project.scenes, timeSec);
   const beatMap = getCachedBeatMap(project);
   const beatPulse = getBeatPulseFromMap(beatMap, timeSec, project.bpm);
+  const state = sampleContinuousWorldState(project, timeSec, beatPulse);
+  const scene = match?.scene;
 
   ctx.save();
-  drawCinematicBackdrop(ctx, theme, width, height, timeSec, project.bpm, beatPulse);
 
-  if (match) {
-    renderCinematicScene(
+  const compiledCustom =
+    scene?.drawCode && scene.drawCode.trim().length > 0
+      ? compileSceneScript(scene.drawCode)
+      : { fn: null, error: null };
+  const hasSvgArt = Boolean(scene?.svgCode && scene.svgCode.trim().length > 0);
+  const hasBackdrop = Boolean(scene?.backdropImageUrl && scene.backdropImageUrl.trim().length > 0);
+  const hasBespokeForeground = Boolean(compiledCustom.fn || hasSvgArt);
+
+  if (scene && (hasBespokeForeground || hasBackdrop)) {
+    // Layer 0: High-Craft Cinema World Foundation (or 2.5D Custom Art Backdrop)
+    renderCinemaWorldFoundation(ctx, project, state, scene, width, height, hasBespokeForeground);
+
+    // Layer 1: Open-World Rich Layered SVG Artwork (with 2.5D Ken Burns + gentle float)
+    let renderedSvg = false;
+    if (hasSvgArt && scene.svgCode) {
+      renderedSvg = renderSvgArtworkLayer(ctx, scene.svgCode, state, width, height);
+    }
+
+    // Layer 2: Bespoke Kinetic Canvas 2D Code Overlay (live motion, beams, counters, rigs)
+    if (compiledCustom.fn) {
+      renderBespokeSceneCode(ctx, project, scene, compiledCustom.fn, state, width, height);
+    } else if (!renderedSvg && !hasBackdrop && hasComposableSceneGraph(scene)) {
+      // While SVG is still decoding on very first millisecond, gracefully show Scene Graph
+      renderSceneGraphFrame(ctx, state, scene, width, height);
+    }
+  } else if (scene && hasComposableSceneGraph(scene)) {
+    renderSceneGraphFrame(ctx, state, scene, width, height);
+  } else if (state.visualWorld === 'cosmic-3d') {
+    if (!scene || shouldUseCosmic3DBackdrop(project, scene)) {
+      renderCosmic3DWorld(ctx, state, width, height);
+    } else {
+      renderNeutralDarkCinemaStage(ctx, state, scene, width, height);
+    }
+  } else if (state.visualWorld === 'physical-matter') {
+    renderPhysicalMatterWorld(ctx, state, width, height);
+  } else {
+    renderEditorialHumanistWorld(ctx, state, width, height);
+  }
+
+  // 3. CLEAN CONVERSATIONAL RELAY CINEMA TYPOGRAPHY
+  if (scene && !options.hideCaption) {
+    renderCinemaTypography(
       ctx,
-      match.scene,
-      theme,
+      scene,
+      state,
       project.aspectRatio,
-      project.bpm,
-      match.localTime,
-      match.progress,
-      match.index,
-      project.scenes.length,
       width,
-      height,
-      timeSec,
-      totalDur,
-      beatPulse
+      height
     );
   }
 
-  // Ultra-thin top progress hairline
+  // 4. ULTRA-SUBTLE PROGRESS HAIRLINE (2px)
   const globalProg = clamp01(timeSec / totalDur);
-  ctx.fillStyle = theme.isLight ? 'rgba(0,0,0,0.08)' : 'rgba(255,255,255,0.07)';
-  ctx.fillRect(0, 0, width, Math.max(2, height * 0.0028));
-  ctx.fillStyle = match?.scene.accentOverride || theme.accent;
-  ctx.fillRect(0, 0, width * globalProg, Math.max(2, height * 0.0028));
+  const barH = Math.max(2, Math.round(height * 0.0026));
+  ctx.fillStyle = state.isLight ? 'rgba(28, 25, 23, 0.08)' : 'rgba(255, 255, 255, 0.08)';
+  ctx.fillRect(0, height - barH, width, barH);
+  ctx.fillStyle = hexToRgba(state.accentHex, 0.85);
+  ctx.fillRect(0, height - barH, width * globalProg, barH);
 
   if (options.showSafeZones) {
     drawSafeZoneOverlay(ctx, project.aspectRatio, width, height);
   }
+
   ctx.restore();
+}
+
+/**
+ * Deterministic Stills Proofing renderer for Step 2 Direction Plan cards.
+ * Uses `direction.sampleBeats[beatIndex]` when available so each of the 3 stills
+ * showcases a genuinely distinct visual event and conversational beat!
+ */
+export function renderDirectionStill(
+  ctx: CanvasRenderingContext2D,
+  direction: CreativeDirection,
+  aspectRatio: AspectRatio,
+  width: number,
+  height: number,
+  options: {
+    stageFraction: number;
+    beatIndex?: number;
+    timeSec?: number;
+    hideCaption?: boolean;
+    captionOverride?: { headline: string; subline?: string };
+  }
+): void {
+  const { visualWorld, visualMotif } = normalizeVisualWorldAndMotif(
+    direction.visualWorld,
+    direction.visualMotif,
+    `${direction.name} ${direction.visualMetaphor} ${direction.coreThesis}`,
+    direction.themeId
+  );
+  const worldMeta = VISUAL_WORLD_META[visualWorld];
+  const stage = clamp01(options.stageFraction);
+  const cameraScale =
+    stage < 0.3 ? 'micro' : stage < 0.65 ? 'meso' : stage < 0.85 ? 'macro' : 'reveal';
+  const tension = stage < 0.35 ? 0.45 : stage < 0.78 ? 0.88 : 0.36;
+
+  const beatIdx = options.beatIndex ?? (stage < 0.33 ? 0 : stage < 0.75 ? 1 : 2);
+  const baseBeat = direction.sampleBeats?.[beatIdx] ?? direction.sampleScene;
+
+  const sampleScene: VibeScene = {
+    ...baseBeat,
+    headline: options.captionOverride?.headline ?? baseBeat.headline,
+    subline: options.captionOverride?.subline ?? baseBeat.subline,
+    visualStage: baseBeat.visualStage ?? stage,
+    cameraScale: baseBeat.cameraScale ?? cameraScale,
+    tension: baseBeat.tension ?? tension,
+    durationSec: baseBeat.durationSec || 3.2,
+    drawCode: '',
+  };
+
+  const stillProject: VibeProject = {
+    id: `still-${direction.id}-${beatIdx}`,
+    title: direction.name,
+    topic: direction.coreThesis,
+    aspectRatio,
+    themeId: worldMeta.isLight ? 'editorial-paper' : direction.themeId,
+    visualWorld,
+    visualMotif,
+    audioStyleId: direction.recommendedAudioStyleId,
+    bpm: direction.recommendedBpm,
+    factsSummary: [],
+    scenes: [sampleScene],
+    updatedAt: 0,
+  };
+
+  const tSec = options.timeSec ?? Math.min(sampleScene.durationSec * 0.58, 1.8);
+  renderProjectFrame(ctx, stillProject, tSec, width, height, {
+    hideCaption: options.hideCaption,
+  });
 }
 
 export function renderMockPreview(
@@ -102,135 +373,82 @@ export function renderMockPreview(
   aspectRatio: AspectRatio,
   width: number,
   height: number,
-  timeSec = 2.6
+  timeSec = 1.6
 ): void {
-  const theme = STYLE_THEMES[mock.themeId] ?? STYLE_THEMES['obsidian-gold'];
-  const beatPulse = getBeatPulse(timeSec, mock.recommendedBpm);
-  ctx.save();
-  drawCinematicBackdrop(ctx, theme, width, height, timeSec, mock.recommendedBpm, beatPulse);
-  renderCinematicScene(
-    ctx,
-    mock.sampleScene,
-    theme,
+  const { visualWorld, visualMotif } = normalizeVisualWorldAndMotif(
+    undefined,
+    undefined,
+    `${mock.name} ${mock.visualDirection}`,
+    mock.themeId
+  );
+  const previewProject: VibeProject = {
+    id: mock.id,
+    title: mock.name,
+    topic: mock.visualDirection,
     aspectRatio,
-    mock.recommendedBpm,
-    timeSec,
-    0.66,
-    0,
-    6,
-    width,
-    height,
-    timeSec,
-    30,
-    beatPulse
-  );
-  ctx.restore();
+    themeId: mock.themeId,
+    visualWorld,
+    visualMotif,
+    bpm: mock.recommendedBpm,
+    factsSummary: [],
+    scenes: [mock.sampleScene],
+    updatedAt: 0,
+  };
+  renderProjectFrame(ctx, previewProject, timeSec, width, height);
 }
 
-function drawCinematicBackdrop(
+function renderBespokeSceneCode(
   ctx: CanvasRenderingContext2D,
-  theme: StyleTheme,
+  project: VibeProject,
+  scene: VibeScene,
+  compiledFn: NonNullable<ReturnType<typeof compileSceneScript>['fn']>,
+  state: ContinuousWorldState,
   w: number,
-  h: number,
-  t: number,
-  bpm: number,
-  beatOverride?: number
+  h: number
 ): void {
-  ctx.fillStyle = theme.bg;
-  ctx.fillRect(0, 0, w, h);
-
-  const beat = beatOverride ?? getBeatPulse(t, bpm);
+  const theme = STYLE_THEMES[project.themeId] ?? STYLE_THEMES['obsidian-gold'];
   const unit = Math.min(w, h);
-
-  // Subtle architectural radial glow
-  const grad = ctx.createRadialGradient(
-    w * 0.54,
-    h * 0.44,
-    unit * 0.05,
-    w * 0.52,
-    h * 0.46,
-    Math.max(w, h) * 0.72
-  );
-  grad.addColorStop(0, hexToRgba(theme.accent, (theme.isLight ? 0.06 : 0.11) + beat * 0.035));
-  grad.addColorStop(0.5, hexToRgba(theme.secondaryAccent, theme.isLight ? 0.02 : 0.035));
-  grad.addColorStop(1, 'rgba(0,0,0,0)');
-  ctx.fillStyle = grad;
-  ctx.fillRect(0, 0, w, h);
-
-  // Fine architectural drafting grid
-  const step = Math.max(44, Math.round(unit / 12));
-  ctx.strokeStyle = theme.gridColor;
-  ctx.lineWidth = 1;
-  ctx.beginPath();
-  for (let x = step; x < w; x += step) {
-    ctx.moveTo(x, 0);
-    ctx.lineTo(x, h);
-  }
-  for (let y = step; y < h; y += step) {
-    ctx.moveTo(0, y);
-    ctx.lineTo(w, y);
-  }
-  ctx.stroke();
-
-  // Subtle concentric astrolabe compass hairlines in background
-  ctx.save();
-  ctx.strokeStyle = hexToRgba(theme.accent, theme.isLight ? 0.07 : 0.08);
-  ctx.lineWidth = 1;
-  const cx = w * 0.56;
-  const cy = h * 0.45;
-  [0.28, 0.46, 0.68].forEach((rMul, idx) => {
-    ctx.beginPath();
-    ctx.arc(cx, cy, unit * rMul, 0, Math.PI * 2);
-    if (idx === 1) ctx.setLineDash([4, 8]);
-    else ctx.setLineDash([]);
-    ctx.stroke();
+  const isPortrait = project.aspectRatio === '9:16' || project.aspectRatio === '3:4';
+  const helpers = createVibeHelpers(ctx, {
+    w,
+    h,
+    cx: w * 0.5,
+    cy: h * 0.43,
+    u: unit * 0.88,
+    t: state.localTime,
+    p: state.sceneProgress,
+    beat: state.beatPulse * (scene.beatIntensity ?? 0.8),
+    isPortrait,
+    theme,
+    accent: state.accentHex,
   });
-  ctx.restore();
 
-  // Deterministic floating dust motes for spatial depth
-  const rng = createSeededRandom(9012);
   ctx.save();
-  for (let i = 0; i < 36; i++) {
-    const bx = rng() * w;
-    const by = rng() * h;
-    const speedX = (rng() - 0.5) * 9;
-    const speedY = -3 - rng() * 8;
-    const px = ((bx + t * speedX) % w + w) % w;
-    const py = ((by + t * speedY) % h + h) % h;
-    const r = 0.8 + rng() * 1.4;
-    const alpha = 0.14 + rng() * 0.28 + beat * 0.08;
-    ctx.fillStyle = hexToRgba(theme.accent, alpha);
-    ctx.beginPath();
-    ctx.arc(px, py, r, 0, Math.PI * 2);
-    ctx.fill();
+  ctx.globalAlpha = state.sceneAlpha;
+  try {
+    compiledFn(ctx, helpers);
+  } catch {
+    // Graceful fallback if custom code throws at an unexpected frame
+    if (hasComposableSceneGraph(scene)) {
+      renderSceneGraphFrame(ctx, state, scene, w, h);
+    }
   }
   ctx.restore();
-
-  // Soft edge vignette (dark mode)
-  if (!theme.isLight) {
-    const vig = ctx.createRadialGradient(w * 0.5, h * 0.5, unit * 0.35, w * 0.5, h * 0.5, Math.max(w, h) * 0.78);
-    vig.addColorStop(0, 'rgba(0,0,0,0)');
-    vig.addColorStop(1, 'rgba(0,0,0,0.48)');
-    ctx.fillStyle = vig;
-    ctx.fillRect(0, 0, w, h);
-  }
 }
 
-function renderCinematicScene(
+/**
+ * Clean Conversational Relay Cinema Typography:
+ * - Centered lower-third single-sentence storytelling (like top visual essays & Douyin/Bilibili hits).
+ * - Zero top-left HUD counter clutter, zero stacked 4-layer academic footnote noise.
+ * - Optional short `subline` only appears when explicitly written for a breather beat.
+ */
+function renderCinemaTypography(
   ctx: CanvasRenderingContext2D,
   scene: VibeScene,
-  theme: StyleTheme,
+  state: ContinuousWorldState,
   aspectRatio: AspectRatio,
-  bpm: number,
-  localTime: number,
-  progress: number,
-  sceneIndex: number,
-  totalScenes: number,
   w: number,
-  h: number,
-  globalTime: number,
-  totalDuration: number,
-  beatOverride?: number
+  h: number
 ): void {
   const safe = getSafeZoneInsets(aspectRatio);
   const safeBox = {
@@ -239,281 +457,105 @@ function renderCinematicScene(
     w: w * (1 - safe.left - safe.right),
     h: h * (1 - safe.top - safe.bottom),
   };
-
-  const accent = scene.accentOverride || theme.accent;
-  const enter = easeOutExpo(clamp01(localTime / 0.55));
-  const exitFade = progress > 0.91 ? clamp01((1 - progress) / 0.09) : 1;
-  const alpha = enter * exitFade;
   const unit = Math.min(w, h);
-  const isPortrait = aspectRatio === '9:16' || aspectRatio === '3:4';
-  const beat = (beatOverride ?? getBeatPulse(globalTime, bpm)) * scene.beatIntensity;
+  const isLight = state.isLight;
 
-  ctx.save();
-  ctx.globalAlpha = alpha;
+  const textPrimary = isLight ? '#1C1917' : '#F8FAFC';
+  const textSecondary = isLight ? '#57534E' : 'rgba(226, 232, 240, 0.76)';
 
-  // 1. FULL-BLEED PROCEDURAL ARTWORK LAYER WITH CONTINUOUS CAMERA PAN/ZOOM
-  const artCx = aspectRatio === '16:9' ? w * 0.62 : w * 0.50;
-  const artCy = aspectRatio === '16:9' ? h * 0.46 : h * 0.39;
-  const artUnit = aspectRatio === '16:9' ? unit * 0.90 : unit * 0.88;
+  // Crisp fast entrance & smooth exit for 2.2-3.5s beats
+  const exitFade = state.sceneProgress > 0.88 ? clamp01((1 - state.sceneProgress) / 0.12) : 1;
+  const titleReveal = staggeredReveal(state.localTime, 0.04, 0.36) * exitFade;
+  const subReveal = staggeredReveal(state.localTime, 0.14, 0.38) * exitFade;
 
-  const cam = scene.camera || { startZoom: 0.96, endZoom: 1.07, panX: 0.015, panY: -0.01 };
-  const camP = easeInOutCubic(progress);
-  const startZoom = Number.isFinite(cam.startZoom) ? Math.max(0.6, Math.min(1.8, cam.startZoom)) : 0.96;
-  const endZoom = Number.isFinite(cam.endZoom) ? Math.max(0.6, Math.min(1.8, cam.endZoom)) : 1.07;
-  const zoom = startZoom + (endZoom - startZoom) * camP;
-  const rawPanX = cam.panX || 0;
-  const rawPanY = cam.panY || 0;
-  const normPanX = Math.max(-0.25, Math.min(0.25, Math.abs(rawPanX) > 1 ? rawPanX / Math.max(1, w) : rawPanX));
-  const normPanY = Math.max(-0.25, Math.min(0.25, Math.abs(rawPanY) > 1 ? rawPanY / Math.max(1, h) : rawPanY));
-  const panOffsetX = normPanX * w * (camP - 0.5);
-  const panOffsetY = normPanY * h * (camP - 0.5);
-
-  ctx.save();
-  ctx.translate(artCx + panOffsetX, artCy + panOffsetY);
-  ctx.scale(zoom, zoom);
-  ctx.translate(-artCx, -artCy);
-
-  const helpers = createVibeHelpers(ctx, {
-    w,
-    h,
-    cx: artCx,
-    cy: artCy,
-    u: artUnit,
-    t: localTime,
-    p: progress,
-    beat,
-    isPortrait,
-    theme,
-    accent,
-  });
-
-  let drewProcedural = false;
-  if (scene.drawCode && scene.drawCode.trim()) {
-    const compiled = compileSceneScript(scene.drawCode);
-    if (compiled.fn) {
-      try {
-        compiled.fn(ctx, helpers);
-        drewProcedural = true;
-      } catch {
-        drewProcedural = false;
-      }
-    }
-  }
-
-  if (!drewProcedural) {
-    renderBorderlessFallbackArtwork(ctx, scene, helpers);
-  }
-  ctx.restore();
-
-  // 2. READABILITY GRADIENT SCRIM BEHIND EDITORIAL TYPOGRAPHY (No Boxes!)
-  if (aspectRatio === '16:9') {
-    const scrim = ctx.createLinearGradient(0, 0, w * 0.55, 0);
-    const scrimColor = theme.isLight ? 'rgba(239,233,220,0.86)' : 'rgba(6,7,10,0.82)';
-    scrim.addColorStop(0, scrimColor);
-    scrim.addColorStop(0.65, hexToRgba(theme.bg, 0.42));
-    scrim.addColorStop(1, 'rgba(0,0,0,0)');
+  // Soft legibility bottom scrim (dark studios only — light paper needs zero scrim)
+  if (!isLight) {
+    ctx.save();
+    const scrim = ctx.createLinearGradient(0, h * 0.62, 0, h);
+    scrim.addColorStop(0, 'rgba(4, 6, 13, 0)');
+    scrim.addColorStop(0.52, 'rgba(4, 6, 13, 0.52)');
+    scrim.addColorStop(1, 'rgba(4, 6, 13, 0.86)');
     ctx.fillStyle = scrim;
-    ctx.fillRect(0, 0, w * 0.62, h);
-  } else {
-    const scrim = ctx.createLinearGradient(0, h * 0.48, 0, h);
-    scrim.addColorStop(0, 'rgba(0,0,0,0)');
-    scrim.addColorStop(0.38, hexToRgba(theme.bg, 0.72));
-    scrim.addColorStop(1, hexToRgba(theme.bg, 0.94));
-    ctx.fillStyle = scrim;
-    ctx.fillRect(0, h * 0.45, w, h * 0.55);
+    ctx.fillRect(0, h * 0.60, w, h * 0.40);
+    ctx.restore();
   }
 
-  // 3. TOP DOCUMENTARY HEADER STAMP (Era Marker + Index Hairline)
-  const metaSize = Math.max(12, Math.round(unit * 0.02));
-  ctx.font = `600 ${metaSize}px "JetBrains Mono", monospace`;
-  ctx.textBaseline = 'top';
-  ctx.textAlign = 'left';
-  ctx.fillStyle = accent;
-  const eraText = (scene.eraLabel || `CHAPTER ${String(sceneIndex + 1).padStart(2, '0')}`).toUpperCase();
-  ctx.fillText(eraText, safeBox.x, safeBox.y);
+  const align: CanvasTextAlign = 'center';
+  const textX = w * 0.5;
+  const textMaxW = safeBox.w * 0.88;
+  const headlineSize = Math.round(unit * 0.052);
+  const subSize = Math.max(13, Math.round(unit * 0.025));
 
-  ctx.textAlign = 'right';
-  ctx.fillStyle = theme.textMuted;
-  ctx.fillText(
-    `${String(sceneIndex + 1).padStart(2, '0')} / ${String(totalScenes).padStart(2, '0')}`,
-    safeBox.x + safeBox.w,
-    safeBox.y
-  );
+  const headlineFont = isLight
+    ? `700 ${headlineSize}px "Noto Serif SC", "Songti SC", "Georgia", serif`
+    : `700 ${headlineSize}px "Plus Jakarta Sans", "PingFang SC", sans-serif`;
+  const subFont = `400 ${subSize}px "DM Sans", "PingFang SC", sans-serif`;
 
-  ctx.strokeStyle = hexToRgba(theme.textMuted, 0.22);
-  ctx.lineWidth = 1;
-  ctx.beginPath();
-  ctx.moveTo(safeBox.x, safeBox.y + metaSize * 1.45);
-  ctx.lineTo(safeBox.x + safeBox.w, safeBox.y + metaSize * 1.45);
-  ctx.stroke();
+  ctx.font = headlineFont;
+  const headlineLines = wrapText(ctx, scene.headline, textMaxW).slice(0, 2);
+  const cleanSub = (scene.subline || '').trim();
+  ctx.font = subFont;
+  const subLines = cleanSub ? wrapText(ctx, cleanSub, textMaxW * 0.92).slice(0, 1) : [];
 
-  // 4. EDITORIAL TYPOGRAPHY (Lower-left on 16:9, Lower-safe stack on portrait)
-  const textX = safeBox.x;
-  const textMaxW = aspectRatio === '16:9' ? safeBox.w * 0.47 : safeBox.w;
-  const headlineSize = aspectRatio === '16:9' ? Math.round(unit * 0.051) : Math.round(unit * 0.054);
-  const subSize = Math.max(14, Math.round(unit * 0.025));
-
-  ctx.font = `800 ${headlineSize}px "Plus Jakarta Sans", "PingFang SC", sans-serif`;
-  const headlineLines = wrapText(ctx, scene.headline, textMaxW).slice(0, 3);
-  ctx.font = `500 ${subSize}px "DM Sans", "PingFang SC", sans-serif`;
-  const subLines = wrapText(ctx, scene.subline, textMaxW).slice(0, 2);
-
-  const hudReserve = Math.max(36, unit * 0.065);
-  const totalTextHeight =
+  const totalBlockH =
     headlineLines.length * headlineSize * 1.24 +
-    subSize * 0.5 +
-    subLines.length * subSize * 1.38 +
-    (scene.footnote ? metaSize * 1.8 : 0);
+    (subLines.length > 0 ? subSize * 0.5 + subLines.length * subSize * 1.38 : 0);
 
-  let textY =
-    aspectRatio === '16:9'
-      ? safeBox.y + safeBox.h - hudReserve - totalTextHeight - unit * 0.03
-      : safeBox.y + safeBox.h - hudReserve - totalTextHeight - unit * 0.02;
+  const bottomMargin = unit * 0.055;
+  let y = safeBox.y + safeBox.h - bottomMargin - totalBlockH;
+  y = Math.max(safeBox.y + unit * 0.45, y);
 
-  textY = Math.max(safeBox.y + metaSize * 2.2, textY) + (1 - enter) * 16;
-
-  ctx.font = `800 ${headlineSize}px "Plus Jakarta Sans", "PingFang SC", sans-serif`;
-  ctx.textBaseline = 'top';
-  ctx.textAlign = 'left';
-  for (const line of headlineLines) {
-    drawHighlightedLine(ctx, line, scene.highlightKeyword, textX, textY, theme.textPrimary, accent);
-    textY += headlineSize * 1.24;
-  }
-
-  textY += subSize * 0.42;
-  ctx.font = `500 ${subSize}px "DM Sans", "PingFang SC", sans-serif`;
-  ctx.fillStyle = theme.textMuted;
-  for (const line of subLines) {
-    ctx.fillText(line, textX, textY);
-    textY += subSize * 1.38;
-  }
-
-  if (scene.footnote) {
-    textY += subSize * 0.35;
-    ctx.font = `500 ${Math.max(11, Math.round(unit * 0.018))}px "JetBrains Mono", "PingFang SC", monospace`;
-    ctx.fillStyle = hexToRgba(theme.textMuted, 0.78);
-    ctx.fillText(`REF · ${scene.footnote}`, textX, textY);
-  }
-
-  // 5. CONTINUOUS BOTTOM EVOLUTION HUD RULER (K-Index / Entropy / Timeline Ticks)
-  drawBottomHudRuler(
-    ctx,
-    scene,
-    theme,
-    accent,
-    safeBox,
-    progress,
-    globalTime / Math.max(1, totalDuration),
-    unit
-  );
-
-  ctx.restore();
-}
-
-function drawBottomHudRuler(
-  ctx: CanvasRenderingContext2D,
-  scene: VibeScene,
-  theme: StyleTheme,
-  accent: string,
-  safeBox: { x: number; y: number; w: number; h: number },
-  sceneProgress: number,
-  globalProgress: number,
-  unit: number
-): void {
-  const yBase = safeBox.y + safeBox.h;
-  const tickCount = 48;
-  const rulerY = yBase - Math.max(18, unit * 0.028);
-
-  // Subtle ruler rail
+  // Main Conversational Relay Line
   ctx.save();
-  ctx.strokeStyle = hexToRgba(theme.textMuted, 0.25);
-  ctx.lineWidth = 1;
-  ctx.beginPath();
-  ctx.moveTo(safeBox.x, rulerY);
-  ctx.lineTo(safeBox.x + safeBox.w, rulerY);
-  ctx.stroke();
-
-  // Moving measurement ticks across timeline
-  const shift = (globalProgress * 12) % 1;
-  for (let i = 0; i <= tickCount; i++) {
-    const frac = i / tickCount;
-    const tx = safeBox.x + safeBox.w * frac;
-    const isMajor = (i + Math.round(shift * 4)) % 6 === 0;
-    const tLen = isMajor ? Math.max(7, unit * 0.012) : Math.max(3.5, unit * 0.006);
-    const active = frac <= globalProgress;
-    ctx.strokeStyle = active ? hexToRgba(accent, 0.85) : hexToRgba(theme.textMuted, 0.25);
-    ctx.beginPath();
-    ctx.moveTo(tx, rulerY - tLen);
-    ctx.lineTo(tx, rulerY);
-    ctx.stroke();
-  }
-
-  // Playhead diamond marker on bottom ruler
-  const markerX = safeBox.x + safeBox.w * globalProgress;
-  ctx.fillStyle = accent;
-  ctx.beginPath();
-  ctx.arc(markerX, rulerY, Math.max(3, unit * 0.0055), 0, Math.PI * 2);
-  ctx.fill();
-
-  // Live ticking HUD Metric on right
-  const mLabel = scene.hudMetricLabel || 'INDEX';
-  const startVal = scene.hudMetricStart ?? 0.1;
-  const endVal = scene.hudMetricEnd ?? 1.0;
-  const val = startVal + (endVal - startVal) * easeInOutCubic(sceneProgress);
-  const decimals = scene.hudMetricDecimals ?? 2;
-
-  const hudSize = Math.max(11, Math.round(unit * 0.019));
-  ctx.font = `600 ${hudSize}px "JetBrains Mono", monospace`;
+  ctx.globalAlpha = titleReveal;
+  ctx.font = headlineFont;
   ctx.textBaseline = 'top';
-  ctx.textAlign = 'left';
-  ctx.fillStyle = theme.textMuted;
-  ctx.fillText(`${mLabel} · ${val.toFixed(decimals)}`, safeBox.x, rulerY + 5);
-
-  ctx.textAlign = 'right';
-  ctx.fillStyle = accent;
-  ctx.fillText(`${Math.round(globalProgress * 100)}%`, safeBox.x + safeBox.w, rulerY + 5);
+  ctx.textAlign = align;
+  if (!isLight) {
+    ctx.shadowColor = 'rgba(0, 0, 0, 0.65)';
+    ctx.shadowBlur = 18;
+  }
+  const titleOffsetY = (1 - titleReveal) * 10;
+  for (const line of headlineLines) {
+    drawHighlightedAlignedLine(
+      ctx,
+      line,
+      scene.highlightKeyword,
+      textX,
+      y + titleOffsetY,
+      align,
+      textPrimary,
+      state.accentHex
+    );
+    y += headlineSize * 1.24;
+  }
   ctx.restore();
-}
 
-function renderBorderlessFallbackArtwork(
-  ctx: CanvasRenderingContext2D,
-  scene: VibeScene,
-  v: ReturnType<typeof createVibeHelpers>
-): void {
-  const { cx, cy, u, p, t, beat, accent, theme } = v;
-  const prog = v.ease(Math.min(1, p * 1.4));
-
-  // Borderless 3D rotating polyhedron + astrolabe ring fallback
-  const phi = (1 + Math.sqrt(5)) / 2;
-  const verts: Array<[number, number, number]> = [
-    [-1, phi, 0], [1, phi, 0], [-1, -phi, 0], [1, -phi, 0],
-    [0, -1, phi], [0, 1, phi], [0, -1, -phi], [0, 1, -phi],
-    [phi, 0, -1], [phi, 0, 1], [-phi, 0, -1], [-phi, 0, 1],
-  ];
-  const edges: Array<[number, number]> = [
-    [0, 11], [0, 5], [0, 1], [0, 7], [0, 10],
-    [1, 5], [5, 11], [11, 10], [10, 7], [7, 1],
-    [3, 9], [3, 4], [3, 2], [3, 6], [3, 8],
-    [4, 9], [9, 8], [8, 6], [6, 2], [2, 4],
-    [1, 9], [5, 4], [11, 2], [10, 6], [7, 8],
-    [5, 9], [4, 11], [2, 10], [6, 7], [8, 1],
-  ];
-
-  v.drawCircleArc(cx, cy, u * 0.34, -Math.PI / 2, Math.PI * 1.5, prog, accent, 1.2, 0.35 + beat * 0.2);
-  v.drawTicks(cx, cy, u * 0.36, 48, u * 0.012, t * 0.15, theme.textMuted, 0.45);
-  v.drawWireMesh(verts, edges, 0.4 + t * 0.25, t * 0.45, u * 0.145, prog, accent, 1.6, 0.9);
-
-  if (scene.visualProps?.formula) {
-    v.drawText(scene.visualProps.formula, cx, cy + u * 0.40, u * 0.045, theme.textPrimary, 'center', 700, true);
+  // Optional crisp single-line whisper (only when explicitly authored)
+  if (subLines.length > 0) {
+    y += subSize * 0.44;
+    ctx.save();
+    ctx.globalAlpha = subReveal;
+    ctx.font = subFont;
+    ctx.textBaseline = 'top';
+    ctx.textAlign = align;
+    ctx.fillStyle = textSecondary;
+    const subOffsetY = (1 - subReveal) * 8;
+    for (const line of subLines) {
+      ctx.fillText(line, textX, y + subOffsetY);
+      y += subSize * 1.38;
+    }
+    ctx.restore();
   }
 }
 
-function drawHighlightedLine(
+function drawHighlightedAlignedLine(
   ctx: CanvasRenderingContext2D,
   line: string,
   keyword: string | undefined,
   x: number,
   y: number,
+  align: CanvasTextAlign,
   baseColor: string,
   accentColor: string
 ): void {
@@ -522,23 +564,29 @@ function drawHighlightedLine(
     ctx.fillText(line, x, y);
     return;
   }
+
+  const totalW = ctx.measureText(line).width;
+  let drawX = align === 'center' ? x - totalW / 2 : x;
+
   const idx = line.indexOf(keyword);
   const before = line.slice(0, idx);
   const after = line.slice(idx + keyword.length);
 
-  let cx = x;
+  ctx.save();
+  ctx.textAlign = 'left';
   if (before) {
     ctx.fillStyle = baseColor;
-    ctx.fillText(before, cx, y);
-    cx += ctx.measureText(before).width;
+    ctx.fillText(before, drawX, y);
+    drawX += ctx.measureText(before).width;
   }
   ctx.fillStyle = accentColor;
-  ctx.fillText(keyword, cx, y);
-  cx += ctx.measureText(keyword).width;
+  ctx.fillText(keyword, drawX, y);
+  drawX += ctx.measureText(keyword).width;
   if (after) {
     ctx.fillStyle = baseColor;
-    ctx.fillText(after, cx, y);
+    ctx.fillText(after, drawX, y);
   }
+  ctx.restore();
 }
 
 function drawSafeZoneOverlay(
@@ -597,5 +645,44 @@ function wrapText(ctx: CanvasRenderingContext2D, text: string, maxWidth: number)
     }
   }
   if (current) lines.push(current);
+
+  // Prevent awkward 1-2 character widows on 2-line cinema subtitles
+  if (lines.length === 2 && Array.from(lines[1]).length <= 2) {
+    const joined = lines[0] + lines[1];
+    const joinedChars = Array.from(joined);
+    const mid = Math.ceil(joinedChars.length / 2);
+    // Prefer splitting cleanly right after natural Chinese punctuation near the middle
+    const breakPunct = new Set(['，', '、', '：', '；', '—', ' ']);
+    let splitAt = -1;
+    for (let offset = 0; offset <= 3; offset++) {
+      for (const candidate of [mid - offset, mid + offset]) {
+        if (
+          candidate >= 3 &&
+          candidate <= joinedChars.length - 3 &&
+          breakPunct.has(joinedChars[candidate - 1])
+        ) {
+          splitAt = candidate;
+          break;
+        }
+      }
+      if (splitAt !== -1) break;
+    }
+    if (splitAt === -1) {
+      splitAt = mid;
+    }
+    const left = joinedChars.slice(0, splitAt).join('').trim();
+    const right = joinedChars.slice(splitAt).join('').trim();
+    if (
+      left.length > 0 &&
+      right.length > 0 &&
+      ctx.measureText(left).width <= maxWidth &&
+      ctx.measureText(right).width <= maxWidth
+    ) {
+      return [left, right];
+    }
+  }
+
   return lines;
 }
+
+export { getBeatPulse };

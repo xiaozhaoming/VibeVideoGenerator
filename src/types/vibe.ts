@@ -25,7 +25,91 @@ export type VisualModuleType =
 
 export type SceneRole = 'hook' | 'analogy' | 'core' | 'outro';
 
-export type StudioStage = 'discuss' | 'mock_styles' | 'studio';
+export type StudioStage = 'idea' | 'plan' | 'studio';
+
+export type VisualWorldId =
+  | 'cosmic-3d'
+  | 'physical-matter'
+  | 'editorial-humanist';
+
+export type VisualMotifId =
+  // cosmic-3d
+  | 'life-lightcone'
+  | 'orbital-cosmos'
+  | 'neural-constellation'
+  // physical-matter
+  | 'snowflake-fracture'
+  | 'flowing-sand'
+  | 'hydrothermal-plume'
+  | 'entropy-lattice'
+  // editorial-humanist
+  | 'reciprocity-bridge'
+  | 'cognitive-balance'
+  | 'narrative-curve'
+  | 'system-ripple';
+
+export type CameraScale = 'micro' | 'meso' | 'macro' | 'reveal';
+
+/**
+ * 14 Composable Cinema Visual Primitives that the AI Scene Graph Composer
+ * can freely layer and parameterize for ANY unseen topic across all 3 studios.
+ */
+export type VisualPrimitiveId =
+  | 'metric-counter'
+  | 'snowflake-crystal'
+  | 'gravity-particles'
+  | 'catenary-tension'
+  | 'fracture-burst'
+  | 'scale-comparison'
+  | 'spline-trajectory'
+  | 'lightcone-cosmos'
+  | 'network-pulse'
+  | 'orbital-gravity'
+  | 'ripple-wave'
+  | 'ink-presence'
+  | 'connection-bridge'
+  | 'fluid-plume';
+
+export type SceneVisualEvent =
+  | 'appear'
+  | 'accumulate'
+  | 'zoom-out'
+  | 'zoom-in'
+  | 'accelerate'
+  | 'snap'
+  | 'connect'
+  | 'dissolve'
+  | 'reveal';
+
+export interface ScenePrimitiveLayer {
+  primitive: VisualPrimitiveId;
+  role?: 'backdrop' | 'hero' | 'accent';
+  intensity?: number; // 0..1
+  colorRole?: 'accent' | 'secondary' | 'neutral' | 'danger';
+  label?: string; // concise on-canvas anchor label (e.g. "0.002 g", "30 吨", "1737")
+  secondaryLabel?: string; // concise relatable comparison (e.g. "≈ 5 头大象")
+  count?: number; // density/count hint (1..100 or normalized 0..1)
+  direction?: 'down' | 'up' | 'converge' | 'scatter' | 'left-to-right';
+  tension?: number; // 0..1 physical or emotional stress
+}
+
+export interface MetricCallout {
+  value: string; // e.g. "0.002", "×100万", "30"
+  unit?: string; // e.g. "克", "吨", "年"
+  note?: string; // short relatable comparison, e.g. "≈ 5 头成年大象"
+}
+
+export interface VisualQaIssue {
+  sceneIndex: number;
+  severity: 'warn' | 'fixed';
+  message: string;
+}
+
+export interface VisualQaReport {
+  passed: boolean;
+  contrastMode: 'luminous-on-dark' | 'ink-on-paper';
+  issues: VisualQaIssue[];
+}
 
 export interface StyleTheme {
   id: StyleThemeId;
@@ -96,26 +180,203 @@ export interface BeatMapData {
   source: 'synthesized' | 'custom-audio';
 }
 
+export interface BgmAnalysis {
+  name: string;
+  durationSec: number;
+  estimatedBpm: number;
+  beatTimesSec: number[];
+  dropTimeSec: number | null;
+  sectionMarkersSec: number[];
+  energyProfile: number[];
+}
+
+export interface ResearchSource {
+  title: string;
+  url: string;
+  domain?: string;
+}
+
+export interface ResearchFact {
+  claim: string;
+  detail: string;
+  timeframe?: string;
+  visualizableAnchor?: string;
+}
+
+export interface ResearchModelBoundary {
+  name: string;
+  boundary: string;
+}
+
+export interface ResearchBrief {
+  topic: string;
+  summary: string;
+  keyFacts: ResearchFact[];
+  scientificModels: ResearchModelBoundary[];
+  counterEvidence: string[];
+  visualAnchors: string[];
+  sources: ResearchSource[];
+  grounded: boolean;
+}
+
+export interface CreativeDirection {
+  id: string;
+  name: string;
+  themeId: StyleThemeId;
+  visualWorld?: VisualWorldId;
+  visualMotif?: VisualMotifId;
+  recommendedAudioStyleId: AudioStyleId;
+  recommendedBpm: number;
+  coreThesis: string;
+  observationalLens: string;
+  visualMetaphor: string;
+  crossDisciplinaryLens?: string;
+  reversalHook: string;
+  audioMood: string;
+  sampleScene: VibeScene;
+  sampleBeats?: VibeScene[]; // Optional 3-beat stills proofing progression (Hook / Turn / Finale)
+  palettePreview: [string, string, string];
+}
+
+export interface NextActionChip {
+  id: string;
+  label: string;
+  prompt: string;
+  intent: 'refine_plan' | 'build_video' | 'edit_scene' | 'edit_global' | 'export_publish';
+}
+
+export interface PipelineSignalEvent {
+  phase:
+    | 'research'
+    | 'director'
+    | 'cross_check'
+    | 'world'
+    | 'storyboard'
+    | 'code'
+    | 'score'
+    | 'qa'
+    | 'complete'
+    | 'error';
+  status: 'running' | 'done' | 'error';
+  label: string;
+  detail?: string;
+  elapsedMs?: number;
+}
+
+export type CustomMusicLeadInstrument =
+  | 'felt-piano'
+  | 'handpan'
+  | 'harp'
+  | 'cello-solo'
+  | 'music-box'
+  | 'marimba'
+  | 'warm-synth'
+  | 'flute-pad';
+
+export type CustomMusicPadInstrument =
+  | 'strings'
+  | 'warm-brass'
+  | 'glass-choir'
+  | 'organ-breath';
+
+export type CustomMusicPercussionStyle =
+  | 'none'
+  | 'heartbeat'
+  | 'clockwork'
+  | 'cinematic-tom'
+  | 'soft-brush'
+  | 'pulse';
+
+export interface CustomMusicSection {
+  name: string;
+  startSceneIndex: number;
+  endSceneIndex: number;
+  chords: number[][];
+  melodyPattern: number[];
+  bassPattern: number[];
+  arpeggioDensity: number;
+  percussionStyle: CustomMusicPercussionStyle;
+  energy: number;
+  hushDrop?: boolean;
+}
+
+export interface CustomMusicScore {
+  title: string;
+  composerNote: string;
+  keyName: string;
+  rootMidi: number;
+  scaleIntervals: number[];
+  bpm: number;
+  leadInstrument: CustomMusicLeadInstrument;
+  padInstrument: CustomMusicPadInstrument;
+  vocalVowel: 'ooh' | 'ah' | 'mm';
+  reverbDecaySec: number;
+  sections: CustomMusicSection[];
+}
+
+export type VoiceoverVoiceId = 'Kore' | 'Charon' | 'Zephyr' | 'Puck' | 'Fenrir';
+
+export interface VisionAuditFinding {
+  sceneIndex: number;
+  sceneId: string;
+  score: number;
+  issue: string;
+  fixApplied: boolean;
+}
+
+export interface VisionAuditReport {
+  visionScore: number;
+  verdict: string;
+  auditedAt: number;
+  inspectedCount: number;
+  rewrittenCount: number;
+  findings: VisionAuditFinding[];
+}
+
+export interface VisualBuildAuditSummary {
+  totalScenes: number;
+  codeVerifiedCount: number;
+  sandboxRepairedCount: number;
+  criticRewrittenCount: number;
+  criticSummary: string;
+  scoreTitle?: string;
+  svgVerifiedCount?: number;
+  svgRepairedCount?: number;
+}
+
 export interface VibeScene {
   id: string;
   role: SceneRole;
   durationSec: number;
-  eraLabel?: string; // e.g. "432 BC · ATHENS" or "1865 · CLAUSIUS"
+  eraLabel?: string;
   headline: string;
-  subline: string;
+  subline?: string;
   highlightKeyword?: string;
   footnote?: string;
-  hudMetricLabel?: string; // e.g. "K-INDEX"
+  hudMetricLabel?: string;
   hudMetricStart?: number;
   hudMetricEnd?: number;
   hudMetricDecimals?: number;
   camera?: CameraMotion;
   visualType: VisualModuleType;
-  drawCode?: string; // Procedural JS Canvas 2D/3D drawing body: (ctx, v) => { ... }
+  visualStage?: number; // 0..1 continuous macro progression across the film
+  cameraScale?: CameraScale;
+  tension?: number; // 0..1 emotional or physical tension intensity
+  metaphorFocus?: string;
+  visualEvent?: SceneVisualEvent; // Concrete visual event happening in this beat
+  visualBrief?: string; // Concrete beat-specific imagery & label plan driving bespoke drawCode
+  visualLayers?: ScenePrimitiveLayer[]; // Composable Scene Graph layers (backdrop/fallback)
+  metricCallout?: MetricCallout; // Optional kinetic hero number callout
+  svgCode?: string; // Rich layered open-world SVG artwork composited over the cinema world
+  backdropImageUrl?: string; // Optional user-uploaded/custom 2.5D art backdrop (data URL or HTTPS)
+  voiceoverAudioBase64?: string; // Real AI TTS 24kHz WAV (base64) for this scene
+  voiceoverDurationSec?: number; // Exact parsed WAV duration in seconds
+  voiceoverText?: string; // Spoken narration text used for this scene
+  drawCode?: string;
   accentOverride?: string;
-  beatIntensity: number; // 0 to 1
-  tempoScale?: number; // Optional scene speed multiplier (0.7 .. 1.5) for accelerando pacing
-  audioMode?: SceneAudioMode; // Optional scene acoustic mood (normal, accelerando, hush, sunrise-major)
+  beatIntensity: number;
+  tempoScale?: number;
+  audioMode?: SceneAudioMode;
   visualProps: SceneVisualProps;
 }
 
@@ -125,12 +386,22 @@ export interface VibeProject {
   topic: string;
   aspectRatio: AspectRatio;
   themeId: StyleThemeId;
+  visualWorld?: VisualWorldId;
+  visualMotif?: VisualMotifId;
   audioStyleId?: AudioStyleId;
+  customScore?: CustomMusicScore;
+  buildAudit?: VisualBuildAuditSummary;
+  visionAudit?: VisionAuditReport;
+  voiceoverVoice?: VoiceoverVoiceId;
+  voiceoverEnabled?: boolean;
   bpm: number;
   targetDurationSec?: number;
   pacingArc?: PacingArc;
   etherealVocal?: boolean;
   customBeatTimesSec?: number[];
+  bgmAnalysis?: BgmAnalysis;
+  researchBrief?: ResearchBrief;
+  selectedDirection?: CreativeDirection;
   factsSummary: string[];
   scenes: VibeScene[];
   updatedAt: number;
@@ -148,13 +419,23 @@ export interface MockStyleOption {
   palettePreview: [string, string, string];
 }
 
+export interface SceneUndoSnapshot {
+  sceneId: string;
+  sceneIndex: number;
+  previousScene: VibeScene;
+  reverted?: boolean;
+}
+
 export interface ChatMessage {
   id: string;
   role: 'user' | 'assistant';
   content: string;
   timestamp: number;
+  scopeLabel?: string;
   suggestedAction?: 'ready_for_mocks' | 'mocks_generated' | 'project_generated' | 'scene_patched';
+  nextActions?: NextActionChip[];
   facts?: string[];
+  undoSnapshot?: SceneUndoSnapshot;
 }
 
 export interface PublishPackage {

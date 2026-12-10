@@ -7,8 +7,16 @@ import {
   getVocalFormants,
   type VocalVowel,
 } from './audioStyles';
-import { extractAudioBeatTimes } from './beatMap';
-import type { AudioStyleId, SceneAudioMode, SceneRole, VibeProject } from '../types/vibe';
+import { analyzeAudioBuffer } from './bgmAnalyzer';
+import { resolveCustomScoreStep } from './customScore';
+import type {
+  AudioStyleId,
+  BgmAnalysis,
+  CustomMusicScore,
+  SceneAudioMode,
+  SceneRole,
+  VibeProject,
+} from '../types/vibe';
 
 interface SpatialAudioBus {
   dry: GainNode;
@@ -198,13 +206,30 @@ function createSpatialBus(
  * Synthesizes 3D stereo acoustic & orchestral textures (Strings, Harp, Brass, Handpan, Felt Piano)
  * plus wordless ethereal vocal choirs (Ooh / Ah / Mm) in both live playback and offline MP4 export.
  */
+function base64ToArrayBuffer(base64: string): ArrayBuffer {
+  const binary = atob(base64);
+  const len = binary.length;
+  const bytes = new Uint8Array(len);
+  for (let i = 0; i < len; i++) {
+    bytes[i] = binary.charCodeAt(i);
+  }
+  return bytes.buffer;
+}
+
+function voiceoverCacheKey(sceneId: string, base64: string): string {
+  return `${sceneId}:${base64.length}:${base64.slice(0, 24)}`;
+}
+
 export class VibeAudioEngine {
   private ctx: AudioContext | null = null;
   private gainNode: GainNode | null = null;
+  private bgmDuckGain: GainNode | null = null;
   private bus: SpatialAudioBus | null = null;
   private noiseBuffer: AudioBuffer | null = null;
   private customAudioBuffer: AudioBuffer | null = null;
   private customSource: AudioBufferSourceNode | null = null;
+  private voiceoverCache = new Map<string, AudioBuffer>();
+  private activeVoiceoverSource: AudioBufferSourceNode | null = null;
 
   private isPlaying = false;
   private timerId: number | null = null;
@@ -236,13 +261,20 @@ export class VibeAudioEngine {
     name: string;
     beatTimesSec: number[];
     estimatedBpm: number;
+    analysis: BgmAnalysis;
   }> {
     this.ensureContext();
     const arrayBuffer = await file.arrayBuffer();
     const decoded = await this.ctx!.decodeAudioData(arrayBuffer);
     this.customAudioBuffer = decoded;
-    const { beatTimesSec, estimatedBpm } = extractAudioBeatTimes(decoded);
-    return { duration: decoded.duration, name: file.name, beatTimesSec, estimatedBpm };
+    const analysis = analyzeAudioBuffer(decoded, file.name);
+    return {
+      duration: decoded.duration,
+      name: file.name,
+      beatTimesSec: analysis.beatTimesSec,
+      estimatedBpm: analysis.estimatedBpm,
+      analysis,
+    };
   }
 
   public clearCustomAudio(): void {
@@ -263,10 +295,107 @@ export class VibeAudioEngine {
       this.gainNode = this.ctx.createGain();
       this.gainNode.gain.value = this.muted ? 0 : this.volume;
       this.gainNode.connect(this.ctx.destination);
+      this.bgmDuckGain = this.ctx.createGain();
+      this.bgmDuckGain.gain.value = 1.0;
+      this.bgmDuckGain.connect(this.gainNode);
       this.noiseBuffer = createNoiseBuffer(this.ctx, 1.2);
     }
     if (this.ctx.state === 'suspended') {
       void this.ctx.resume().catch(() => {});
+    }
+  }
+
+  public async preloadVoiceovers(
+    scenes: Array<{ id: string; voiceoverAudioBase64?: string }>
+  ): Promise<void> {
+    if (typeof window === 'undefined') return;
+    this.ensureContext();
+    if (!this.ctx) return;
+
+    const tasks: Promise<void>[] = [];
+    for (const s of scenes) {
+      if (!s.voiceoverAudioBase64) continue;
+      const key = voiceoverCacheKey(s.id, s.voiceoverAudioBase64);
+      if (this.voiceoverCache.has(key)) continue;
+      const rawB64 = s.voiceoverAudioBase64;
+      tasks.push(
+        this.ctx
+          .decodeAudioData(base64ToArrayBuffer(rawB64))
+          .then((decoded) => {
+            this.voiceoverCache.set(key, decoded);
+          })
+          .catch(() => {
+            // Ignore malformed clip gracefully
+          })
+      );
+    }
+    if (tasks.length > 0) {
+      await Promise.allSettled(tasks);
+    }
+  }
+
+  private stopActiveVoiceover(): void {
+    if (this.activeVoiceoverSource) {
+      try {
+        this.activeVoiceoverSource.stop();
+      } catch {
+        // Already stopped
+      }
+      this.activeVoiceoverSource.disconnect();
+      this.activeVoiceoverSource = null;
+    }
+    if (this.bgmDuckGain && this.ctx) {
+      const now = this.ctx.currentTime;
+      this.bgmDuckGain.gain.cancelScheduledValues(now);
+      this.bgmDuckGain.gain.setTargetAtTime(1.0, now, 0.08);
+    }
+  }
+
+  private playSceneVoiceover(sceneId: string, base64: string, offsetSec: number): void {
+    if (!this.ctx || !this.gainNode || !this.bgmDuckGain) return;
+    this.stopActiveVoiceover();
+
+    const key = voiceoverCacheKey(sceneId, base64);
+    const cached = this.voiceoverCache.get(key);
+    const startBuffer = (buf: AudioBuffer) => {
+      if (!this.isPlaying || !this.ctx || !this.gainNode || !this.bgmDuckGain) return;
+      if (this.lastSceneId !== sceneId) return;
+      if (offsetSec >= buf.duration - 0.12) return;
+
+      const src = this.ctx.createBufferSource();
+      src.buffer = buf;
+      const voGain = this.ctx.createGain();
+      voGain.gain.value = 1.08;
+      src.connect(voGain);
+      voGain.connect(this.gainNode);
+
+      const now = this.ctx.currentTime;
+      const remain = Math.max(0.1, buf.duration - Math.max(0, offsetSec));
+      // Smooth -7dB BGM ducking while voiceover narrates
+      this.bgmDuckGain.gain.cancelScheduledValues(now);
+      this.bgmDuckGain.gain.setTargetAtTime(0.42, now, 0.06);
+      this.bgmDuckGain.gain.setTargetAtTime(1.0, now + remain, 0.14);
+
+      src.onended = () => {
+        if (this.activeVoiceoverSource === src) {
+          this.activeVoiceoverSource = null;
+        }
+      };
+
+      src.start(now + 0.01, Math.max(0, offsetSec));
+      this.activeVoiceoverSource = src;
+    };
+
+    if (cached) {
+      startBuffer(cached);
+    } else {
+      void this.ctx
+        .decodeAudioData(base64ToArrayBuffer(base64))
+        .then((decoded) => {
+          this.voiceoverCache.set(key, decoded);
+          startBuffer(decoded);
+        })
+        .catch(() => {});
     }
   }
 
@@ -367,6 +496,71 @@ export class VibeAudioEngine {
     this.auditionTimers.push(endTimer);
   }
 
+  /**
+   * Plays an 8-second audition preview of the project's bespoke AI-composed CustomMusicScore.
+   */
+  public auditionCustomScore(
+    score: CustomMusicScore,
+    onEnded?: () => void,
+    options?: { etherealVocal?: boolean }
+  ): void {
+    this.ensureContext();
+    this.stop();
+    if (!this.ctx || !this.gainNode) return;
+
+    const effectiveBpm = score.bpm || 100;
+    const durationSec = 8;
+    const stepDur = 60 / effectiveBpm / 2;
+    const totalSteps = Math.max(8, Math.floor(durationSec / stepDur));
+    const etherealVocal = options?.etherealVocal !== false;
+
+    this.bus = createSpatialBus(this.ctx, this.gainNode, 'monument-valley', effectiveBpm);
+    this.auditionEndCb = onEnded ?? null;
+
+    const baseTime = this.ctx.currentTime + 0.04;
+    const noise = this.noiseBuffer ?? createNoiseBuffer(this.ctx, 1.2);
+    const midScene = Math.max(
+      1,
+      score.sections[Math.min(1, score.sections.length - 1)]?.startSceneIndex ?? 1
+    );
+
+    triggerCustomScoreEnsemble(this.ctx, this.bus, noise, score, 0, baseTime, 4.1, 'normal', etherealVocal);
+    triggerCustomScoreEnsemble(
+      this.ctx,
+      this.bus,
+      noise,
+      score,
+      midScene,
+      baseTime + 4.0,
+      4.0,
+      'sunrise-major',
+      etherealVocal
+    );
+
+    for (let s = 0; s < totalSteps; s++) {
+      const tOffset = s * stepDur;
+      const sceneIndex = tOffset < 4.0 ? 0 : midScene;
+      triggerCustomScoreStep(
+        this.ctx,
+        this.bus,
+        noise,
+        score,
+        sceneIndex,
+        s,
+        0.85,
+        baseTime + tOffset,
+        tOffset >= 4.0 ? 'sunrise-major' : 'normal'
+      );
+    }
+
+    const endTimer = window.setTimeout(() => {
+      this.bus?.cleanup();
+      this.bus = null;
+      this.stopAudition();
+    }, durationSec * 1000 + 250);
+    this.auditionTimers.push(endTimer);
+  }
+
   public start(project: VibeProject, startTimeSec: number, getTimeSec: () => number): void {
     this.ensureContext();
     this.stop();
@@ -374,11 +568,14 @@ export class VibeAudioEngine {
 
     const styleId: AudioStyleId = project.audioStyleId ?? 'monument-valley';
     const preset = AUDIO_STYLE_PRESETS[styleId] ?? AUDIO_STYLE_PRESETS['monument-valley'];
-    const subDiv = preset.subdivision;
+    const customScore = project.customScore;
+    const effectiveBpm = customScore?.bpm || project.bpm;
+    const subDiv = customScore ? 2 : preset.subdivision;
     const etherealVocal = project.etherealVocal !== false;
 
     this.isPlaying = true;
-    this.bus = createSpatialBus(this.ctx, this.gainNode, styleId, project.bpm);
+    const bgmDest = this.bgmDuckGain ?? this.gainNode;
+    this.bus = createSpatialBus(this.ctx, bgmDest, styleId, effectiveBpm);
     this.lastStepIndex = -1;
     let nextStepProjectSec = startTimeSec;
     this.lastSceneId = '';
@@ -388,7 +585,7 @@ export class VibeAudioEngine {
       const src = this.ctx.createBufferSource();
       src.buffer = this.customAudioBuffer;
       src.loop = true;
-      src.connect(this.gainNode);
+      src.connect(bgmDest);
       const offset = startTimeSec % Math.max(0.1, this.customAudioBuffer.duration);
       src.start(0, offset);
       this.customSource = src;
@@ -412,18 +609,32 @@ export class VibeAudioEngine {
           nextStepProjectSec = t;
           if (!this.customAudioBuffer) {
             const remaining = Math.max(1.2, match.scene.durationSec - match.localTime);
-            triggerSceneEnsemble(
-              this.ctx,
-              this.bus,
-              noise,
-              styleId,
-              match.index,
-              match.scene.role,
-              nowAudio,
-              remaining,
-              audioMode,
-              etherealVocal
-            );
+            if (customScore) {
+              triggerCustomScoreEnsemble(
+                this.ctx,
+                this.bus,
+                noise,
+                customScore,
+                match.index,
+                nowAudio,
+                remaining,
+                audioMode,
+                etherealVocal
+              );
+            } else {
+              triggerSceneEnsemble(
+                this.ctx,
+                this.bus,
+                noise,
+                styleId,
+                match.index,
+                match.scene.role,
+                nowAudio,
+                remaining,
+                audioMode,
+                etherealVocal
+              );
+            }
           }
           if (match.localTime < 0.35 || t > 0.25) {
             triggerSceneTransitionFoley(
@@ -436,6 +647,16 @@ export class VibeAudioEngine {
               nowAudio,
               audioMode
             );
+          }
+          // Synchronized AI Documentary Voiceover playback with automatic BGM ducking
+          if (project.voiceoverEnabled !== false && match.scene.voiceoverAudioBase64) {
+            this.playSceneVoiceover(
+              match.scene.id,
+              match.scene.voiceoverAudioBase64,
+              Math.max(0, match.localTime - 0.04)
+            );
+          } else {
+            this.stopActiveVoiceover();
           }
         }
 
@@ -452,10 +673,10 @@ export class VibeAudioEngine {
           triggerPreTransitionRiser(this.ctx, this.bus, noise, styleId, nowAudio);
         }
 
-        // Adaptive Beat-Map pulse (respects tempoScale, accelerando, hush & sunrise-major)
+        // Adaptive Beat-Map pulse (respects AI CustomMusicScore, tempoScale, accelerando, hush & sunrise-major)
         if (!this.customAudioBuffer && t >= nextStepProjectSec - 0.005) {
           const stepDur = getEffectiveStepDurationSec(
-            project.bpm,
+            effectiveBpm,
             subDiv,
             match.scene.tempoScale ?? 1,
             audioMode,
@@ -467,18 +688,32 @@ export class VibeAudioEngine {
           nextStepProjectSec += Math.max(0.07, stepDur);
           this.lastStepIndex += 1;
           if (audioMode !== 'hush') {
-            triggerStepVoices(
-              this.ctx,
-              this.bus,
-              noise,
-              styleId,
-              match.index,
-              match.scene.role,
-              this.lastStepIndex,
-              match.scene.beatIntensity ?? 0.78,
-              nowAudio,
-              audioMode
-            );
+            if (customScore) {
+              triggerCustomScoreStep(
+                this.ctx,
+                this.bus,
+                noise,
+                customScore,
+                match.index,
+                this.lastStepIndex,
+                match.scene.beatIntensity ?? 0.78,
+                nowAudio,
+                audioMode
+              );
+            } else {
+              triggerStepVoices(
+                this.ctx,
+                this.bus,
+                noise,
+                styleId,
+                match.index,
+                match.scene.role,
+                this.lastStepIndex,
+                match.scene.beatIntensity ?? 0.78,
+                nowAudio,
+                audioMode
+              );
+            }
           }
         }
       }
@@ -496,6 +731,7 @@ export class VibeAudioEngine {
       this.timerId = null;
     }
     this.stopAudition();
+    this.stopActiveVoiceover();
     this.stopCustomSource();
     if (this.bus) {
       this.bus.cleanup();
@@ -1355,9 +1591,276 @@ function triggerFmPluck(
   osc.stop(when + 0.26);
 }
 
+function triggerMusicBoxNote(
+  ctx: BaseAudioContext,
+  bus: SpatialAudioBus,
+  freq: number,
+  level: number,
+  pan: number,
+  when: number
+): void {
+  const f = Math.min(3400, freq * 2);
+  const osc = ctx.createOscillator();
+  const chime = ctx.createOscillator();
+  const g = ctx.createGain();
+  const cg = ctx.createGain();
+  osc.type = 'sine';
+  osc.frequency.setValueAtTime(f, when);
+  chime.type = 'triangle';
+  chime.frequency.setValueAtTime(f * 2.756, when); // Metallic tine partial
+  g.gain.setValueAtTime(0.0001, when);
+  g.gain.linearRampToValueAtTime(level, when + 0.004);
+  g.gain.exponentialRampToValueAtTime(0.0001, when + 1.45);
+  cg.gain.setValueAtTime(level * 0.22, when);
+  cg.gain.exponentialRampToValueAtTime(0.0001, when + 0.28);
+  osc.connect(g);
+  chime.connect(cg);
+  cg.connect(g);
+  routeWithPan(ctx, g, bus, pan, { dry: true, wet: true, delay: true });
+  osc.start(when);
+  chime.start(when);
+  osc.stop(when + 1.5);
+  chime.stop(when + 0.35);
+}
+
+function triggerMarimbaNote(
+  ctx: BaseAudioContext,
+  bus: SpatialAudioBus,
+  freq: number,
+  level: number,
+  pan: number,
+  when: number
+): void {
+  const osc = ctx.createOscillator();
+  const harm = ctx.createOscillator();
+  const g = ctx.createGain();
+  const hg = ctx.createGain();
+  osc.type = 'sine';
+  osc.frequency.setValueAtTime(freq, when);
+  harm.type = 'sine';
+  harm.frequency.setValueAtTime(freq * 4, when);
+  g.gain.setValueAtTime(0.0001, when);
+  g.gain.linearRampToValueAtTime(level, when + 0.006);
+  g.gain.exponentialRampToValueAtTime(0.0001, when + 0.58);
+  hg.gain.setValueAtTime(level * 0.28, when);
+  hg.gain.exponentialRampToValueAtTime(0.0001, when + 0.08);
+  osc.connect(g);
+  harm.connect(hg);
+  hg.connect(g);
+  routeWithPan(ctx, g, bus, pan, { dry: true, wet: true, early: true });
+  osc.start(when);
+  harm.start(when);
+  osc.stop(when + 0.62);
+  harm.stop(when + 0.12);
+}
+
+function triggerCelloSoloNote(
+  ctx: BaseAudioContext,
+  bus: SpatialAudioBus,
+  freq: number,
+  level: number,
+  pan: number,
+  when: number
+): void {
+  const f = Math.max(82, freq * 0.5);
+  const osc = ctx.createOscillator();
+  const lp = ctx.createBiquadFilter();
+  const g = ctx.createGain();
+  osc.type = 'sawtooth';
+  osc.frequency.setValueAtTime(f, when);
+  lp.type = 'lowpass';
+  lp.Q.value = 1.6;
+  lp.frequency.setValueAtTime(360, when);
+  lp.frequency.exponentialRampToValueAtTime(1150, when + 0.26);
+  lp.frequency.exponentialRampToValueAtTime(420, when + 1.05);
+  g.gain.setValueAtTime(0.0001, when);
+  g.gain.linearRampToValueAtTime(level, when + 0.14);
+  g.gain.exponentialRampToValueAtTime(0.0001, when + 1.15);
+  osc.connect(lp);
+  lp.connect(g);
+  routeWithPan(ctx, g, bus, pan, { dry: true, wet: true });
+  osc.start(when);
+  osc.stop(when + 1.2);
+}
+
+function triggerFlutePadNote(
+  ctx: BaseAudioContext,
+  bus: SpatialAudioBus,
+  freq: number,
+  level: number,
+  pan: number,
+  when: number
+): void {
+  const osc = ctx.createOscillator();
+  const lfo = ctx.createOscillator();
+  const lfoGain = ctx.createGain();
+  const g = ctx.createGain();
+  osc.type = 'triangle';
+  osc.frequency.setValueAtTime(freq, when);
+  lfo.frequency.value = 5.2;
+  lfoGain.gain.value = freq * 0.008;
+  lfo.connect(lfoGain);
+  lfoGain.connect(osc.frequency);
+  g.gain.setValueAtTime(0.0001, when);
+  g.gain.linearRampToValueAtTime(level, when + 0.16);
+  g.gain.exponentialRampToValueAtTime(0.0001, when + 1.05);
+  osc.connect(g);
+  routeWithPan(ctx, g, bus, pan, { dry: true, wet: true, delay: true });
+  osc.start(when);
+  lfo.start(when);
+  osc.stop(when + 1.1);
+  lfo.stop(when + 1.1);
+}
+
+function triggerCustomScoreEnsemble(
+  ctx: BaseAudioContext,
+  bus: SpatialAudioBus,
+  noiseBuffer: AudioBuffer,
+  score: CustomMusicScore,
+  sceneIndex: number,
+  when: number,
+  durationSec: number,
+  audioMode: SceneAudioMode,
+  etherealVocal: boolean
+): void {
+  const resolved = resolveCustomScoreStep(score, sceneIndex, 0);
+  const { section, chordFreqs, rootFreq } = resolved;
+  const effectiveMode: SceneAudioMode = section.hushDrop ? 'hush' : audioMode;
+
+  const padStyleProxy: AudioStyleId =
+    score.padInstrument === 'warm-brass'
+      ? 'prometheus-epic'
+      : score.padInstrument === 'glass-choir'
+        ? 'minimal-glass'
+        : 'monument-valley';
+
+  triggerStringsEnsemble(ctx, bus, chordFreqs, padStyleProxy, durationSec, when, effectiveMode);
+
+  if (score.padInstrument === 'warm-brass' && effectiveMode !== 'hush') {
+    triggerBrassHorn(ctx, bus, rootFreq * 0.5, Math.min(2.2, durationSec * 0.7), 0.08 * section.energy, -0.2, when);
+  }
+  if (etherealVocal && effectiveMode !== 'hush' && (section.energy >= 0.48 || score.padInstrument === 'glass-choir')) {
+    const vocalFreq = chordFreqs[chordFreqs.length - 1] ?? rootFreq * 1.5;
+    triggerEtherealVocal(
+      ctx,
+      bus,
+      noiseBuffer,
+      vocalFreq,
+      Math.min(3.6, durationSec),
+      0.042 * section.energy,
+      score.vocalVowel,
+      0.16,
+      when + 0.12
+    );
+  }
+}
+
+function triggerCustomScoreStep(
+  ctx: BaseAudioContext,
+  bus: SpatialAudioBus,
+  noiseBuffer: AudioBuffer,
+  score: CustomMusicScore,
+  sceneIndex: number,
+  stepIndex: number,
+  beatIntensity: number,
+  when: number,
+  audioMode: SceneAudioMode
+): void {
+  const resolved = resolveCustomScoreStep(score, sceneIndex, stepIndex);
+  const { section, melodyFreq, arpFreq, bassFreq, subFreq } = resolved;
+  if (section.hushDrop || audioMode === 'hush') return;
+
+  const stepInBar = stepIndex % 8;
+  const energy = Math.max(0.25, section.energy * beatIntensity);
+  const pan = ((stepInBar % 4) - 1.5) * 0.24;
+
+  // 1. AI-composed melody voice using chosen lead instrument
+  if (melodyFreq) {
+    const melLevel = (stepInBar === 0 ? 0.135 : 0.105) * energy;
+    switch (score.leadInstrument) {
+      case 'handpan':
+        triggerHandpanNote(ctx, bus, melodyFreq, melLevel, pan, when);
+        break;
+      case 'harp':
+        triggerHarpPluck(ctx, bus, melodyFreq, melLevel * 0.9, pan, when);
+        break;
+      case 'cello-solo':
+        triggerCelloSoloNote(ctx, bus, melodyFreq, melLevel * 0.88, pan * 0.6, when);
+        break;
+      case 'music-box':
+        triggerMusicBoxNote(ctx, bus, melodyFreq, melLevel * 0.78, pan, when);
+        break;
+      case 'marimba':
+        triggerMarimbaNote(ctx, bus, melodyFreq, melLevel * 1.05, pan, when);
+        break;
+      case 'warm-synth':
+        triggerFmPluck(ctx, bus, melodyFreq, melLevel * 0.85, pan, when);
+        break;
+      case 'flute-pad':
+        triggerFlutePadNote(ctx, bus, melodyFreq, melLevel * 0.76, pan, when);
+        break;
+      case 'felt-piano':
+      default:
+        triggerFeltPianoNote(ctx, bus, melodyFreq, melLevel, pan, when);
+        break;
+    }
+  }
+
+  // 2. Subtle sparkling arpeggio counter-voice
+  if (arpFreq && section.arpeggioDensity > 0.2) {
+    triggerHarpPluck(ctx, bus, arpFreq, 0.044 * energy * section.arpeggioDensity, -pan, when + 0.01);
+  }
+
+  // 3. AI-composed bass pattern
+  if (bassFreq) {
+    if (score.leadInstrument === 'warm-synth' || section.percussionStyle === 'pulse') {
+      triggerSynthBass(ctx, bus, bassFreq, 0.105 * energy, when);
+    } else {
+      triggerSoftSubPulse(ctx, bus, bassFreq, 0.15 * energy, when);
+    }
+  }
+
+  // 4. Movement-specific percussion texture
+  switch (section.percussionStyle) {
+    case 'heartbeat':
+      if (stepInBar === 0 || stepInBar === 3) {
+        triggerSoftSubPulse(ctx, bus, subFreq * 2, (stepInBar === 0 ? 0.22 : 0.13) * energy, when);
+      }
+      break;
+    case 'clockwork':
+      triggerChronographTick(
+        ctx,
+        bus,
+        noiseBuffer,
+        (stepInBar % 2 === 0 ? 0.085 : 0.04) * energy,
+        stepInBar % 2 === 0,
+        stepInBar % 2 === 0 ? -0.22 : 0.22,
+        when
+      );
+      break;
+    case 'cinematic-tom':
+      if (stepInBar === 0) triggerTimpaniBoom(ctx, bus, subFreq * 2, 0.24 * energy, when);
+      if (stepInBar === 4) triggerHeroicBell(ctx, bus, (melodyFreq || subFreq * 8) * 0.5, 0.06 * energy, 0.28, when);
+      break;
+    case 'soft-brush':
+      if (stepInBar === 2 || stepInBar === 6) {
+        triggerCrispHat(ctx, bus, noiseBuffer, 0.048 * energy, stepInBar === 2 ? -0.25 : 0.25, when);
+      }
+      break;
+    case 'pulse':
+      if (stepInBar === 0 || stepInBar === 4) triggerPunchKick(ctx, bus, 0.28 * energy, when);
+      if (stepInBar === 2 || stepInBar === 6) triggerCrispHat(ctx, bus, noiseBuffer, 0.058 * energy, 0.24, when);
+      if (stepInBar === 4) triggerSnareSnap(ctx, bus, noiseBuffer, 0.085 * energy, when);
+      break;
+    case 'none':
+    default:
+      break;
+  }
+}
+
 /**
  * Renders the full project soundtrack offline into a stereo AudioBuffer
- * with identical convolution reverb, orchestral layers, wordless ethereal choir, and transition foley.
+ * supporting per-script AI-composed CustomMusicScore as well as fallback presets & custom uploaded BGM.
  */
 export async function renderOfflineAudioTrack(
   project: VibeProject,
@@ -1368,20 +1871,27 @@ export async function renderOfflineAudioTrack(
   const length = Math.max(1, Math.ceil(totalDurationSec * sampleRate));
   const offline = new OfflineAudioContext(2, length, sampleRate);
   const master = offline.createGain();
-  master.gain.value = 0.84;
+  master.gain.value = 0.86;
   master.connect(offline.destination);
+
+  const bgmDuckBus = offline.createGain();
+  bgmDuckBus.gain.value = 1.0;
+  bgmDuckBus.connect(master);
 
   const styleId: AudioStyleId = project.audioStyleId ?? 'monument-valley';
   const preset = AUDIO_STYLE_PRESETS[styleId] ?? AUDIO_STYLE_PRESETS['monument-valley'];
+  const customScore = project.customScore;
+  const effectiveBpm = customScore?.bpm || project.bpm;
+  const subDiv = customScore ? 2 : preset.subdivision;
   const etherealVocal = project.etherealVocal !== false;
-  const bus = createSpatialBus(offline, master, styleId, project.bpm);
+  const bus = createSpatialBus(offline, bgmDuckBus, styleId, effectiveBpm);
   const noise = createNoiseBuffer(offline, 1.2);
 
   if (customBuffer) {
     const src = offline.createBufferSource();
     src.buffer = customBuffer;
     src.loop = true;
-    src.connect(master);
+    src.connect(bgmDuckBus);
     src.start(0);
   } else {
     let tCursor = 0;
@@ -1392,24 +1902,38 @@ export async function renderOfflineAudioTrack(
       const audioMode: SceneAudioMode = match.scene.audioMode ?? 'normal';
       const localProgress = match.localTime / Math.max(0.1, match.scene.durationSec);
       const stepDur = getEffectiveStepDurationSec(
-        project.bpm,
-        preset.subdivision,
+        effectiveBpm,
+        subDiv,
         match.scene.tempoScale ?? 1,
         audioMode,
         localProgress
       );
-      triggerStepVoices(
-        offline,
-        bus,
-        noise,
-        styleId,
-        match.index,
-        match.scene.role,
-        stepIndex,
-        match.scene.beatIntensity ?? 0.78,
-        tCursor,
-        audioMode
-      );
+      if (customScore) {
+        triggerCustomScoreStep(
+          offline,
+          bus,
+          noise,
+          customScore,
+          match.index,
+          stepIndex,
+          match.scene.beatIntensity ?? 0.78,
+          tCursor,
+          audioMode
+        );
+      } else {
+        triggerStepVoices(
+          offline,
+          bus,
+          noise,
+          styleId,
+          match.index,
+          match.scene.role,
+          stepIndex,
+          match.scene.beatIntensity ?? 0.78,
+          tCursor,
+          audioMode
+        );
+      }
       stepIndex += 1;
       tCursor += Math.max(0.07, stepDur);
     }
@@ -1422,18 +1946,32 @@ export async function renderOfflineAudioTrack(
     const dur = Math.max(1, scene.durationSec);
     const audioMode: SceneAudioMode = scene.audioMode ?? 'normal';
     if (!customBuffer) {
-      triggerSceneEnsemble(
-        offline,
-        bus,
-        noise,
-        styleId,
-        i,
-        scene.role,
-        cursor,
-        dur,
-        audioMode,
-        etherealVocal
-      );
+      if (customScore) {
+        triggerCustomScoreEnsemble(
+          offline,
+          bus,
+          noise,
+          customScore,
+          i,
+          cursor,
+          dur,
+          audioMode,
+          etherealVocal
+        );
+      } else {
+        triggerSceneEnsemble(
+          offline,
+          bus,
+          noise,
+          styleId,
+          i,
+          scene.role,
+          cursor,
+          dur,
+          audioMode,
+          etherealVocal
+        );
+      }
     }
     if (i > 0) {
       if (audioMode !== 'hush') {
@@ -1441,6 +1979,30 @@ export async function renderOfflineAudioTrack(
       }
       triggerSceneTransitionFoley(offline, bus, noise, styleId, i, scene.role, cursor, audioMode);
     }
+
+    // Mix per-scene AI TTS voiceover directly into the exported audio track with smooth BGM ducking
+    if (project.voiceoverEnabled !== false && scene.voiceoverAudioBase64) {
+      try {
+        const voBuf = await offline.decodeAudioData(base64ToArrayBuffer(scene.voiceoverAudioBase64));
+        const voSrc = offline.createBufferSource();
+        voSrc.buffer = voBuf;
+        const voGain = offline.createGain();
+        voGain.gain.value = 1.1;
+        voSrc.connect(voGain);
+        voGain.connect(master);
+        const voStart = cursor + 0.06;
+        const voEnd = Math.min(totalDurationSec, voStart + voBuf.duration);
+        voSrc.start(voStart);
+
+        bgmDuckBus.gain.setValueAtTime(1.0, Math.max(0, voStart - 0.08));
+        bgmDuckBus.gain.linearRampToValueAtTime(0.4, voStart + 0.05);
+        bgmDuckBus.gain.setValueAtTime(0.4, Math.max(voStart + 0.06, voEnd - 0.06));
+        bgmDuckBus.gain.linearRampToValueAtTime(1.0, Math.min(totalDurationSec, voEnd + 0.16));
+      } catch {
+        // Skip invalid clip gracefully
+      }
+    }
+
     cursor += dur;
   }
 

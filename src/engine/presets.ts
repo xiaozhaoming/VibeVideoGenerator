@@ -8,48 +8,48 @@ import type {
 export const STYLE_THEMES: Record<StyleThemeId, StyleTheme> = {
   'obsidian-gold': {
     id: 'obsidian-gold',
-    name: '黑金史诗 · Prometheus Gold',
-    tagline: '深邃曜黑底色 + 流光金矢量线稿，致敬《西方文明》纪录片级质感',
-    bg: '#06070A',
-    surface: '#111318',
-    gridColor: 'rgba(212, 175, 55, 0.06)',
+    name: '星夜鎏金 · Obsidian Gold',
+    tagline: '深邃曜黑星海 + 暖金光轨，适合宏大哲思、光锥宇宙与文明演化',
+    bg: '#05070E',
+    surface: '#111420',
+    gridColor: 'rgba(245, 196, 81, 0.05)',
     textPrimary: '#FAF8F5',
     textMuted: '#9A9488',
-    accent: '#EAB308',
-    secondaryAccent: '#FDE68A',
+    accent: '#F5C451',
+    secondaryAccent: '#7DD3FC',
   },
   'cyan-blueprint': {
     id: 'cyan-blueprint',
-    name: '深空数理蓝图 · Deep Blueprint',
-    tagline: '精密制图午夜深蓝 + 激光青矢量线框，适合数理、天体与芯片架构',
-    bg: '#040914',
-    surface: '#0B162B',
-    gridColor: 'rgba(56, 189, 248, 0.08)',
+    name: '冰霜光学 · Frost Optics',
+    tagline: '极夜冷调深蓝 + 晶莹冰青辉光，适合微观物理、雪花结晶与光学模拟',
+    bg: '#060B14',
+    surface: '#0C1628',
+    gridColor: 'rgba(125, 211, 252, 0.06)',
     textPrimary: '#F0F9FF',
-    textMuted: '#7DD3FC',
-    accent: '#38BDF8',
-    secondaryAccent: '#22D3EE',
+    textMuted: '#94A3B8',
+    accent: '#93C5FD',
+    secondaryAccent: '#F97316',
   },
   'editorial-paper': {
     id: 'editorial-paper',
-    name: '达芬奇手稿 · Codex Parchment',
-    tagline: '复古羊皮纸底色 + 炭墨蚀刻线 + 朱红印记，人文哲学与历史手稿感',
-    bg: '#EFE8D8',
-    surface: '#E4DAC3',
-    gridColor: 'rgba(28, 25, 23, 0.07)',
+    name: '暖纸墨韵 · Archival Paper',
+    tagline: '美术馆暖白宣纸 + 炭墨手绘与朱砂印记，适合心理学与人文叙事',
+    bg: '#F4EFE4',
+    surface: '#EAE2D2',
+    gridColor: 'rgba(28, 25, 23, 0.05)',
     textPrimary: '#1C1917',
     textMuted: '#57534E',
-    accent: '#B91C1C',
-    secondaryAccent: '#92400E',
+    accent: '#C2410C',
+    secondaryAccent: '#1E3A5F',
     isLight: true,
   },
   'dark-math': {
     id: 'dark-math',
-    name: '极夜几何 · DarkMath',
-    tagline: '冷冽极夜灰蓝 + 高对比白线与琥珀重点，冷静克制的学术科普风',
-    bg: '#080B12',
+    name: '极夜星图 · Deep Cosmos',
+    tagline: '深邃蓝黑 + 冷静星光蓝与琥珀焦点，适合系统涌现与认知网络',
+    bg: '#060913',
     surface: '#111827',
-    gridColor: 'rgba(148, 163, 184, 0.07)',
+    gridColor: 'rgba(148, 163, 184, 0.06)',
     textPrimary: '#F8FAFC',
     textMuted: '#94A3B8',
     accent: '#60A5FA',
@@ -57,415 +57,876 @@ export const STYLE_THEMES: Record<StyleThemeId, StyleTheme> = {
   },
   'kinetic-pulse': {
     id: 'kinetic-pulse',
-    name: '高能脉冲 · Kinetic Pulse',
-    tagline: '纯黑强对比 + 翡翠光电线轨，适合高速演化与强节奏卡点主题',
-    bg: '#050708',
-    surface: '#101417',
-    gridColor: 'rgba(16, 185, 129, 0.07)',
-    textPrimary: '#FFFFFF',
-    textMuted: '#9CA3AF',
-    accent: '#10B981',
-    secondaryAccent: '#F97316',
+    name: '深海萤光 · Abyssal Glow',
+    tagline: '深海幽暗底色 + 化能萤光青与热泉琥珀，适合深海生态与生命机制',
+    bg: '#030B12',
+    surface: '#0B1722',
+    gridColor: 'rgba(45, 212, 191, 0.06)',
+    textPrimary: '#F8FAFC',
+    textMuted: '#94A3B8',
+    accent: '#2DD4BF',
+    secondaryAccent: '#F59E0B',
   },
 };
 
-const PARTHENON_DRAW_CODE = `
-const prog = v.ease(Math.min(1, v.p * 1.45));
-const cols = 6;
-const bw = v.u * 0.56;
-const bh = v.u * 0.28;
-const baseX = v.cx - bw / 2;
-const baseY = v.cy + bh * 0.45;
-const topY = v.cy - bh * 0.35;
-
-// Base steps
-v.drawPath([[baseX - v.u*0.04, baseY], [baseX + bw + v.u*0.04, baseY]], prog, v.accent, 1.8);
-v.drawPath([[baseX - v.u*0.02, baseY - v.u*0.025], [baseX + bw + v.u*0.02, baseY - v.u*0.025]], prog, v.accent, 1.3);
-
-// Pediment triangle
-const roofTop = topY - v.u * 0.13;
-v.drawPath([
-  [baseX - v.u*0.03, topY],
-  [v.cx, roofTop],
-  [baseX + bw + v.u*0.03, topY],
-  [baseX - v.u*0.03, topY]
-], prog, v.accent, 1.8, true, 0.08);
-
-// Inner tympanum
-v.drawPath([
-  [baseX + v.u*0.03, topY - v.u*0.015],
-  [v.cx, roofTop + v.u*0.03],
-  [baseX + bw - v.u*0.03, topY - v.u*0.015]
-], prog, v.theme.secondaryAccent, 1.1);
-
-// Doric columns with staggered reveal
-for (let i = 0; i < cols; i++) {
-  const cp = v.clamp((prog - i * 0.06) / 0.55);
-  const cx = baseX + v.u * 0.04 + (i / (cols - 1)) * (bw - v.u * 0.08);
-  const colW = v.u * 0.022;
-  v.drawPath([[cx - colW/2, baseY - v.u*0.025], [cx - colW*0.38, topY]], cp, v.accent, 1.4);
-  v.drawPath([[cx + colW/2, baseY - v.u*0.025], [cx + colW*0.38, topY]], cp, v.accent, 1.4);
-}
-
-// Golden ratio proportion arcs
-v.drawCircleArc(v.cx, v.cy - v.u*0.05, v.u * 0.38, -Math.PI*0.85, Math.PI*0.35, prog, v.theme.textMuted, 1.0, 0.42);
-v.drawTicks(v.cx, v.cy - v.u*0.05, v.u * 0.40, 36, v.u * 0.012, v.t * 0.08, v.theme.textMuted, 0.35);
-v.drawText('φ = 1.618033', v.cx, topY - v.u*0.18, v.u * 0.024, v.theme.textMuted, 'center', 600, true);
-`;
-
-const RENAISSANCE_DRAW_CODE = `
-const prog = v.ease(Math.min(1, v.p * 1.4));
-const R = v.u * 0.29;
-// Vitruvian circle & inscribed square
-v.drawCircleArc(v.cx, v.cy, R, -Math.PI/2, Math.PI*1.5, prog, v.accent, 1.6, 0.9);
-v.drawCircleArc(v.cx, v.cy, R * 0.62, 0, Math.PI*2, prog, v.theme.textMuted, 1.0, 0.45);
-const sq = R * 0.82;
-v.drawPath([
-  [v.cx - sq, v.cy - sq*0.85],
-  [v.cx + sq, v.cy - sq*0.85],
-  [v.cx + sq, v.cy + sq*0.85],
-  [v.cx - sq, v.cy + sq*0.85]
-], prog, v.theme.secondaryAccent, 1.3, true, 0.04);
-
-// Rotating 3D octahedron inside
-const verts = [[0,1.2,0],[0,-1.2,0],[1.1,0,0],[-1.1,0,0],[0,0,1.1],[0,0,-1.1]];
-const edges = [[0,2],[0,3],[0,4],[0,5],[1,2],[1,3],[1,4],[1,5],[2,4],[4,3],[3,5],[5,2]];
-v.drawWireMesh(verts, edges, 0.35 + v.t * 0.28, v.t * 0.55, v.u * 0.16, prog, v.accent, 1.7, 0.95);
-v.drawTicks(v.cx, v.cy, R * 1.06, 48, v.u * 0.011, -v.t * 0.12, v.theme.textMuted, 0.4);
-v.drawText('PROPORTIO DIVINA', v.cx, v.cy + R * 1.18, v.u * 0.022, v.theme.textMuted, 'center', 600, true);
-`;
-
-const ORBITAL_GRAVITY_CODE = `
-const prog = v.ease(Math.min(1, v.p * 1.35));
-// 3D gravity funnel wireframe grid
-const rings = 5;
-const segs = 24;
-const verts = [];
-const edges = [];
-for (let r = 0; r < rings; r++) {
-  const rad = 0.35 + r * 0.42;
-  const depthY = 0.65 / (rad + 0.35) - 0.55;
-  for (let s = 0; s < segs; s++) {
-    const a = (s / segs) * Math.PI * 2;
-    verts.push([Math.cos(a) * rad, depthY, Math.sin(a) * rad]);
-    const idx = r * segs + s;
-    const nextS = r * segs + ((s + 1) % segs);
-    edges.push([idx, nextS]);
-    if (r < rings - 1) edges.push([idx, idx + segs]);
-  }
-}
-v.drawWireMesh(verts, edges, 0.52, v.t * 0.25, v.u * 0.18, prog, v.theme.textMuted, 0.95, 0.48);
-
-// Elliptical planetary orbit & moving planet
-const rx = v.u * 0.34;
-const ry = v.u * 0.14;
-const orbitPts = [];
-for (let i = 0; i <= 60; i++) {
-  const a = (i / 60) * Math.PI * 2;
-  orbitPts.push([v.cx + Math.cos(a) * rx, v.cy - v.u*0.04 + Math.sin(a) * ry]);
-}
-v.drawPath(orbitPts, prog, v.accent, 1.8);
-
-const orbA = v.t * 1.8;
-const px = v.cx + Math.cos(orbA) * rx;
-const py = v.cy - v.u*0.04 + Math.sin(orbA) * ry;
-ctx.save();
-ctx.fillStyle = v.accent;
-ctx.beginPath();
-ctx.arc(px, py, v.u * 0.016 * (1 + v.beat * 0.35), 0, Math.PI * 2);
-ctx.fill();
-ctx.beginPath();
-ctx.arc(v.cx, v.cy - v.u*0.04, v.u * 0.032, 0, Math.PI * 2);
-ctx.fillStyle = v.theme.secondaryAccent;
-ctx.fill();
-ctx.restore();
-v.drawText('F = G · m₁m₂ / r²', v.cx, v.cy + v.u * 0.32, v.u * 0.03, v.accent, 'center', 700, true);
-`;
-
-const MAXWELL_WAVE_CODE = `
-const prog = v.ease(Math.min(1, v.p * 1.4));
-const ptsE = [];
-const ptsB = [];
-const steps = 64;
-for (let i = 0; i <= steps; i++) {
-  const frac = i / steps;
-  const x = (frac - 0.5) * 3.4;
-  const wave = Math.sin(frac * Math.PI * 4 - v.t * 4.2) * 0.65;
-  const pE = v.project3D(x, wave, 0, 0.32, -0.35, v.u * 0.18);
-  const pB = v.project3D(x, 0, wave, 0.32, -0.35, v.u * 0.18);
-  ptsE.push([pE.x, pE.y]);
-  ptsB.push([pB.x, pB.y]);
-  if (i % 4 === 0 && prog > frac) {
-    const ax = v.project3D(x, 0, 0, 0.32, -0.35, v.u * 0.18);
-    v.drawPath([[ax.x, ax.y], [pE.x, pE.y]], 1, v.accent, 0.9);
-    v.drawPath([[ax.x, ax.y], [pB.x, pB.y]], 1, v.theme.secondaryAccent, 0.9);
-  }
-}
-const axis0 = v.project3D(-1.7, 0, 0, 0.32, -0.35, v.u * 0.18);
-const axis1 = v.project3D(1.7, 0, 0, 0.32, -0.35, v.u * 0.18);
-v.drawPath([[axis0.x, axis0.y], [axis1.x, axis1.y]], prog, v.theme.textMuted, 1.2);
-v.drawPath(ptsE, prog, v.accent, 2.2);
-v.drawPath(ptsB, prog, v.theme.secondaryAccent, 1.8);
-v.drawText('∇ × E = − ∂B / ∂t', v.cx, v.cy + v.u * 0.30, v.u * 0.032, v.theme.textPrimary, 'center', 700, true);
-`;
-
-const DNA_HELIX_CODE = `
-const prog = v.ease(Math.min(1, v.p * 1.35));
-const pairs = 20;
-const strandA = [];
-const strandB = [];
-for (let i = 0; i < pairs; i++) {
-  const frac = i / (pairs - 1);
-  if (frac > prog) break;
-  const y = (frac - 0.5) * 2.5;
-  const angle = frac * Math.PI * 3.5 + v.t * 1.4;
-  const r = 0.58;
-  const aPt = v.project3D(Math.cos(angle) * r, y, Math.sin(angle) * r, 0.15, 0.2, v.u * 0.20);
-  const bPt = v.project3D(Math.cos(angle + Math.PI) * r, y, Math.sin(angle + Math.PI) * r, 0.15, 0.2, v.u * 0.20);
-  strandA.push([aPt.x, aPt.y]);
-  strandB.push([bPt.x, bPt.y]);
-  v.drawPath([[aPt.x, aPt.y], [bPt.x, bPt.y]], 1, v.theme.textMuted, 1.1);
-  ctx.save();
-  ctx.fillStyle = i % 2 === 0 ? v.accent : v.theme.secondaryAccent;
-  ctx.beginPath();
-  ctx.arc(aPt.x, aPt.y, v.u * 0.009, 0, Math.PI * 2);
-  ctx.arc(bPt.x, bPt.y, v.u * 0.009, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.restore();
-}
-v.drawPath(strandA, 1, v.accent, 2.1);
-v.drawPath(strandB, 1, v.theme.secondaryAccent, 2.1);
-v.drawText('A — T   ·   G ≡ C', v.cx, v.cy + v.u * 0.34, v.u * 0.024, v.theme.textMuted, 'center', 600, true);
-`;
-
-const ACCELERATE_DYSON_CODE = `
-const prog = v.ease(Math.min(1, v.p * 1.45));
-// Multi-axis 3D Kardashev Dyson swarm rings
-for (let k = 0; k < 4; k++) {
-  const verts = [];
-  const edges = [];
-  const segs = 32;
-  const rad = 0.72 + k * 0.28;
-  for (let i = 0; i < segs; i++) {
-    const a = (i / segs) * Math.PI * 2;
-    verts.push([Math.cos(a) * rad, 0, Math.sin(a) * rad]);
-    edges.push([i, (i + 1) % segs]);
-  }
-  const rx = 0.35 + k * 0.48 + v.t * (0.22 + k * 0.08);
-  const ry = k * 0.7 + v.t * (0.35 - k * 0.06);
-  v.drawWireMesh(verts, edges, rx, ry, v.u * 0.21, prog, k % 2 === 0 ? v.accent : v.theme.secondaryAccent, 1.5, 0.85);
-}
-// Central energy singularity pulse
-ctx.save();
-const coreR = v.u * (0.042 + v.beat * 0.014);
-const g = ctx.createRadialGradient(v.cx, v.cy, 2, v.cx, v.cy, coreR * 3.2);
-g.addColorStop(0, v.accent);
-g.addColorStop(0.4, v.hexAlpha(v.accent, 0.35));
-g.addColorStop(1, 'rgba(0,0,0,0)');
-ctx.fillStyle = g;
-ctx.beginPath();
-ctx.arc(v.cx, v.cy, coreR * 3.2, 0, Math.PI * 2);
-ctx.fill();
-ctx.restore();
-v.drawTicks(v.cx, v.cy, v.u * 0.39, 60, v.u * 0.011, v.t * 0.2, v.theme.textMuted, 0.45);
-v.drawText('ACCELERATE', v.cx, v.cy + v.u * 0.45, v.u * 0.036, v.accent, 'center', 800, true);
-`;
-
-export const DEMO_PROJECT: VibeProject = {
-  id: 'demo-prometheus-v2',
-  title: '文明的火种：从雅典到硅基跃迁',
-  topic: '人类文明与技术指数演化史',
+/**
+ * Showcase 1 — 《0.002克雪花如何压垮高压线》
+ * 14 crisp conversational beats (~40s) driven by the Composable Scene Graph:
+ * Every single beat triggers a concrete physical event + spoken-language relay line.
+ */
+const SNOWFLAKE_SHOWCASE: VibeProject = {
+  id: 'showcase-snowflake-fracture-v4',
+  title: '0.002克雪花如何压垮高压线',
+  topic: '为什么一片仅重 0.002 克的雪花，能在几小时内压垮数吨重的钢铁高压电塔？',
   aspectRatio: '16:9',
-  themeId: 'obsidian-gold',
-  audioStyleId: 'monument-valley',
-  bpm: 112,
+  themeId: 'cyan-blueprint',
+  visualWorld: 'physical-matter',
+  visualMotif: 'snowflake-fracture',
+  audioStyleId: 'minimal-glass',
+  bpm: 108,
   factsSummary: [
-    '公元前 432 年雅典帕特农神庙落成，确立西方古典几何与比例秩序（黄金比 φ ≈ 1.618）。',
-    '1687 年牛顿出版《自然哲学的数学原理》，用万有引力统一天体与地面力学。',
-    '1865 年麦克斯韦方程组揭示电磁统一与光速常数，开启电气化与通信时代。',
-    '1953 年沃森与克里克解析 DNA 双螺旋，人类首次读懂生命编码语言；1964 年卡尔达肖夫提出文明能量标度。',
+    '单片普通六角雪晶质量仅约 0.001–0.003 克，落在皮肤上几乎无感。',
+    '在 0°C 上下的冻雨与湿雪天气，雪花表面微融并黏附在输电线上迅速结成冰筒。',
+    '1 公里覆冰导线可挂起数十吨冰重，叠加横风舞动共振即可拉断导线并引发铁塔倒塌。',
   ],
   updatedAt: Date.now(),
   scenes: [
     {
-      id: 'scene-1',
+      id: 'snw-01',
       role: 'hook',
-      durationSec: 5,
-      eraLabel: '432 BC · PARTHENON · ATHENS',
-      headline: '两千五百年前的石柱',
-      subline: '藏着人类第一次用几何驯服混沌',
-      highlightKeyword: '几何',
-      footnote: '古希腊古典建筑比例与欧几里得公理体系',
-      hudMetricLabel: 'K-INDEX',
-      hudMetricStart: 0.08,
-      hudMetricEnd: 0.14,
-      hudMetricDecimals: 2,
-      camera: { startZoom: 0.94, endZoom: 1.06, panX: 0.01, panY: -0.01 },
+      durationSec: 2.6,
+      headline: '一片雪花，只有 0.002 克',
+      highlightKeyword: '0.002 克',
       visualType: 'procedural',
-      drawCode: PARTHENON_DRAW_CODE,
-      beatIntensity: 0.85,
+      visualStage: 0.04,
+      cameraScale: 'micro',
+      tension: 0.22,
+      visualEvent: 'appear',
+      visualLayers: [
+        { primitive: 'snowflake-crystal', role: 'hero', intensity: 0.95, colorRole: 'accent' },
+        { primitive: 'gravity-particles', role: 'backdrop', count: 28, direction: 'down', intensity: 0.45 },
+      ],
+      beatIntensity: 0.6,
+      audioMode: 'hush',
       visualProps: {},
     },
     {
-      id: 'scene-2',
-      role: 'analogy',
-      durationSec: 5,
-      eraLabel: '1490 AD · FLORENCE · RENAISSANCE',
-      headline: '当尺度与视角被重新校准',
-      subline: '理性穿过中世纪长夜，重构人与宇宙的度量',
-      highlightKeyword: '重构',
-      footnote: '列奥纳多·达·芬奇《维特鲁威人》几何手稿 (1490)',
-      hudMetricLabel: 'K-INDEX',
-      hudMetricStart: 0.14,
-      hudMetricEnd: 0.24,
-      hudMetricDecimals: 2,
-      camera: { startZoom: 0.96, endZoom: 1.08, panX: -0.01, panY: 0.01 },
+      id: 'snw-02',
+      role: 'hook',
+      durationSec: 2.5,
+      headline: '落到掌心，你根本感觉不到它的重量',
+      highlightKeyword: '感觉不到',
       visualType: 'procedural',
-      drawCode: RENAISSANCE_DRAW_CODE,
-      beatIntensity: 0.8,
+      visualStage: 0.1,
+      cameraScale: 'micro',
+      tension: 0.25,
+      visualEvent: 'zoom-in',
+      metricCallout: { value: '0.002', unit: '克', note: '比一根睫毛还要轻' },
+      visualLayers: [
+        { primitive: 'snowflake-crystal', role: 'backdrop', intensity: 0.35, colorRole: 'accent' },
+      ],
+      beatIntensity: 0.58,
+      audioMode: 'hush',
       visualProps: {},
     },
     {
-      id: 'scene-3',
+      id: 'snw-03',
       role: 'analogy',
-      durationSec: 5,
-      eraLabel: '1687 AD · CAMBRIDGE · PRINCIPIA',
-      headline: '苹果与行星遵从同一条公式',
-      subline: '自然第一次被写进可计算的微分方程',
-      highlightKeyword: '同一条公式',
-      footnote: '艾萨克·牛顿《自然哲学的数学原理》(1687)',
-      hudMetricLabel: 'K-INDEX',
-      hudMetricStart: 0.24,
-      hudMetricEnd: 0.41,
-      hudMetricDecimals: 2,
-      camera: { startZoom: 0.95, endZoom: 1.07, panX: 0.02, panY: 0 },
+      durationSec: 2.4,
+      headline: '可雪花，从来不会只落下一片',
+      highlightKeyword: '不会只落下一片',
       visualType: 'procedural',
-      drawCode: ORBITAL_GRAVITY_CODE,
+      visualStage: 0.18,
+      cameraScale: 'meso',
+      tension: 0.38,
+      visualEvent: 'accumulate',
+      visualLayers: [
+        { primitive: 'gravity-particles', role: 'hero', count: 95, direction: 'down', intensity: 0.92, colorRole: 'accent' },
+        { primitive: 'snowflake-crystal', role: 'backdrop', intensity: 0.25 },
+      ],
+      beatIntensity: 0.72,
+      audioMode: 'normal',
+      visualProps: {},
+    },
+    {
+      id: 'snw-04',
+      role: 'analogy',
+      durationSec: 2.6,
+      headline: '当气温卡在零度上下，湿雪像胶水一样抱团',
+      highlightKeyword: '像胶水一样',
+      visualType: 'procedural',
+      visualStage: 0.26,
+      cameraScale: 'meso',
+      tension: 0.46,
+      visualEvent: 'connect',
+      visualLayers: [
+        { primitive: 'gravity-particles', role: 'hero', count: 85, direction: 'converge', intensity: 0.9, colorRole: 'accent' },
+        { primitive: 'ripple-wave', role: 'accent', intensity: 0.55, colorRole: 'accent' },
+      ],
+      beatIntensity: 0.76,
+      audioMode: 'normal',
+      visualProps: {},
+    },
+    {
+      id: 'snw-05',
+      role: 'core',
+      durationSec: 2.8,
+      headline: '一百万片湿雪，同时咬住了一根高压线',
+      highlightKeyword: '一百万片',
+      visualType: 'procedural',
+      visualStage: 0.36,
+      cameraScale: 'meso',
+      tension: 0.54,
+      visualEvent: 'accumulate',
+      metricCallout: { value: '×100万', note: '每一秒都在往电线上死死叠加' },
+      visualLayers: [
+        { primitive: 'gravity-particles', role: 'backdrop', count: 90, direction: 'down', intensity: 0.65 },
+      ],
+      beatIntensity: 0.82,
+      audioMode: 'normal',
+      visualProps: {},
+    },
+    {
+      id: 'snw-06',
+      role: 'core',
+      durationSec: 2.8,
+      headline: '细细的导线，被裹成手臂粗的冰柱',
+      highlightKeyword: '手臂粗的冰柱',
+      visualType: 'procedural',
+      visualStage: 0.46,
+      cameraScale: 'macro',
+      tension: 0.62,
+      visualEvent: 'zoom-out',
+      visualLayers: [
+        { primitive: 'catenary-tension', role: 'hero', tension: 0.52, colorRole: 'accent' },
+        { primitive: 'gravity-particles', role: 'backdrop', count: 80, direction: 'down', intensity: 0.55 },
+      ],
+      beatIntensity: 0.82,
+      audioMode: 'normal',
+      visualProps: {},
+    },
+    {
+      id: 'snw-07',
+      role: 'core',
+      durationSec: 2.8,
+      headline: '短短几小时，一公里电线背起了 30 吨冰',
+      highlightKeyword: '30 吨冰',
+      visualType: 'procedural',
+      visualStage: 0.56,
+      cameraScale: 'macro',
+      tension: 0.72,
+      visualEvent: 'reveal',
+      metricCallout: { value: '30', unit: '吨', note: '≈ 挂着 5 头成年大象' },
+      visualLayers: [
+        { primitive: 'gravity-particles', role: 'backdrop', count: 70, direction: 'down', intensity: 0.45 },
+      ],
       beatIntensity: 0.88,
+      audioMode: 'accelerando',
       visualProps: {},
     },
     {
-      id: 'scene-4',
+      id: 'snw-08',
       role: 'core',
-      durationSec: 5,
-      eraLabel: '1865 AD · ELECTROMAGNETISM',
-      headline: '看不见的电磁波织成世界',
-      subline: '电、磁、光在四条偏微分方程里瞬间合流',
-      highlightKeyword: '电磁波',
-      footnote: '詹姆斯·克拉克·麦克斯韦《电磁场的动力学理论》(1865)',
-      hudMetricLabel: 'K-INDEX',
-      hudMetricStart: 0.41,
-      hudMetricEnd: 0.62,
-      hudMetricDecimals: 2,
-      camera: { startZoom: 0.94, endZoom: 1.08, panX: -0.015, panY: 0 },
+      durationSec: 2.8,
+      headline: '0.002 克的轻盈，悄悄换成了钢铁的噩梦',
+      highlightKeyword: '钢铁的噩梦',
       visualType: 'procedural',
-      drawCode: MAXWELL_WAVE_CODE,
-      beatIntensity: 0.9,
+      visualStage: 0.64,
+      cameraScale: 'macro',
+      tension: 0.78,
+      visualEvent: 'accumulate',
+      visualLayers: [
+        {
+          primitive: 'scale-comparison',
+          role: 'hero',
+          tension: 0.86,
+          colorRole: 'danger',
+          label: '1 片雪 · 0.002g',
+          secondaryLabel: '1 公里覆冰 · 30 吨',
+        },
+      ],
+      beatIntensity: 0.88,
+      audioMode: 'accelerando',
       visualProps: {},
     },
     {
-      id: 'scene-5',
+      id: 'snw-09',
       role: 'core',
-      durationSec: 5,
-      eraLabel: '1953 AD · MOLECULAR CODE',
-      headline: '连生命本身也是双螺旋代码',
-      subline: '四进制碱基配对，写就三十八亿年演化史',
-      highlightKeyword: '双螺旋代码',
-      footnote: '沃森 & 克里克 · 卡文迪许实验室 (1953)',
-      hudMetricLabel: 'K-INDEX',
-      hudMetricStart: 0.62,
-      hudMetricEnd: 0.73,
-      hudMetricDecimals: 2,
-      camera: { startZoom: 0.96, endZoom: 1.06, panX: 0, panY: -0.015 },
+      durationSec: 2.5,
+      headline: '这时，只需要再吹来一阵横风',
+      highlightKeyword: '一阵横风',
       visualType: 'procedural',
-      drawCode: DNA_HELIX_CODE,
-      beatIntensity: 0.85,
+      visualStage: 0.72,
+      cameraScale: 'macro',
+      tension: 0.88,
+      visualEvent: 'accelerate',
+      visualLayers: [
+        { primitive: 'catenary-tension', role: 'hero', tension: 0.84, colorRole: 'danger' },
+        { primitive: 'gravity-particles', role: 'accent', count: 100, direction: 'left-to-right', intensity: 0.88 },
+      ],
+      beatIntensity: 0.94,
+      audioMode: 'accelerando',
       visualProps: {},
     },
     {
-      id: 'scene-6',
+      id: 'snw-10',
+      role: 'core',
+      durationSec: 2.4,
+      headline: '整条导线像琴弦一样剧烈抖动起来',
+      highlightKeyword: '剧烈抖动',
+      visualType: 'procedural',
+      visualStage: 0.8,
+      cameraScale: 'macro',
+      tension: 0.96,
+      visualEvent: 'accelerate',
+      visualLayers: [
+        { primitive: 'catenary-tension', role: 'hero', tension: 0.97, colorRole: 'danger' },
+        { primitive: 'ripple-wave', role: 'accent', intensity: 0.85, colorRole: 'danger' },
+      ],
+      beatIntensity: 0.98,
+      audioMode: 'accelerando',
+      visualProps: {},
+    },
+    {
+      id: 'snw-11',
+      role: 'core',
+      durationSec: 2.8,
+      headline: '咔嚓——最脆弱的那个焊点，先撑不住了',
+      highlightKeyword: '先撑不住了',
+      visualType: 'procedural',
+      visualStage: 0.86,
+      cameraScale: 'macro',
+      tension: 1.0,
+      visualEvent: 'snap',
+      visualLayers: [
+        { primitive: 'catenary-tension', role: 'hero', tension: 1.0, colorRole: 'danger' },
+        { primitive: 'fracture-burst', role: 'accent', intensity: 1.0, colorRole: 'danger' },
+      ],
+      beatIntensity: 1.0,
+      audioMode: 'hush',
+      visualProps: {},
+    },
+    {
+      id: 'snw-12',
+      role: 'core',
+      durationSec: 2.8,
+      headline: '一根拉断，整排钢塔像多米诺一样接连倒下',
+      highlightKeyword: '像多米诺一样',
+      visualType: 'procedural',
+      visualStage: 0.91,
+      cameraScale: 'reveal',
+      tension: 0.72,
+      visualEvent: 'snap',
+      visualLayers: [
+        { primitive: 'network-pulse', role: 'hero', count: 22, colorRole: 'danger', intensity: 0.85 },
+        { primitive: 'fracture-burst', role: 'accent', intensity: 0.65, colorRole: 'danger' },
+      ],
+      beatIntensity: 0.84,
+      audioMode: 'normal',
+      visualProps: {},
+    },
+    {
+      id: 'snw-13',
       role: 'outro',
-      durationSec: 5,
-      eraLabel: '2026+ · KARDASHEV TRANSITION',
-      headline: '算力与恒星能量的下一级阶梯',
-      subline: '从火种到智能跃迁，文明从未停止加速',
-      highlightKeyword: '加速',
-      footnote: '尼古拉·卡尔达肖夫文明能量标度 (1964)',
-      hudMetricLabel: 'K-INDEX',
-      hudMetricStart: 0.73,
-      hudMetricEnd: 1.0,
-      hudMetricDecimals: 2,
-      camera: { startZoom: 0.92, endZoom: 1.10, panX: 0, panY: 0 },
+      durationSec: 3.4,
+      headline: '压垮巨物的，从来不是最后那一片雪',
+      highlightKeyword: '从来不是',
       visualType: 'procedural',
-      drawCode: ACCELERATE_DYSON_CODE,
-      beatIntensity: 0.95,
+      visualStage: 0.95,
+      cameraScale: 'reveal',
+      tension: 0.32,
+      visualEvent: 'reveal',
+      visualLayers: [
+        { primitive: 'snowflake-crystal', role: 'hero', intensity: 0.88, colorRole: 'accent' },
+        { primitive: 'gravity-particles', role: 'backdrop', count: 40, direction: 'down', intensity: 0.45 },
+      ],
+      beatIntensity: 0.62,
+      audioMode: 'sunrise-major',
+      visualProps: {},
+    },
+    {
+      id: 'snw-14',
+      role: 'outro',
+      durationSec: 3.8,
+      headline: '而是你以为无关紧要的，每一次悄悄叠加',
+      subline: '很多崩溃，早在你觉得“没关系”时就开始了',
+      highlightKeyword: '悄悄叠加',
+      visualType: 'procedural',
+      visualStage: 0.98,
+      cameraScale: 'reveal',
+      tension: 0.24,
+      visualEvent: 'reveal',
+      visualLayers: [
+        { primitive: 'ripple-wave', role: 'hero', intensity: 0.65, colorRole: 'accent' },
+        { primitive: 'gravity-particles', role: 'backdrop', count: 32, direction: 'down', intensity: 0.4 },
+      ],
+      beatIntensity: 0.55,
+      audioMode: 'sunrise-major',
       visualProps: {},
     },
   ],
 };
 
-export const DEMO_MOCK_STYLES: MockStyleOption[] = [
+/**
+ * Showcase 2 — 《人生曲线 × 相对论光锥》
+ * 12 snappy conversational beats (~36s) combining real Three.js 3D Cosmos + Composable Primitives.
+ */
+const LIGHTCONE_SHOWCASE: VibeProject = {
+  id: 'demo-life-lightcone-v4',
+  title: '人生曲线 × 相对论光锥',
+  topic: '把眼前的低谷放进时间与星海的尺度里，看看你的轨迹正通向哪里',
+  aspectRatio: '16:9',
+  themeId: 'obsidian-gold',
+  visualWorld: 'cosmic-3d',
+  visualMotif: 'life-lightcone',
+  audioStyleId: 'monument-valley',
+  bpm: 96,
+  factsSummary: [
+    '闵可夫斯基在 1908 年提出未来光锥：此刻的每个微小选择，都决定着未来所有可达的因果边界。',
+    '太阳系正以每秒 220 公里的速度绕银河中心螺旋飞行，我们的一生从未在原地打转。',
+  ],
+  updatedAt: Date.now(),
+  scenes: [
+    {
+      id: 'lc-01',
+      role: 'hook',
+      durationSec: 2.8,
+      headline: '你是不是也觉得，现在正卡在最低谷？',
+      highlightKeyword: '最低谷',
+      visualType: 'procedural',
+      visualStage: 0.08,
+      cameraScale: 'micro',
+      tension: 0.42,
+      visualEvent: 'zoom-in',
+      visualLayers: [
+        { primitive: 'spline-trajectory', role: 'hero', colorRole: 'accent', intensity: 0.95 },
+        { primitive: 'gravity-particles', role: 'backdrop', count: 40, direction: 'up', intensity: 0.4 },
+      ],
+      beatIntensity: 0.65,
+      audioMode: 'hush',
+      visualProps: {},
+    },
+    {
+      id: 'lc-02',
+      role: 'hook',
+      durationSec: 2.6,
+      headline: '感觉每一步都在往下掉，怎么都爬不出来',
+      highlightKeyword: '往下掉',
+      visualType: 'procedural',
+      visualStage: 0.16,
+      cameraScale: 'micro',
+      tension: 0.56,
+      visualEvent: 'appear',
+      visualLayers: [
+        { primitive: 'spline-trajectory', role: 'hero', colorRole: 'secondary', intensity: 0.9 },
+        { primitive: 'ripple-wave', role: 'accent', colorRole: 'secondary', intensity: 0.5 },
+      ],
+      beatIntensity: 0.7,
+      audioMode: 'normal',
+      visualProps: {},
+    },
+    {
+      id: 'lc-03',
+      role: 'analogy',
+      durationSec: 2.8,
+      headline: '其实，只是因为你离得太近了',
+      highlightKeyword: '离得太近',
+      visualType: 'procedural',
+      visualStage: 0.28,
+      cameraScale: 'meso',
+      tension: 0.58,
+      visualEvent: 'zoom-out',
+      visualLayers: [
+        { primitive: 'lightcone-cosmos', role: 'backdrop', intensity: 0.95 },
+      ],
+      beatIntensity: 0.76,
+      audioMode: 'normal',
+      visualProps: {},
+    },
+    {
+      id: 'lc-04',
+      role: 'analogy',
+      durationSec: 2.8,
+      headline: '退后三年再看，那次崩溃只是个小小的拐点',
+      highlightKeyword: '小小的拐点',
+      visualType: 'procedural',
+      visualStage: 0.38,
+      cameraScale: 'meso',
+      tension: 0.64,
+      visualEvent: 'zoom-out',
+      visualLayers: [
+        { primitive: 'lightcone-cosmos', role: 'backdrop', intensity: 0.95 },
+        { primitive: 'ripple-wave', role: 'accent', colorRole: 'accent', intensity: 0.45 },
+      ],
+      beatIntensity: 0.8,
+      audioMode: 'normal',
+      visualProps: {},
+    },
+    {
+      id: 'lc-05',
+      role: 'core',
+      durationSec: 3.0,
+      headline: '再把镜头拉远——物理学里有个词叫「未来光锥」',
+      highlightKeyword: '未来光锥',
+      visualType: 'procedural',
+      visualStage: 0.52,
+      cameraScale: 'macro',
+      tension: 0.82,
+      visualEvent: 'zoom-out',
+      visualLayers: [
+        { primitive: 'lightcone-cosmos', role: 'hero', intensity: 1.0 },
+      ],
+      beatIntensity: 0.9,
+      audioMode: 'accelerando',
+      visualProps: {},
+    },
+    {
+      id: 'lc-06',
+      role: 'core',
+      durationSec: 2.8,
+      headline: '你过去所有的遗憾，都已经收拢在脚下这一点',
+      highlightKeyword: '脚下这一点',
+      visualType: 'procedural',
+      visualStage: 0.62,
+      cameraScale: 'macro',
+      tension: 0.86,
+      visualEvent: 'connect',
+      visualLayers: [
+        { primitive: 'lightcone-cosmos', role: 'hero', intensity: 1.0 },
+      ],
+      beatIntensity: 0.9,
+      audioMode: 'accelerando',
+      visualProps: {},
+    },
+    {
+      id: 'lc-07',
+      role: 'core',
+      durationSec: 3.0,
+      headline: '而你面前的未来，正以光速向四面八方敞开',
+      highlightKeyword: '向四面八方敞开',
+      visualType: 'procedural',
+      visualStage: 0.72,
+      cameraScale: 'macro',
+      tension: 0.8,
+      visualEvent: 'reveal',
+      visualLayers: [
+        { primitive: 'lightcone-cosmos', role: 'hero', intensity: 1.0 },
+      ],
+      beatIntensity: 0.88,
+      audioMode: 'sunrise-major',
+      visualProps: {},
+    },
+    {
+      id: 'lc-08',
+      role: 'core',
+      durationSec: 2.8,
+      headline: '哪怕你今天什么都没做，地球也在带着你狂奔',
+      highlightKeyword: '带着你狂奔',
+      visualType: 'procedural',
+      visualStage: 0.78,
+      cameraScale: 'macro',
+      tension: 0.72,
+      visualEvent: 'accelerate',
+      metricCallout: { value: '220', unit: 'km/s', note: '太阳系正带着我们绕银河飞行' },
+      visualLayers: [
+        { primitive: 'orbital-gravity', role: 'backdrop', intensity: 0.6 },
+      ],
+      beatIntensity: 0.84,
+      audioMode: 'normal',
+      visualProps: {},
+    },
+    {
+      id: 'lc-09',
+      role: 'core',
+      durationSec: 2.8,
+      headline: '你的人生，在宇宙里是一道永不重复的螺旋光轨',
+      highlightKeyword: '螺旋光轨',
+      visualType: 'procedural',
+      visualStage: 0.85,
+      cameraScale: 'reveal',
+      tension: 0.58,
+      visualEvent: 'zoom-out',
+      visualLayers: [
+        { primitive: 'lightcone-cosmos', role: 'hero', intensity: 1.0 },
+      ],
+      beatIntensity: 0.76,
+      audioMode: 'sunrise-major',
+      visualProps: {},
+    },
+    {
+      id: 'lc-10',
+      role: 'outro',
+      durationSec: 3.0,
+      headline: '真正困住你的，从来不是刚才那段下坡路',
+      highlightKeyword: '从来不是',
+      visualType: 'procedural',
+      visualStage: 0.91,
+      cameraScale: 'reveal',
+      tension: 0.4,
+      visualEvent: 'dissolve',
+      visualLayers: [
+        { primitive: 'lightcone-cosmos', role: 'hero', intensity: 1.0 },
+      ],
+      beatIntensity: 0.68,
+      audioMode: 'sunrise-major',
+      visualProps: {},
+    },
+    {
+      id: 'lc-11',
+      role: 'outro',
+      durationSec: 3.4,
+      headline: '而是你忘了抬头，看看前面还有多少星海',
+      highlightKeyword: '还有多少星海',
+      visualType: 'procedural',
+      visualStage: 0.96,
+      cameraScale: 'reveal',
+      tension: 0.3,
+      visualEvent: 'reveal',
+      visualLayers: [
+        { primitive: 'lightcone-cosmos', role: 'hero', intensity: 1.0 },
+      ],
+      beatIntensity: 0.62,
+      audioMode: 'sunrise-major',
+      visualProps: {},
+    },
+    {
+      id: 'lc-12',
+      role: 'outro',
+      durationSec: 3.8,
+      headline: '把眼光放远一点，你一直都在往前走',
+      subline: '此刻，就是未来光锥的起点',
+      highlightKeyword: '一直在往前走',
+      visualType: 'procedural',
+      visualStage: 0.99,
+      cameraScale: 'reveal',
+      tension: 0.25,
+      visualEvent: 'reveal',
+      visualLayers: [
+        { primitive: 'lightcone-cosmos', role: 'hero', intensity: 1.0 },
+      ],
+      beatIntensity: 0.56,
+      audioMode: 'sunrise-major',
+      visualProps: {},
+    },
+  ],
+};
+
+/**
+ * Showcase 3 — 《富兰克林效应》
+ * 12 warm conversational beats (~36s) on archival museum paper using Composable Scene Graph.
+ */
+const FRANKLIN_SHOWCASE: VibeProject = {
+  id: 'showcase-reciprocity-bridge-v4',
+  title: '富兰克林效应：为什么求助比讨好更有用',
+  topic: '为什么拼命讨好一个人反而让他疏远你，但请他帮个小忙，关系就突然变好了？',
+  aspectRatio: '16:9',
+  themeId: 'editorial-paper',
+  visualWorld: 'editorial-humanist',
+  visualMotif: 'reciprocity-bridge',
+  audioStyleId: 'monument-valley',
+  bpm: 94,
+  factsSummary: [
+    '1737 年，富兰克林在宾州议会遭遇强硬政敌，没有选择送礼讨好，而是写信向对方借阅一本珍稀藏书。',
+    '对方欣然出借，富兰克林一周后附信致谢；此后两人化敌为友，结成终身盟友。',
+    '心理学将此称为“富兰克林效应”：帮过你一次的人，为了自洽，大脑会自动提升对你的好感。',
+  ],
+  updatedAt: Date.now(),
+  scenes: [
+    {
+      id: 'frk-01',
+      role: 'hook',
+      durationSec: 2.8,
+      headline: '你有没有发现，越拼命讨好一个人，他越躲着你？',
+      highlightKeyword: '越躲着你',
+      visualType: 'procedural',
+      visualStage: 0.08,
+      cameraScale: 'micro',
+      tension: 0.55,
+      visualEvent: 'appear',
+      visualLayers: [
+        { primitive: 'ink-presence', role: 'hero', colorRole: 'accent' },
+      ],
+      beatIntensity: 0.64,
+      audioMode: 'hush',
+      visualProps: {},
+    },
+    {
+      id: 'frk-02',
+      role: 'hook',
+      durationSec: 2.8,
+      headline: '因为无缘无故的殷勤，会让人本能竖起防线',
+      highlightKeyword: '竖起防线',
+      visualType: 'procedural',
+      visualStage: 0.16,
+      cameraScale: 'micro',
+      tension: 0.62,
+      visualEvent: 'appear',
+      visualLayers: [
+        { primitive: 'ink-presence', role: 'hero', colorRole: 'neutral' },
+        { primitive: 'ripple-wave', role: 'backdrop', colorRole: 'neutral', intensity: 0.4 },
+      ],
+      beatIntensity: 0.68,
+      audioMode: 'normal',
+      visualProps: {},
+    },
+    {
+      id: 'frk-03',
+      role: 'analogy',
+      durationSec: 2.6,
+      headline: '1737 年，富兰克林也遇到一个死对头',
+      highlightKeyword: '死对头',
+      visualType: 'procedural',
+      visualStage: 0.25,
+      cameraScale: 'meso',
+      tension: 0.6,
+      visualEvent: 'appear',
+      metricCallout: { value: '1737', unit: '年', note: '宾夕法尼亚议会 · 一场著名的心理破冰' },
+      visualLayers: [],
+      beatIntensity: 0.7,
+      audioMode: 'normal',
+      visualProps: {},
+    },
+    {
+      id: 'frk-04',
+      role: 'analogy',
+      durationSec: 2.8,
+      headline: '这个政敌有钱有势，公开在议会里处处针对他',
+      highlightKeyword: '处处针对他',
+      visualType: 'procedural',
+      visualStage: 0.34,
+      cameraScale: 'meso',
+      tension: 0.7,
+      visualEvent: 'appear',
+      visualLayers: [
+        { primitive: 'scale-comparison', role: 'hero', tension: 0.72, colorRole: 'secondary', label: '年轻的富兰克林', secondaryLabel: '手握权势的政敌' },
+      ],
+      beatIntensity: 0.74,
+      audioMode: 'normal',
+      visualProps: {},
+    },
+    {
+      id: 'frk-05',
+      role: 'core',
+      durationSec: 2.8,
+      headline: '所有人都劝他低头送礼，富兰克林却反着来',
+      highlightKeyword: '却反着来',
+      visualType: 'procedural',
+      visualStage: 0.44,
+      cameraScale: 'meso',
+      tension: 0.76,
+      visualEvent: 'connect',
+      visualLayers: [
+        { primitive: 'ink-presence', role: 'hero', colorRole: 'accent' },
+        { primitive: 'connection-bridge', role: 'accent', colorRole: 'accent' },
+      ],
+      beatIntensity: 0.82,
+      audioMode: 'accelerando',
+      visualProps: {},
+    },
+    {
+      id: 'frk-06',
+      role: 'core',
+      durationSec: 3.0,
+      headline: '他写了封客气的信：想借政敌一本绝版藏书看几天',
+      highlightKeyword: '借一本绝版藏书',
+      visualType: 'procedural',
+      visualStage: 0.54,
+      cameraScale: 'meso',
+      tension: 0.66,
+      visualEvent: 'connect',
+      visualLayers: [
+        { primitive: 'ink-presence', role: 'hero', colorRole: 'accent' },
+        { primitive: 'connection-bridge', role: 'accent', colorRole: 'accent' },
+      ],
+      beatIntensity: 0.78,
+      audioMode: 'normal',
+      visualProps: {},
+    },
+    {
+      id: 'frk-07',
+      role: 'core',
+      durationSec: 2.8,
+      headline: '被夸品味独到，政敌居然马上把书寄了过来',
+      highlightKeyword: '马上把书寄了过来',
+      visualType: 'procedural',
+      visualStage: 0.64,
+      cameraScale: 'macro',
+      tension: 0.52,
+      visualEvent: 'dissolve',
+      visualLayers: [
+        { primitive: 'ink-presence', role: 'hero', colorRole: 'accent' },
+        { primitive: 'connection-bridge', role: 'accent', colorRole: 'accent' },
+        { primitive: 'ripple-wave', role: 'backdrop', colorRole: 'accent', intensity: 0.65 },
+      ],
+      beatIntensity: 0.76,
+      audioMode: 'normal',
+      visualProps: {},
+    },
+    {
+      id: 'frk-08',
+      role: 'core',
+      durationSec: 2.8,
+      headline: '一周后，富兰克林把书完好送回，附上一句真诚的谢意',
+      highlightKeyword: '真诚的谢意',
+      visualType: 'procedural',
+      visualStage: 0.72,
+      cameraScale: 'macro',
+      tension: 0.44,
+      visualEvent: 'dissolve',
+      visualLayers: [
+        { primitive: 'ink-presence', role: 'hero', colorRole: 'accent' },
+        { primitive: 'ripple-wave', role: 'accent', colorRole: 'accent', intensity: 0.8 },
+      ],
+      beatIntensity: 0.72,
+      audioMode: 'sunrise-major',
+      visualProps: {},
+    },
+    {
+      id: 'frk-09',
+      role: 'core',
+      durationSec: 3.0,
+      headline: '神奇的是：下次见面，政敌竟然主动走过来跟他握手',
+      highlightKeyword: '主动跟他握手',
+      visualType: 'procedural',
+      visualStage: 0.8,
+      cameraScale: 'macro',
+      tension: 0.36,
+      visualEvent: 'connect',
+      visualLayers: [
+        { primitive: 'ink-presence', role: 'hero', colorRole: 'accent' },
+        { primitive: 'connection-bridge', role: 'accent', colorRole: 'accent' },
+      ],
+      beatIntensity: 0.74,
+      audioMode: 'sunrise-major',
+      visualProps: {},
+    },
+    {
+      id: 'frk-10',
+      role: 'core',
+      durationSec: 3.2,
+      headline: '为什么？因为大脑讨厌自相矛盾',
+      highlightKeyword: '讨厌自相矛盾',
+      visualType: 'procedural',
+      visualStage: 0.86,
+      cameraScale: 'reveal',
+      tension: 0.38,
+      visualEvent: 'reveal',
+      visualLayers: [
+        { primitive: 'spline-trajectory', role: 'hero', colorRole: 'accent', intensity: 0.9 },
+        { primitive: 'ripple-wave', role: 'backdrop', colorRole: 'secondary', intensity: 0.5 },
+      ],
+      beatIntensity: 0.7,
+      audioMode: 'sunrise-major',
+      visualProps: {},
+    },
+    {
+      id: 'frk-11',
+      role: 'outro',
+      durationSec: 3.2,
+      headline: '大脑为了自洽，悄悄把他划进了自己人',
+      highlightKeyword: '划进了自己人',
+      visualType: 'procedural',
+      visualStage: 0.93,
+      cameraScale: 'reveal',
+      tension: 0.28,
+      visualEvent: 'reveal',
+      visualLayers: [
+        { primitive: 'ink-presence', role: 'hero', colorRole: 'accent' },
+        { primitive: 'ripple-wave', role: 'backdrop', colorRole: 'accent', intensity: 0.75 },
+      ],
+      beatIntensity: 0.66,
+      audioMode: 'sunrise-major',
+      visualProps: {},
+    },
+    {
+      id: 'frk-12',
+      role: 'outro',
+      durationSec: 3.8,
+      headline: '想拉近一段关系，不妨先体面地请对方帮一个小忙',
+      subline: '帮过你一次的人，比你帮过的人更愿意再帮你',
+      highlightKeyword: '请对方帮一个小忙',
+      visualType: 'procedural',
+      visualStage: 0.98,
+      cameraScale: 'reveal',
+      tension: 0.22,
+      visualEvent: 'reveal',
+      visualLayers: [
+        { primitive: 'ink-presence', role: 'hero', colorRole: 'accent' },
+        { primitive: 'connection-bridge', role: 'accent', colorRole: 'accent' },
+      ],
+      beatIntensity: 0.6,
+      audioMode: 'sunrise-major',
+      visualProps: {},
+    },
+  ],
+};
+
+export const DEMO_PROJECT: VibeProject = LIGHTCONE_SHOWCASE;
+
+export const SHOWCASE_WORLD_PROJECTS: Record<string, VibeProject> = {
+  'life-lightcone': LIGHTCONE_SHOWCASE,
+  'snowflake-fracture': SNOWFLAKE_SHOWCASE,
+  'reciprocity-bridge': FRANKLIN_SHOWCASE,
+};
+
+export const SHOWCASE_WORLD_LIST: Array<{
+  id: string;
+  shortLabel: string;
+  project: VibeProject;
+}> = [
   {
-    id: 'mock-1',
-    name: '方案 A · 黑金史诗线稿',
-    themeId: 'obsidian-gold',
-    recommendedAudioStyleId: 'prometheus-epic',
-    visualDirection: '曜黑景深空间 + 黄金建筑线框渐进描边，致敬《西方文明》纪录片美学',
-    hookConcept: '帕特农神庙 3D 线框一笔笔生长 + 底部 K-INDEX 能量标尺',
-    recommendedBpm: 112,
-    palettePreview: ['#06070A', '#EAB308', '#FDE68A'],
-    sampleScene: DEMO_PROJECT.scenes[0],
+    id: 'life-lightcone',
+    shortLabel: '人生曲线×光锥',
+    project: LIGHTCONE_SHOWCASE,
   },
   {
-    id: 'mock-2',
-    name: '方案 B · 深空数理蓝图',
-    themeId: 'cyan-blueprint',
-    recommendedAudioStyleId: 'minimal-glass',
-    visualDirection: '精密制图深蓝网格 + 激光青 3D 引力势阱与轨道线框投影',
-    hookConcept: '从天体椭圆轨道与立体引力漏斗网格切入，理性科技感极强',
-    recommendedBpm: 116,
-    palettePreview: ['#040914', '#38BDF8', '#22D3EE'],
-    sampleScene: DEMO_PROJECT.scenes[2],
+    id: 'snowflake-fracture',
+    shortLabel: '0.002克雪花',
+    project: SNOWFLAKE_SHOWCASE,
   },
   {
-    id: 'mock-3',
-    name: '方案 C · 达芬奇手稿蚀刻',
-    themeId: 'editorial-paper',
-    recommendedAudioStyleId: 'monument-valley',
-    visualDirection: '羊皮纸质感 + 炭墨双螺旋/比例几何线 + 朱红印记高亮',
-    hookConcept: '像翻开一本会自己推演生长的科学手稿，截图收藏率极高',
-    recommendedBpm: 104,
-    palettePreview: ['#EFE8D8', '#B91C1C', '#1C1917'],
-    sampleScene: DEMO_PROJECT.scenes[1],
-  },
-  {
-    id: 'mock-4',
-    name: '方案 D · 极夜几何学派',
-    themeId: 'dark-math',
-    recommendedAudioStyleId: 'minimal-glass',
-    visualDirection: '冷冽极夜灰蓝 + 高对比正交电磁波线框 + 琥珀核心标识',
-    hookConcept: '克制冷静的学术科普气场，适合硬核物理、信息论与经济学',
-    recommendedBpm: 110,
-    palettePreview: ['#080B12', '#60A5FA', '#F59E0B'],
-    sampleScene: DEMO_PROJECT.scenes[3],
-  },
-  {
-    id: 'mock-5',
-    name: '方案 E · 高能光电脉冲',
-    themeId: 'kinetic-pulse',
-    recommendedAudioStyleId: 'kinetic-synth',
-    visualDirection: '纯黑强对比 + 翡翠光电戴森球轨线 + 强节奏加速卡点',
-    hookConcept: '多轴旋转能量环随鼓点呼吸脉冲，适合快节奏跃迁叙事',
-    recommendedBpm: 126,
-    palettePreview: ['#050708', '#10B981', '#F97316'],
-    sampleScene: DEMO_PROJECT.scenes[5],
+    id: 'reciprocity-bridge',
+    shortLabel: '富兰克林效应',
+    project: FRANKLIN_SHOWCASE,
   },
 ];
 
-/**
- * Instantly materializes all 5 fixed visual styles using either the active project's
- * current scene (for zero-latency theme previewing) or topic-adapted sample scenes.
- */
+export const DEMO_MOCK_STYLES: MockStyleOption[] = [
+  {
+    id: 'mock-1',
+    name: '方案 A · 3D 连续光锥星海',
+    themeId: 'obsidian-gold',
+    recommendedAudioStyleId: 'monument-valley',
+    visualDirection: 'Three.js 真 3D 连续拉远长镜头 + 旋转星海与暖金光轨',
+    hookConcept: '从微观点光轨平滑拉远至相对论光锥与旋转星河',
+    recommendedBpm: 96,
+    palettePreview: ['#05070E', '#F5C451', '#7DD3FC'],
+    sampleScene: LIGHTCONE_SHOWCASE.scenes[4],
+  },
+  {
+    id: 'mock-2',
+    name: '方案 B · 物理光学模拟世界',
+    themeId: 'cyan-blueprint',
+    recommendedAudioStyleId: 'minimal-glass',
+    visualDirection: '14 种可组合粒子物理、悬链受力与巨幕数字对比',
+    hookConcept: '微观结晶过渡到 30 吨悬链受力与瞬间断裂',
+    recommendedBpm: 108,
+    palettePreview: ['#060B14', '#93C5FD', '#F97316'],
+    sampleScene: SNOWFLAKE_SHOWCASE.scenes[0],
+  },
+  {
+    id: 'mock-3',
+    name: '方案 C · 极简人文暖纸墨韵',
+    themeId: 'editorial-paper',
+    recommendedAudioStyleId: 'monument-valley',
+    visualDirection: '美术馆暖纸大留白 + 手绘有机墨迹与故事节拍',
+    hookConcept: '用口语接力故事与手绘隐喻讲透人性',
+    recommendedBpm: 94,
+    palettePreview: ['#F4EFE4', '#C2410C', '#1E3A5F'],
+    sampleScene: FRANKLIN_SHOWCASE.scenes[5],
+  },
+];
+
 export function buildFixedStyleOptions(
   project?: VibeProject,
   topicOverride?: string
@@ -476,24 +937,21 @@ export function buildFixedStyleOptions(
 
   return DEMO_MOCK_STYLES.map((preset) => {
     const theme = STYLE_THEMES[preset.themeId];
-    const baseScene =
-      activeScene && activeScene.drawCode?.trim()
+    const baseScene = activeScene
+      ? {
+          ...preset.sampleScene,
+          headline: activeScene.headline || preset.sampleScene.headline,
+          subline: activeScene.subline,
+          highlightKeyword: activeScene.highlightKeyword,
+        }
+      : isCustomTopic
         ? {
             ...preset.sampleScene,
-            eraLabel: activeScene.eraLabel || preset.sampleScene.eraLabel,
-            headline: activeScene.headline || preset.sampleScene.headline,
-            subline: activeScene.subline || preset.sampleScene.subline,
-            highlightKeyword: activeScene.highlightKeyword,
-            footnote: activeScene.footnote || preset.sampleScene.footnote,
+            headline: cleanTopic.slice(0, 16),
+            subline: undefined,
+            highlightKeyword: cleanTopic.slice(0, 4),
           }
-        : isCustomTopic
-          ? {
-              ...preset.sampleScene,
-              headline: cleanTopic.slice(0, 14),
-              subline: '切换固定视觉风格与配乐，随时零等待预览与一键成片',
-              highlightKeyword: cleanTopic.slice(0, 4),
-            }
-          : preset.sampleScene;
+        : preset.sampleScene;
 
     return {
       ...preset,
@@ -504,8 +962,8 @@ export function buildFixedStyleOptions(
 }
 
 export const STARTER_TOPICS = [
-  { label: '西方文明演进', prompt: '做一条致敬 Claude《西方文明》黑金线稿风格的文明演进短片：从古希腊到硅基跃迁' },
-  { label: '熵增定律', prompt: '讲透“熵增定律”，用有序晶格崩散、玻尔兹曼 3D 微观态与负熵生命做无旁白卡点科普' },
-  { label: '信息论与古诗', prompt: '用“床前明月__”引出香农信息论与冗余编码，配合波浪编码图与比特熵公式' },
-  { label: '麦克斯韦方程组', prompt: '讲清楚为什么麦克斯韦四条方程统一了电、磁与光，要用 3D 电磁波动态正交线框展示' },
+  { label: '0.002 克雪花压垮高压线', prompt: '为什么一片仅重 0.002 克的雪花，能在几小时内压垮数吨重的钢铁高压电塔？' },
+  { label: '富兰克林效应', prompt: '富兰克林效应：为什么让别人帮你一个小忙，反而比你讨好他更能赢得信任？' },
+  { label: '人生曲线 × 光锥视角', prompt: '人生曲线与相对论光锥：把眼前的低谷放进时间与星海尺度，看看你的轨迹正通向哪里' },
+  { label: '集装箱如何改变世界', prompt: '一个看似普通的铁皮集装箱，为什么比互联网更早把整个地球连成了一张网？' },
 ];

@@ -3,38 +3,48 @@ import express from 'express';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { createServer as createViteServer } from 'vite';
-import { GoogleGenAI, ThinkingLevel, Type } from '@google/genai';
+import { Type } from '@google/genai';
 import { SkillRegistry, type SkillTarget } from './server/skillRegistry.js';
 import { formatGeminiApiError, generateContentWithRetry } from './server/geminiResilience.js';
+import { CREATIVE_MODEL_TIERS, createGeminiClient } from './server/creativeModels.js';
+import { CreativeJobStore } from './server/creativeJobs.js';
 import {
-  clampTargetDurationSec,
-  getDurationToleranceSec,
-  quantizeScenesToBeatMap,
-  recommendSceneCountForDuration,
-} from './src/engine/beatMap.js';
-import type { PacingArc, VibeScene } from './src/types/vibe.js';
+  BESPOKE_DRAW_CODE_GUIDE,
+  BESPOKE_SVG_ART_GUIDE,
+  composeCustomMusicScore,
+} from './server/productionAgents.js';
+import { validateAndDryRunDrawCode } from './src/engine/sandbox.js';
+import { sanitizeAndValidateSvg } from './src/engine/svgLayer.js';
+import { runVisionInTheLoopAudit, type VisionAuditFrameInput } from './server/visionAuditAgent.js';
+import {
+  generateProjectVoiceoverClips,
+  type VoiceoverSceneInput,
+} from './server/voiceoverAgent.js';
+import {
+  formatSseEvent,
+  NEXT_ACTION_SCHEMA,
+  normalizeNextActions,
+  parseJsonLenient,
+  PROCEDURAL_DRAW_GUIDE,
+  runProductionBuildPipeline,
+  runResearchAndDirectionPipeline,
+  SCENE_SCHEMA,
+} from './server/creativeAgents.js';
+import type {
+  AspectRatio,
+  BgmAnalysis,
+  CreativeDirection,
+  NextActionChip,
+  ResearchBrief,
+  VibeScene,
+} from './src/types/vibe.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const PORT = Number(process.env.PORT) || 3000;
-const MODEL_NAME = 'gemini-4-hydrogen';
 const skillRegistry = new SkillRegistry(path.resolve(__dirname, 'skills'));
-
-function getAiClient(): GoogleGenAI {
-  const apiKey = process.env.GEMINI_API_KEY;
-  if (!apiKey) {
-    throw new Error('未检测到 GEMINI_API_KEY，请在 Secrets 面板配置后重试。');
-  }
-  return new GoogleGenAI({
-    apiKey,
-    httpOptions: {
-      headers: {
-        'User-Agent': 'aistudio-build',
-      },
-    },
-  });
-}
+const jobStore = new CreativeJobStore();
 
 function handleApiError(res: express.Response, err: unknown, fallbackMsg: string) {
   console.error('[AI API Error]', err);
@@ -42,100 +52,29 @@ function handleApiError(res: express.Response, err: unknown, fallbackMsg: string
   res.status(formatted.status).json({ error: formatted.message, retryable: formatted.retryable });
 }
 
-const sceneVisualPropsSchema = {
-  type: Type.OBJECT,
-  properties: {
-    hookQuestion: { type: Type.STRING },
-    hookReveal: { type: Type.STRING },
-    leftOrderLabel: { type: Type.STRING },
-    rightChaosLabel: { type: Type.STRING },
-    particleCount: { type: Type.INTEGER },
-    leftWeightLabel: { type: Type.STRING },
-    rightWeightLabel: { type: Type.STRING },
-    tiltDirection: { type: Type.STRING },
-    leftWeightValue: { type: Type.STRING },
-    rightWeightValue: { type: Type.STRING },
-    formula: { type: Type.STRING },
-    counterLabel: { type: Type.STRING },
-    counterStart: { type: Type.NUMBER },
-    counterEnd: { type: Type.NUMBER },
-    counterUnit: { type: Type.STRING },
-    compareALabel: { type: Type.STRING },
-    compareADetail: { type: Type.STRING },
-    compareBLabel: { type: Type.STRING },
-    compareBDetail: { type: Type.STRING },
-    steps: { type: Type.ARRAY, items: { type: Type.STRING } },
-    quoteText: { type: Type.STRING },
-    quoteAuthor: { type: Type.STRING },
-  },
-};
-
-const sceneSchema = {
-  type: Type.OBJECT,
-  properties: {
-    id: { type: Type.STRING },
-    role: { type: Type.STRING, description: 'One of: hook, analogy, core, outro' },
-    durationSec: { type: Type.NUMBER, description: 'Duration in seconds (4 to 7)' },
-    eraLabel: { type: Type.STRING, description: 'Short uppercase era/chapter stamp e.g. 432 BC · ATHENS' },
-    headline: { type: Type.STRING, description: 'Punchy main caption, max 14 Chinese characters' },
-    subline: { type: Type.STRING, description: 'Supporting sub-caption, max 22 Chinese characters' },
-    highlightKeyword: { type: Type.STRING, description: 'Short substring inside headline to highlight' },
-    footnote: { type: Type.STRING, description: 'Factual source or year citation' },
-    hudMetricLabel: { type: Type.STRING, description: 'Short uppercase HUD index e.g. K-INDEX or ENTROPY' },
-    hudMetricStart: { type: Type.NUMBER },
-    hudMetricEnd: { type: Type.NUMBER },
-    camera: {
-      type: Type.OBJECT,
-      properties: {
-        startZoom: { type: Type.NUMBER },
-        endZoom: { type: Type.NUMBER },
-        panX: { type: Type.NUMBER },
-        panY: { type: Type.NUMBER },
-      },
-    },
-    visualType: {
-      type: Type.STRING,
-      description: 'Prefer "procedural" whenever writing custom drawCode',
-    },
-    drawCode: {
-      type: Type.STRING,
-      description:
-        'Clean ES6 Canvas 2D/3D procedural drawing body using (ctx, v) helpers: v.cx, v.cy, v.u, v.t, v.p, v.beat, v.theme, v.accent, v.ease, v.rng, v.project3D, v.drawWireMesh, v.drawPath, v.drawCircleArc, v.drawTicks, v.drawText, v.hexAlpha. NEVER use document/window/fetch.',
-    },
-    beatIntensity: { type: Type.NUMBER, description: 'Between 0.6 and 1.0' },
-    tempoScale: { type: Type.NUMBER, description: 'Optional speed multiplier 0.75 to 1.35 for accelerando' },
-    audioMode: {
-      type: Type.STRING,
-      description: 'Optional acoustic mode: normal, accelerando, hush, sunrise-major',
-    },
-    visualProps: sceneVisualPropsSchema,
-  },
-  required: ['id', 'role', 'durationSec', 'eraLabel', 'headline', 'subline', 'visualType', 'drawCode', 'beatIntensity'],
-};
-
-const DRAW_CODE_GUIDE = `
-【核心美学要求（对标 Claude 爆款《西方文明 / Prometheus》纪录片感）】
-- 画面是无边框全画幅空间，禁止画方框或圆角矩形盒子把图关起来！
-- 必须为每个镜头编写专属的 \`drawCode\` 函数体（可直接执行，传入 \`ctx\` 和 \`v\` 工具集）：
-  可用属性：\`v.cx, v.cy\`（中心点）, \`v.u\`（基准尺）, \`v.t\`（局部秒数）, \`v.p\`（0~1进度）, \`v.beat\`（0~1鼓点脉冲）, \`v.accent\`, \`v.theme.secondaryAccent\`, \`v.theme.textMuted\`, \`v.theme.textPrimary\`
-  可用方法：
-  - \`v.ease(x)\` / \`v.clamp(x)\` / \`v.lerp(a,b,f)\` / \`v.rng(seed)\`
-  - \`v.project3D(x, y, z, rotX, rotY, scale)\` -> 返回 \`{x, y, depth}\`
-  - \`v.drawWireMesh(vertices, edges, rotX, rotY, scale, prog, color, lineWidth, alpha)\` -> 3D 线框建筑/几何/DNA/星环渐进描边
-  - \`v.drawPath(points, prog, color, lineWidth, close, fillAlpha)\` -> 2D 矢量路径一笔笔生长
-  - \`v.drawCircleArc(x, y, r, startA, endA, prog, color, lineWidth, alpha)\` -> 圆弧/星轨
-  - \`v.drawTicks(x, y, r, count, tickLen, angleOffset, color, alpha)\` -> 精密刻度盘
-  - \`v.drawText(text, x, y, size, color, align, weight, mono)\` -> 空间内标尺注释文字
-  - \`v.hexAlpha(hex, alpha)\`
-- 严禁在 \`drawCode\` 中出现 \`document\`, \`window\`, \`fetch\`, \`eval\`, \`Function\`。
-- \`drawCode\` 示例风格：根据具体知识点画出独一无二的 3D 线框柱廊、旋转多面体、引力漏斗、正交电磁波、双螺旋、粒子聚散或黄金螺旋，并让线条随 \`prog = v.ease(Math.min(1, v.p * 1.4))\` 渐进生长！`;
+function initSseResponse(req: express.Request, res: express.Response) {
+  req.setTimeout(0);
+  res.setTimeout(0);
+  res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
+  res.setHeader('Cache-Control', 'no-cache, no-transform');
+  res.setHeader('Connection', 'keep-alive');
+  res.setHeader('X-Accel-Buffering', 'no');
+  res.flushHeaders?.();
+  const timer = setInterval(() => {
+    if (!res.writableEnded) {
+      res.write(': keepalive\n\n');
+    }
+  }, 4000);
+  res.on('close', () => clearInterval(timer));
+  return () => clearInterval(timer);
+}
 
 async function startServer() {
   const app = express();
-  app.use(express.json({ limit: '2mb' }));
+  app.use(express.json({ limit: '16mb' }));
   skillRegistry.startWatching();
 
-  // 0. Hot-Pluggable Backend Skills Registry API (updates never disrupt frontend)
+  // 0. Hot-Pluggable Backend Skills Registry API
   app.get('/api/skills', (_req, res) => {
     res.json(skillRegistry.listSkills());
   });
@@ -188,276 +127,337 @@ async function startServer() {
     res.json({ deleted: true, id: req.params.id });
   });
 
-  // 1. AI Director Conversational Planning Endpoint
+  // 1A. Async Job-Based Stage 1 <-> Stage 2 Pipeline (100% immune to proxy/Cloud Run HTTP stream timeouts)
+  app.post('/api/creative/jobs/plan', (req, res) => {
+    const {
+      topic,
+      targetDurationSec = 60,
+      aspectRatio = '9:16',
+      bgmAnalysis = null,
+      refinementFeedback = '',
+      previousResearch = null,
+    } = req.body as {
+      topic: string;
+      targetDurationSec?: number;
+      aspectRatio?: AspectRatio;
+      bgmAnalysis?: BgmAnalysis | null;
+      refinementFeedback?: string;
+      previousResearch?: ResearchBrief | null;
+    };
+
+    if (!topic || !topic.trim()) {
+      res.status(400).json({ error: '请先输入你想创作的主题或灵感' });
+      return;
+    }
+
+    const job = jobStore.createJob('plan');
+    res.json({ jobId: job.id });
+
+    void (async () => {
+      try {
+        const ai = createGeminiClient();
+        const result = await runResearchAndDirectionPipeline({
+          ai,
+          skillRegistry,
+          topic: topic.trim(),
+          targetDurationSec,
+          aspectRatio,
+          bgmAnalysis,
+          refinementFeedback: refinementFeedback.trim() || undefined,
+          previousResearch,
+          emit: (signal) => jobStore.pushSignal(job.id, signal),
+        });
+        jobStore.completeJob(job.id, result);
+      } catch (err) {
+        console.error('[Plan Job Error]', err);
+        const formatted = formatGeminiApiError(err, '调研与构思方案失败，请稍后重试');
+        jobStore.failJob(job.id, formatted.message, formatted.retryable);
+      }
+    })();
+  });
+
+  // 1B. Async Job-Based Stage 3 Production Build Pipeline
+  app.post('/api/creative/jobs/build', (req, res) => {
+    const {
+      topic,
+      researchBrief = null,
+      selectedDirection,
+      aspectRatio = '9:16',
+      targetDurationSec = 60,
+      bgmAnalysis = null,
+    } = req.body as {
+      topic: string;
+      researchBrief?: ResearchBrief | null;
+      selectedDirection: CreativeDirection;
+      aspectRatio?: AspectRatio;
+      targetDurationSec?: number;
+      bgmAnalysis?: BgmAnalysis | null;
+    };
+
+    if (!topic || !selectedDirection) {
+      res.status(400).json({ error: '缺少主题或已确认的导演方案' });
+      return;
+    }
+
+    const job = jobStore.createJob('build');
+    res.json({ jobId: job.id });
+
+    void (async () => {
+      try {
+        const ai = createGeminiClient();
+        const result = await runProductionBuildPipeline({
+          ai,
+          skillRegistry,
+          topic: topic.trim(),
+          researchBrief,
+          selectedDirection,
+          aspectRatio,
+          targetDurationSec,
+          bgmAnalysis,
+          emit: (signal) => jobStore.pushSignal(job.id, signal),
+        });
+        jobStore.completeJob(job.id, result);
+      } catch (err) {
+        console.error('[Build Job Error]', err);
+        const formatted = formatGeminiApiError(err, '制作视频工程失败，请稍后重试');
+        jobStore.failJob(job.id, formatted.message, formatted.retryable);
+      }
+    })();
+  });
+
+  // 1C. Poll Async Job Status & Live Agent Signals (<10ms response)
+  app.get('/api/creative/jobs/:jobId', (req, res) => {
+    const job = jobStore.getJob(req.params.jobId);
+    if (!job) {
+      res.status(404).json({ error: '任务已过期或不存在，请重新发起' });
+      return;
+    }
+    res.json({
+      id: job.id,
+      kind: job.kind,
+      status: job.status,
+      elapsedMs: Date.now() - job.createdAt,
+      signals: job.signals,
+      result: job.status === 'done' ? job.result : undefined,
+      error: job.status === 'error' ? job.error : undefined,
+      retryable: job.retryable,
+    });
+  });
+
+  // 1. Stage 1 (Research) <-> Stage 2 (Director) Live SSE Planning Stream
+  app.post('/api/creative/plan-stream', async (req, res) => {
+    const {
+      topic,
+      targetDurationSec = 60,
+      aspectRatio = '9:16',
+      bgmAnalysis = null,
+      refinementFeedback = '',
+      previousResearch = null,
+    } = req.body as {
+      topic: string;
+      targetDurationSec?: number;
+      aspectRatio?: AspectRatio;
+      bgmAnalysis?: BgmAnalysis | null;
+      refinementFeedback?: string;
+      previousResearch?: ResearchBrief | null;
+    };
+
+    if (!topic || !topic.trim()) {
+      res.status(400).json({ error: '请先输入你想创作的主题或灵感' });
+      return;
+    }
+
+    const stopKeepAlive = initSseResponse(req, res);
+
+    try {
+      const ai = createGeminiClient();
+      const result = await runResearchAndDirectionPipeline({
+        ai,
+        skillRegistry,
+        topic: topic.trim(),
+        targetDurationSec,
+        aspectRatio,
+        bgmAnalysis,
+        refinementFeedback: refinementFeedback.trim() || undefined,
+        previousResearch,
+        emit: (signal) => {
+          if (!res.writableEnded) res.write(formatSseEvent('signal', signal));
+        },
+      });
+      if (!res.writableEnded) {
+        res.write(formatSseEvent('result', result));
+        res.write(formatSseEvent('done', { ok: true }));
+        res.end();
+      }
+    } catch (err) {
+      console.error('[Plan Stream Error]', err);
+      const formatted = formatGeminiApiError(err, '调研与构思方案失败，请稍后重试');
+      if (!res.writableEnded) {
+        res.write(
+          formatSseEvent('error', {
+            error: formatted.message,
+            retryable: formatted.retryable,
+          })
+        );
+        res.end();
+      }
+    } finally {
+      stopKeepAlive();
+    }
+  });
+
+  // 2. Stage 3 (Production) Live SSE Build Stream
+  app.post('/api/creative/build-stream', async (req, res) => {
+    const {
+      topic,
+      researchBrief = null,
+      selectedDirection,
+      aspectRatio = '9:16',
+      targetDurationSec = 60,
+      bgmAnalysis = null,
+    } = req.body as {
+      topic: string;
+      researchBrief?: ResearchBrief | null;
+      selectedDirection: CreativeDirection;
+      aspectRatio?: AspectRatio;
+      targetDurationSec?: number;
+      bgmAnalysis?: BgmAnalysis | null;
+    };
+
+    if (!topic || !selectedDirection) {
+      res.status(400).json({ error: '缺少主题或已确认的导演方案' });
+      return;
+    }
+
+    const stopKeepAlive = initSseResponse(req, res);
+
+    try {
+      const ai = createGeminiClient();
+      const result = await runProductionBuildPipeline({
+        ai,
+        skillRegistry,
+        topic: topic.trim(),
+        researchBrief,
+        selectedDirection,
+        aspectRatio,
+        targetDurationSec,
+        bgmAnalysis,
+        emit: (signal) => {
+          if (!res.writableEnded) res.write(formatSseEvent('signal', signal));
+        },
+      });
+      if (!res.writableEnded) {
+        res.write(formatSseEvent('result', result));
+        res.write(formatSseEvent('done', { ok: true }));
+        res.end();
+      }
+    } catch (err) {
+      console.error('[Build Stream Error]', err);
+      const formatted = formatGeminiApiError(err, '制作视频工程失败，请稍后重试');
+      if (!res.writableEnded) {
+        res.write(
+          formatSseEvent('error', {
+            error: formatted.message,
+            retryable: formatted.retryable,
+          })
+        );
+        res.end();
+      }
+    } finally {
+      stopKeepAlive();
+    }
+  });
+
+  // 3. Studio Global AI Director Chat (with dynamic Next-Action Chips)
   app.post('/api/ai/chat', async (req, res) => {
     try {
       const {
         message,
         history = [],
         currentTopic = '',
-        targetDurationSec = 60,
-        pacingArc = 'classic-arc',
+        projectSummary = '',
       } = req.body as {
         message: string;
         history?: Array<{ role: 'user' | 'assistant'; content: string }>;
         currentTopic?: string;
-        targetDurationSec?: number;
-        pacingArc?: PacingArc;
+        projectSummary?: string;
       };
 
       if (!message || !message.trim()) {
-        res.status(400).json({ error: '请输入你的视频创意或修改想法' });
+        res.status(400).json({ error: '请输入你想调整或探讨的内容' });
         return;
       }
 
-      const safeDur = clampTargetDurationSec(targetDurationSec);
-      const tolSec = getDurationToleranceSec(safeDur);
-      const recScenes = recommendSceneCountForDuration(safeDur, pacingArc);
-
-      const ai = getAiClient();
+      const ai = createGeminiClient();
+      const tier = CREATIVE_MODEL_TIERS.fast_chat;
       const historyContext = history
         .slice(-8)
         .map((m) => `${m.role === 'user' ? '创作者' : 'AI导演'}: ${m.content}`)
         .join('\n');
 
       const response = await generateContentWithRetry(ai, {
-        model: MODEL_NAME,
-        contents: `当前主题上下文：${currentTopic || '待确认'}\n当前目标成片规格：约 ${safeDur} 秒（允许 ±${tolSec}s 误差，建议 ${recScenes} 镜，节奏弧线 ${pacingArc}）\n历史对话：\n${historyContext}\n\n创作者最新输入：${message}`,
+        model: tier.model,
+        contents: `当前项目主题：${currentTopic || '未命名'}
+当前分镜概览：
+${projectSummary || '暂无'}
+历史对话：
+${historyContext}
+
+创作者最新消息：${message}`,
         config: {
-          thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+          thinkingConfig: { thinkingLevel: tier.thinkingLevel },
           systemInstruction: skillRegistry.composeSystemPrompt(
             'chat',
-            `你是“VibeFrame Studio”的内置 AI 导演，专精于《西方文明 / Prometheus》风格的【无旁白 · 矢量蓝图 · 卡点科普短视频】。
-工作准则：
-1. 本工作台【不做人声旁白】，完全依靠无边界矢量/3D线框动态绘图 + 极简印记排版 + 连续演化刻度 + 卡点配乐（含弦乐与无字空灵人声合唱）叙事。
-2. 遵循【先定叙事骨架与时长规格 → 再据画定乐定拍 → 最后分镜视觉卡点落地】的三步工作流。
-3. 请用干练、有审美的中文与用户讨论：提炼 1 个反常识钩子、核查 3-4 条带年份/出处的事实要点，并只做1次简明规格确认（提示创作者可在左侧确认目标时长：30秒/1分钟/2分钟/3分钟/最长5分钟，以及叙事节奏，不问过多过细参数）。reply 控制在 190 字以内。`
+            `你是 VibeFrame Studio 的视觉导演搭档。请站在创作者效率视角，用克制、精准、有审美的中文直接回应需求（控制在 160 字以内，不堆术语，不重复提问）。
+同时基于当前项目状态，猜测创作者下一步最可能想做的 2~3 个可执行动作，填入 \`nextActions\` 数组中（每项 label <= 14 字，点击即可直接执行）。`
           ),
           responseMimeType: 'application/json',
           responseSchema: {
             type: Type.OBJECT,
             properties: {
-              reply: { type: Type.STRING, description: 'Concise director reply in Chinese' },
-              readyForMocks: {
-                type: Type.BOOLEAN,
-                description: 'True if topic is clear enough to proceed to styles & generation',
-              },
-              extractedTopic: { type: Type.STRING, description: 'Refined short topic title' },
-              verifiedFacts: {
-                type: Type.ARRAY,
-                items: { type: Type.STRING },
-                description: '3 to 4 verifiable facts with years/sources',
-              },
+              reply: { type: Type.STRING },
+              nextActions: NEXT_ACTION_SCHEMA,
             },
-            required: ['reply', 'readyForMocks', 'extractedTopic', 'verifiedFacts'],
+            required: ['reply', 'nextActions'],
           },
         },
       });
 
-      const parsed = JSON.parse((response.text ?? '{}').trim());
-      res.json(parsed);
+      const parsed = parseJsonLenient<{ reply?: string; nextActions?: NextActionChip[] }>(
+        response.text,
+        {}
+      );
+      res.json({
+        reply: parsed.reply?.trim() || '收到，你可以点击下方快捷建议继续精修任意分镜。',
+        nextActions: normalizeNextActions(parsed.nextActions, [
+          {
+            id: 'chat-hook',
+            label: '打磨开场第 1 镜',
+            prompt: '让当前镜头的视觉隐喻更有张力，标题再凝练一些',
+            intent: 'edit_scene',
+          },
+          {
+            id: 'chat-pub',
+            label: '生成发布标题包',
+            prompt: '生成发布标题与封面文案',
+            intent: 'export_publish',
+          },
+        ]),
+      });
     } catch (err) {
       handleApiError(res, err, 'AI 导演沟通失败，请稍后重试');
     }
   });
 
-  // 2. Generate 3 Distinct MOCK Style Previews (Fast Mode: ThinkingLevel.LOW, optional drawCode so theme blueprints render instantaneously)
-  const mockSampleSceneSchema = {
-    type: Type.OBJECT,
-    properties: {
-      id: { type: Type.STRING },
-      role: { type: Type.STRING },
-      durationSec: { type: Type.NUMBER },
-      eraLabel: { type: Type.STRING, description: 'Short uppercase era/chapter stamp e.g. 1865 AD · BOLTZMANN' },
-      headline: { type: Type.STRING, description: 'Punchy hook headline, max 14 Chinese characters' },
-      subline: { type: Type.STRING, description: 'Supporting subline, max 22 Chinese characters' },
-      highlightKeyword: { type: Type.STRING },
-      footnote: { type: Type.STRING },
-      hudMetricLabel: { type: Type.STRING },
-      hudMetricStart: { type: Type.NUMBER },
-      hudMetricEnd: { type: Type.NUMBER },
-      visualType: { type: Type.STRING, description: 'Use "procedural"' },
-      beatIntensity: { type: Type.NUMBER },
-      drawCode: {
-        type: Type.STRING,
-        description:
-          'Optional concise 3-6 line Canvas snippet using v.cx, v.cy, v.u, v.p, v.t, v.accent, v.drawCircleArc, v.drawTicks, v.drawPath. Leave empty to use built-in theme 3D wireframe blueprint.',
-      },
-    },
-    required: ['id', 'role', 'durationSec', 'eraLabel', 'headline', 'subline', 'visualType', 'beatIntensity'],
-  };
-
-  app.post('/api/ai/generate-mocks', async (req, res) => {
-    try {
-      const { topic, discussionSummary = '', feedback = '' } = req.body as {
-        topic: string;
-        discussionSummary?: string;
-        feedback?: string;
-      };
-
-      if (!topic || !topic.trim()) {
-        res.status(400).json({ error: '缺少选题主题' });
-        return;
-      }
-
-      const ai = getAiClient();
-      const response = await generateContentWithRetry(ai, {
-        model: MODEL_NAME,
-        contents: `选题主题：${topic}\n策划讨论摘要：${discussionSummary}\n${feedback ? `创作者对上一轮 Mock 的调整意见：${feedback}` : ''}`,
-        config: {
-          thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
-          systemInstruction: skillRegistry.composeSystemPrompt(
-            'generate-mocks',
-            `你是视觉总导演。请快速输出【3 套视觉风格截然不同的 Mock 预览方案】供创作者对比挑选（选定风格后再深加工完整 6 镜动画）。
-要求：
-1. 3 套必须分别使用不同 themeId：obsidian-gold（黑金史诗线稿）、cyan-blueprint（深空数理蓝图）、editorial-paper（达芬奇手稿蚀刻）。
-2. 为每套定制极具吸引力的中文开场钩子标题（headline <= 14字）、副标题（<= 22字）、时代印记（eraLabel）与推荐 BPM。
-3. 为保持响应极速稳定，sampleScene.drawCode 可留空（前端将自动加载对应主题的 3D 线框母版），或只写 3~5 行精简几何描边代码（drawPath 坐标使用 [[x,y],...] 二维数组）。`
-          ),
-          responseMimeType: 'application/json',
-          responseSchema: {
-            type: Type.OBJECT,
-            properties: {
-              mocks: {
-                type: Type.ARRAY,
-                items: {
-                  type: Type.OBJECT,
-                  properties: {
-                    id: { type: Type.STRING },
-                    name: { type: Type.STRING, description: 'e.g. 方案 A · 黑金史诗线稿' },
-                    themeId: { type: Type.STRING },
-                    visualDirection: { type: Type.STRING },
-                    hookConcept: { type: Type.STRING },
-                    recommendedBpm: { type: Type.INTEGER },
-                    sampleScene: mockSampleSceneSchema,
-                  },
-                  required: [
-                    'id',
-                    'name',
-                    'themeId',
-                    'visualDirection',
-                    'hookConcept',
-                    'recommendedBpm',
-                    'sampleScene',
-                  ],
-                },
-              },
-            },
-            required: ['mocks'],
-          },
-        },
-      });
-
-      const parsed = JSON.parse((response.text ?? '{"mocks":[]}').trim());
-      res.json(parsed);
-    } catch (err) {
-      handleApiError(res, err, '生成 3 套 Mock 风格失败');
-    }
-  });
-
-  // 3. Deep-Process Confirmed Style & Target Duration into Quantized Multi-Scene Procedural Video DSL
-  app.post('/api/ai/generate-project', async (req, res) => {
-    try {
-      const {
-        topic,
-        selectedMock,
-        factsSummary = [],
-        aspectRatio = '16:9',
-        discussionSummary = '',
-        targetDurationSec = 30,
-        pacingArc = 'classic-arc',
-      } = req.body as {
-        topic: string;
-        selectedMock: { name: string; themeId: string; visualDirection: string; hookConcept: string; recommendedBpm: number };
-        factsSummary?: string[];
-        aspectRatio?: string;
-        discussionSummary?: string;
-        targetDurationSec?: number;
-        pacingArc?: PacingArc;
-      };
-
-      const safeDur = clampTargetDurationSec(targetDurationSec);
-      const tolSec = getDurationToleranceSec(safeDur);
-      const sceneCount = recommendSceneCountForDuration(safeDur, pacingArc);
-      const avgSceneSec = Number((safeDur / sceneCount).toFixed(1));
-      const arcInstruction =
-        pacingArc === 'steady-deep'
-          ? '稳态深挖：各镜时长相对从容均匀，中段充分展开几何隐喻与公式推导。'
-          : pacingArc === 'fast-kinetic'
-            ? '高频卡点：多镜切换犀利紧凑，中后段使用 accelerando 与较高的 tempoScale (1.1~1.3)。'
-            : '起承转合：hook 稳健定锚 (tempoScale 0.85~0.95) -> analogy 推进 -> core 渐快/高潮爆发 -> 倒数第二镜可用 hush 停顿留白 -> outro 用 sunrise-major 破晓大调收束。';
-
-      const ai = getAiClient();
-      const response = await generateContentWithRetry(ai, {
-        model: MODEL_NAME,
-        contents: `选题：${topic}
-目标总时长：${safeDur} 秒（允许范围 ${safeDur - tolSec}s ~ ${safeDur + tolSec}s）
-规划分镜数：精确生成 ${sceneCount} 镜（平均每镜约 ${avgSceneSec} 秒）
-叙事节奏弧线：${pacingArc}（${arcInstruction}）
-已确认风格：${selectedMock.name} (themeId: ${selectedMock.themeId}, BPM: ${selectedMock.recommendedBpm})
-视觉方向：${selectedMock.visualDirection}
-开场创意：${selectedMock.hookConcept}
-讨论上下文：${discussionSummary}
-已核实事实：${factsSummary.join('；')}
-目标画面比例：${aspectRatio}`,
-        config: {
-          thinkingConfig: { thinkingLevel: ThinkingLevel.MEDIUM },
-          systemInstruction: skillRegistry.composeSystemPrompt(
-            'generate-project',
-            `你是 VIBE 知识大赏总编导兼程序化视觉工程师。请严格遵循三步工作流生成【${sceneCount} 镜、总时长约 ${safeDur} 秒（±${tolSec}s）的无旁白纪录片级卡点视频工程】：
-Step 1（叙事骨架）：规划连续的 ${sceneCount} 个镜头（以 hook 开篇、多个 analogy 与 core 递进演化、outro 收束），每镜标注合理的 durationSec（约 ${Math.max(3.5, avgSceneSec - 1.5)} ~ ${Math.min(22, avgSceneSec + 2.5)} 秒，总和接近 ${safeDur} 秒）。
-Step 2（据画定乐定拍）：按 ${arcInstruction} 为各镜设置 \`tempoScale\`（0.82~1.32）与声学模式 \`audioMode\`（\`normal\` / \`accelerando\` / \`hush\` / \`sunrise-major\`），后端音乐引擎将依据这些标点生成多乐器弦乐+空灵无字人声配乐与节拍表。
-Step 3（视觉蓝图落地）：每一镜都必须编写专属定制、互不雷同的 \`drawCode\`（3D 线框/天体轨/粒子/波函数/双螺旋/柱廊随 v.p 渐进生长）；设置连贯递增的 \`hudMetricLabel\` 与 \`hudMetricStart\` -> \`hudMetricEnd\`；配置 \`camera\` 持续推拉运镜。
-文案规范：headline <= 14字，subline <= 22字，提供 \`highlightKeyword\` 和真实 \`footnote\`。
-${DRAW_CODE_GUIDE}`
-          ),
-          responseMimeType: 'application/json',
-          responseSchema: {
-            type: Type.OBJECT,
-            properties: {
-              title: { type: Type.STRING },
-              bpm: { type: Type.INTEGER },
-              factsSummary: { type: Type.ARRAY, items: { type: Type.STRING } },
-              scenes: { type: Type.ARRAY, items: sceneSchema },
-            },
-            required: ['title', 'bpm', 'factsSummary', 'scenes'],
-          },
-        },
-      });
-
-      const parsed = JSON.parse((response.text ?? '{}').trim()) as {
-        title?: string;
-        bpm?: number;
-        factsSummary?: string[];
-        scenes?: VibeScene[];
-      };
-      const effectiveBpm = Number(parsed.bpm) || selectedMock.recommendedBpm || 110;
-      const quantizedScenes = Array.isArray(parsed.scenes)
-        ? quantizeScenesToBeatMap(parsed.scenes, effectiveBpm, {
-            targetDurationSec: safeDur,
-            toleranceSec: tolSec,
-          })
-        : [];
-      res.json({
-        ...parsed,
-        bpm: effectiveBpm,
-        targetDurationSec: safeDur,
-        pacingArc,
-        scenes: quantizedScenes,
-      });
-    } catch (err) {
-      handleApiError(res, err, '深加工生成完整视频工程失败');
-    }
-  });
-
-  // 4. Fast Incremental Single-Scene Patch (@Scene Feedback)
+  // 4. Fast Incremental Single-Scene Patch (with dynamic Next-Action Chips)
   app.post('/api/ai/patch-scene', async (req, res) => {
     try {
-      const { topic, themeId, scene, feedback } = req.body as {
+      const { topic, themeId, scene, feedback, visualMetaphor = '' } = req.body as {
         topic: string;
         themeId: string;
-        scene: Record<string, unknown>;
+        scene: VibeScene;
         feedback: string;
+        visualMetaphor?: string;
       };
 
       if (!feedback || !scene) {
@@ -465,37 +465,205 @@ ${DRAW_CODE_GUIDE}`
         return;
       }
 
-      const ai = getAiClient();
+      const ai = createGeminiClient();
+      const tier = CREATIVE_MODEL_TIERS.scene_patch;
       const response = await generateContentWithRetry(ai, {
-        model: MODEL_NAME,
-        contents: `项目主题：${topic}（风格：${themeId}）
-当前选中分镜 JSON：
+        model: tier.model,
+        contents: `项目主题：${topic}（主题色板：${themeId}）
+${visualMetaphor ? `全片统一主视觉隐喻：${visualMetaphor}\n` : ''}当前选中分镜 JSON：
 ${JSON.stringify(scene)}
 
-创作者二次修改意见：${feedback}`,
+创作者修改指令：${feedback}`,
         config: {
-          thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+          thinkingConfig: { thinkingLevel: tier.thinkingLevel },
           systemInstruction: skillRegistry.composeSystemPrompt(
             'patch-scene',
-            `你是高效率局部改稿助手。请【仅修改这一个分镜】，严格保留其 id，根据创作者意见精准升级文案、eraLabel、camera、tempoScale/audioMode 或重写其 \`drawCode\` 绘图逻辑。
-${DRAW_CODE_GUIDE}`
+            `你是精准的单镜精修引擎。请【仅修改这一个分镜】，严格保留其 id，根据创作者意见升级其文案、节奏，并重写精美的开放世界分层 SVG（\`svgCode\`）与和谐的动态叠层代码（\`drawCode\`），确保画面精致度与文案具象强匹配。
+回复 \`assistantNote\` 用 1~2 句清晰说明你改了什么，并给出 2~3 个顺理成章的下一步精修建议 \`nextActions\`。
+${BESPOKE_SVG_ART_GUIDE}
+${BESPOKE_DRAW_CODE_GUIDE}
+${PROCEDURAL_DRAW_GUIDE}`
           ),
           responseMimeType: 'application/json',
           responseSchema: {
             type: Type.OBJECT,
             properties: {
-              assistantNote: { type: Type.STRING, description: 'Short confirmation of what changed' },
-              updatedScene: sceneSchema,
+              assistantNote: { type: Type.STRING, description: 'Short Chinese summary of changes made' },
+              updatedScene: {
+                ...SCENE_SCHEMA,
+                properties: {
+                  ...SCENE_SCHEMA.properties,
+                  svgCode: {
+                    type: Type.STRING,
+                    description:
+                      'Rich layered transparent-background SVG artwork (<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 640">...</svg>)',
+                  },
+                },
+              },
+              nextActions: NEXT_ACTION_SCHEMA,
             },
-            required: ['assistantNote', 'updatedScene'],
+            required: ['assistantNote', 'updatedScene', 'nextActions'],
           },
         },
       });
 
-      const parsed = JSON.parse((response.text ?? '{}').trim());
-      res.json(parsed);
+      const parsed = parseJsonLenient<{
+        assistantNote?: string;
+        updatedScene?: VibeScene;
+        nextActions?: NextActionChip[];
+      }>(response.text, {});
+
+      if (!parsed.updatedScene) {
+        res.status(502).json({ error: 'AI 未返回有效分镜修改结果，请重试' });
+        return;
+      }
+
+      const candidateCode = parsed.updatedScene.drawCode?.trim() || '';
+      const dryRun = candidateCode
+        ? validateAndDryRunDrawCode(candidateCode, { isLight: themeId === 'editorial-paper' })
+        : { ok: false, error: null, drawCalls: 0 };
+
+      const candidateSvg = parsed.updatedScene.svgCode?.trim() || '';
+      const svgCheck = candidateSvg ? sanitizeAndValidateSvg(candidateSvg) : { valid: false, sanitizedSvg: '' };
+
+      res.json({
+        assistantNote: parsed.assistantNote?.trim() || '已完成当前分镜的视觉与文案更新。',
+        updatedScene: {
+          ...scene,
+          ...parsed.updatedScene,
+          id: scene.id,
+          svgCode: svgCheck.valid ? svgCheck.sanitizedSvg : scene.svgCode || '',
+          drawCode: dryRun.ok ? candidateCode : scene.drawCode || '',
+          backdropImageUrl: scene.backdropImageUrl,
+          voiceoverAudioBase64: scene.voiceoverAudioBase64,
+          voiceoverDurationSec: scene.voiceoverDurationSec,
+          voiceoverText: scene.voiceoverText,
+          visualProps: parsed.updatedScene.visualProps ?? scene.visualProps ?? {},
+        },
+        nextActions: normalizeNextActions(parsed.nextActions, [
+          {
+            id: 'patch-more',
+            label: '再强化图形动感',
+            prompt: '让这一镜的动态轨迹层次更丰富、镜头推拉感更明显',
+            intent: 'edit_scene',
+          },
+          {
+            id: 'patch-pub',
+            label: '生成发布标题包',
+            prompt: '生成发布标题与封面文案',
+            intent: 'export_publish',
+          },
+        ]),
+      });
     } catch (err) {
       handleApiError(res, err, '局部修改分镜失败');
+    }
+  });
+
+  // 4B. On-Demand Bespoke AI Multi-Track Music Score Composition (Free Tier)
+  app.post('/api/ai/compose-score', async (req, res) => {
+    try {
+      const { topic, title, audioMood = '', bpm = 100, scenes = [], variationHint = '' } = req.body as {
+        topic: string;
+        title?: string;
+        audioMood?: string;
+        bpm?: number;
+        scenes: VibeScene[];
+        variationHint?: string;
+      };
+
+      if (!topic || !Array.isArray(scenes) || scenes.length === 0) {
+        res.status(400).json({ error: '缺少脚本分镜信息，无法谱曲' });
+        return;
+      }
+
+      const ai = createGeminiClient();
+      const score = await composeCustomMusicScore({
+        ai,
+        topic,
+        title: title || topic,
+        audioMood: audioMood || '跟随分镜情绪起伏原创编曲',
+        targetBpm: Number(bpm) || 100,
+        scenes,
+        variationHint: variationHint.trim() || '换一种截然不同的调式、主奏乐器与旋律动机重新创作',
+      });
+
+      if (!score) {
+        res.status(502).json({ error: '原创乐谱生成未返回有效内容，请重试' });
+        return;
+      }
+
+      res.json({ score });
+    } catch (err) {
+      handleApiError(res, err, '原创配乐生成失败，请稍后重试');
+    }
+  });
+
+  // 4C. Upgrade #1: Real Multimodal Vision-in-the-Loop Screenshot Critique & Auto-Rewrite (Free Tier)
+  app.post('/api/ai/vision-audit', async (req, res) => {
+    try {
+      const {
+        topic,
+        visualWorld = 'physical-matter',
+        aspectRatio = '9:16',
+        isLight = false,
+        frames = [],
+      } = req.body as {
+        topic: string;
+        visualWorld?: 'cosmic-3d' | 'physical-matter' | 'editorial-humanist';
+        aspectRatio?: AspectRatio;
+        isLight?: boolean;
+        frames: VisionAuditFrameInput[];
+      };
+
+      if (!topic || !Array.isArray(frames) || frames.length === 0) {
+        res.status(400).json({ error: '缺少渲染截图帧，无法进行看图审片' });
+        return;
+      }
+
+      const ai = createGeminiClient();
+      const result = await runVisionInTheLoopAudit({
+        ai,
+        topic,
+        visualWorld,
+        aspectRatio,
+        isLight: Boolean(isLight),
+        frames,
+      });
+
+      res.json(result);
+    } catch (err) {
+      handleApiError(res, err, '多模态看图审片失败，请稍后重试');
+    }
+  });
+
+  // 4D. Upgrade #4: Real AI Documentary Voiceover Synthesis (Free Tier Gemini 3.8 TTS)
+  app.post('/api/ai/generate-voiceover', async (req, res) => {
+    try {
+      const { scenes = [], voiceName = 'Kore', toneStyle = '' } = req.body as {
+        scenes: VoiceoverSceneInput[];
+        voiceName?: string;
+        toneStyle?: string;
+      };
+
+      if (!Array.isArray(scenes) || scenes.length === 0) {
+        res.status(400).json({ error: '缺少分镜台词，无法生成 AI 旁白' });
+        return;
+      }
+
+      const result = await generateProjectVoiceoverClips({
+        scenes,
+        voiceName,
+      });
+
+      if (result.clips.length === 0) {
+        res.status(502).json({ error: 'AI 旁白配音生成未返回有效音频，请稍后重试' });
+        return;
+      }
+
+      res.json(result);
+    } catch (err) {
+      handleApiError(res, err, 'AI 旁白配音生成失败，请稍后重试');
     }
   });
 
@@ -506,17 +674,18 @@ ${DRAW_CODE_GUIDE}`
         project: { title: string; topic: string; scenes: Array<{ headline: string; subline: string }> };
       };
 
-      const ai = getAiClient();
+      const ai = createGeminiClient();
+      const tier = CREATIVE_MODEL_TIERS.publish_pack;
       const summary = project.scenes.map((s, i) => `${i + 1}. ${s.headline} (${s.subline})`).join('\n');
 
       const response = await generateContentWithRetry(ai, {
-        model: MODEL_NAME,
+        model: tier.model,
         contents: `视频标题：${project.title}\n主题：${project.topic}\n分镜梗概：\n${summary}`,
         config: {
-          thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+          thinkingConfig: { thinkingLevel: tier.thinkingLevel },
           systemInstruction: skillRegistry.composeSystemPrompt(
             'publish-pack',
-            '为抖音、B站、小红书生成高点击率的“VIBE知识大赏”发布文案物料包。'
+            '为抖音、B站、小红书生成克制高级、高点击率的视频发布物料包（3个差异化标题、封面主副文案、话题标签与置顶引导评论）。不要用夸张低质震惊体。'
           ),
           responseMimeType: 'application/json',
           responseSchema: {
@@ -533,7 +702,7 @@ ${DRAW_CODE_GUIDE}`
         },
       });
 
-      const parsed = JSON.parse((response.text ?? '{}').trim());
+      const parsed = parseJsonLenient(response.text, {});
       res.json(parsed);
     } catch (err) {
       handleApiError(res, err, '生成发布物料包失败');

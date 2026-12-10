@@ -2,6 +2,7 @@ import { Muxer, ArrayBufferTarget } from 'mp4-muxer';
 import { renderOfflineAudioTrack } from './audio';
 import { getResolutionDimensions, getTotalDuration } from './layout';
 import { renderProjectFrame } from './renderer';
+import { preloadProjectMedia } from './svgLayer';
 import type { ExportOptions, VibeProject } from '../types/vibe';
 
 export interface ExportProgress {
@@ -119,7 +120,8 @@ async function exportViaWebCodecsMp4(
   onProgress: (p: ExportProgress) => void,
   signal?: AbortSignal
 ): Promise<ExportResult> {
-  onProgress({ phase: 'preparing', percent: 4, message: '初始化 MP4 编码管线...' });
+  onProgress({ phase: 'preparing', percent: 4, message: '预加载高清矢量画稿与 MP4 编码管线...' });
+  await preloadProjectMedia(project);
 
   const sampleRate = 48000;
   let audioBuffer: AudioBuffer | null = null;
@@ -293,7 +295,8 @@ async function exportViaMediaRecorderWebm(
   onProgress: (p: ExportProgress) => void,
   signal?: AbortSignal
 ): Promise<ExportResult> {
-  onProgress({ phase: 'preparing', percent: 5, message: '启动兼容模式 (WebM) 录制导出...' });
+  onProgress({ phase: 'preparing', percent: 5, message: '预加载画面资产并启动 WebM 录制导出...' });
+  await preloadProjectMedia(project);
 
   const canvas = document.createElement('canvas');
   canvas.width = width;

@@ -29,8 +29,8 @@ export interface GenerateContentClient {
   };
 }
 
-const DEFAULT_RETRY_DELAYS_MS = [700, 1600];
-export const DEFAULT_FALLBACK_MODEL = 'gemini-3.1-flash-lite';
+const DEFAULT_RETRY_DELAYS_MS = [800, 1500, 2500, 4000, 5500];
+export const DEFAULT_FALLBACK_MODEL = 'gemini-3.5-flash-lite';
 
 function defaultSleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
@@ -138,6 +138,21 @@ export function formatGeminiApiError(err: unknown, fallbackMsg: string): Formatt
     };
   }
 
+  const isCreditsDepleted =
+    code === 402 ||
+    lower.includes('prepayment credits') ||
+    lower.includes('credits are depleted') ||
+    lower.includes('billing#prepay');
+
+  if (isCreditsDepleted) {
+    return {
+      status: 402,
+      message:
+        '当前 AI Studio 项目的预付额度已用尽（402）。请前往 AI Studio (https://ai.studio/projects) 检查账单与额度，或在 Settings > Secrets 面板切换可用 API Key 后重试。',
+      retryable: false,
+    };
+  }
+
   const isRateLimit =
     code === 429 ||
     lower.includes('resource_exhausted') ||
@@ -198,7 +213,11 @@ export async function generateContentWithRetry(
 ): Promise<GenerateContentResponse> {
   const retryDelays = options.retryDelaysMs ?? DEFAULT_RETRY_DELAYS_MS;
   const fallbackModel =
-    options.fallbackModel === undefined ? DEFAULT_FALLBACK_MODEL : options.fallbackModel;
+    options.fallbackModel === undefined
+      ? params.model === DEFAULT_FALLBACK_MODEL
+        ? 'gemini-4-hydrogen'
+        : DEFAULT_FALLBACK_MODEL
+      : options.fallbackModel;
   const sleep = options.sleep ?? defaultSleep;
   const jitterRandom = options.jitterRandom ?? Math.random;
 

@@ -1,6 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { compileSceneScript, createVibeHelpers, hexToRgba } from './sandbox';
+import {
+  compileSceneScript,
+  createVibeHelpers,
+  hexToRgba,
+  validateAndDryRunDrawCode,
+} from './sandbox';
 import { STYLE_THEMES } from './presets';
 
 test('compileSceneScript compiles valid procedural drawing script and caches cleanly', () => {
@@ -68,4 +73,27 @@ test('drawPath accepts both [x, y] tuples and {x, y} point objects without throw
   assert.equal(strokes.length, 3);
   assert.deepEqual(strokes[0], [10, 20]);
 });
+
+test('validateAndDryRunDrawCode passes concrete story drawCode and rejects crashes/stubs', () => {
+  const storyCode = `
+    const e = v.ease(v.p);
+    v.drawGlowCurve([[v.w*0.15, v.cy+40], [v.cx, v.cy-40], [v.w*0.85, v.cy-10]], e, v.accent, 2.5);
+    v.drawSilhouette('toddler', v.w*0.2, v.cy+10, v.u*0.09, v.ink, e);
+    v.drawPillTag('1岁 · 蹒跚学步', v.w*0.2, v.cy-55, v.secondary, e);
+    v.drawSilhouette('elder', v.w*0.8, v.cy-25, v.u*0.09, v.accent, e);
+    v.drawPillTag('坦然面对岁月', v.w*0.8, v.cy-85, v.accent, e);
+  `;
+  const okRes = validateAndDryRunDrawCode(storyCode, { isLight: true, isPortrait: true });
+  assert.equal(okRes.ok, true);
+  assert.ok(okRes.drawCalls >= 10);
+
+  const crashRes = validateAndDryRunDrawCode('unknownVar.foo();');
+  assert.equal(crashRes.ok, false);
+  assert.ok(crashRes.error);
+
+  const stubRes = validateAndDryRunDrawCode('const a = 1 + 1;');
+  assert.equal(stubRes.ok, false);
+  assert.ok(stubRes.error && stubRes.error.includes('too few draw calls'));
+});
+
 
