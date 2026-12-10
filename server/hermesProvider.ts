@@ -313,6 +313,14 @@ function checkRule(value: unknown, rule: SchemaRule, path: string): void {
   }
   for (const [key, child] of Object.entries(rule.props)) {
     if (!(key in record)) continue;
+    // P2-2: Coerce scalar number/boolean values to string when schema expects STRING
+    // (e.g. secondaryLabel: 58 -> "58") instead of burning a full retry roundtrip.
+    if (
+      child.type === 'STRING' &&
+      (typeof record[key] === 'number' || typeof record[key] === 'boolean')
+    ) {
+      record[key] = String(record[key]);
+    }
     if (child.isArray && !Array.isArray(record[key])) {
       throw new Error(`模型返回的 ${path}.${key} 应为数组。`);
     }

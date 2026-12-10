@@ -89,11 +89,9 @@ async function runAsyncCreativeJob<TResult>(
   }
 
   const jobId = String(startJson.jobId);
-  // Measured on a real 45s / 14-scene build: 10.0 minutes end to end
-  // (script 40s + 14 drawings 130s + score 35s + 14 SVG overlays 127s +
-  // critic 46s + 4-scene redraw 76s). The old 5-minute cap reported a finished
-  // job as "生成耗时过长". Keep this above the measured p100, not near it.
-  const maxPollMs = 15 * 60 * 1000;
+  // P2-1: Server owns liveness authority (3m stale detection + 25m hard ceiling);
+  // frontend follows server status and keeps a safety ceiling slightly above server's 25m cap.
+  const maxPollMs = 26 * 60 * 1000;
   const startedAt = Date.now();
   let consecutiveErrors = 0;
 
@@ -115,7 +113,7 @@ async function runAsyncCreativeJob<TResult>(
 
       consecutiveErrors = 0;
       const data = (await pollResp.json()) as {
-        status: 'running' | 'done' | 'error';
+        status: 'running' | 'done' | 'error' | 'stale';
         signals?: PipelineSignalEvent[];
         result?: TResult;
         error?: string;
@@ -132,8 +130,8 @@ async function runAsyncCreativeJob<TResult>(
         return data.result;
       }
 
-      if (data.status === 'error') {
-        throw new Error(data.error || '生成过程中发生异常，请重试');
+      if (data.status === 'error' || data.status === 'stale') {
+        throw new Error(data.error || '生成过程中发生异常或长时间无响应，请重试');
       }
     } catch (err) {
       // Re-throw terminal errors immediately; tolerate transient network blips
