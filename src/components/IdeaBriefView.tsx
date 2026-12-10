@@ -91,7 +91,7 @@ export function IdeaBriefView({
   onOpenExistingStudio,
 }: IdeaBriefViewProps) {
   const bgmInputRef = useRef<HTMLInputElement | null>(null);
-  const [inspirations, setInspirations] = useState<TopicIdea[]>(() => STARTER_TOPICS);
+  const [inspirations, setInspirations] = useState<TopicIdea[]>(() => STARTER_TOPICS.slice(0, 4));
   const [isRefreshingIdeas, setIsRefreshingIdeas] = useState(false);
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -118,10 +118,11 @@ export function IdeaBriefView({
       throw new Error('empty');
     } catch {
       // Graceful local shuffle fallback if network/LLM is busy
-      const candidates = FALLBACK_INSPIRATION_POOL.filter(
+      const combinedPool = [...STARTER_TOPICS, ...FALLBACK_INSPIRATION_POOL];
+      const candidates = combinedPool.filter(
         (item) => !currentLabels.includes(item.label)
       );
-      const pool = candidates.length >= 4 ? candidates : FALLBACK_INSPIRATION_POOL;
+      const pool = candidates.length >= 4 ? candidates : combinedPool;
       const shuffled = [...pool].sort(() => Math.random() - 0.5).slice(0, 4);
       setInspirations(shuffled);
     } finally {
@@ -163,7 +164,7 @@ export function IdeaBriefView({
                   onStartPlan();
                 }
               }}
-              placeholder="例如：为什么 0.002 克的雪花能压垮高压线？或者贴入一段你想视觉化的观点..."
+              placeholder="例如：为什么飞机窗户都是圆角？或者贴入一段你想视觉化的观点..."
               className="w-full resize-none rounded-xl bg-[#0B0E16] border border-white/10 px-4 py-3 text-[15px] text-slate-100 placeholder:text-slate-500 leading-relaxed focus:outline-none focus:border-amber-400/70 transition-colors"
             />
 

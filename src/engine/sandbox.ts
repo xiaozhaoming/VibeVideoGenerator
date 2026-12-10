@@ -840,6 +840,20 @@ export function validateAndDryRunDrawCode(
     return { ok: false, error: compiled.error || 'Compilation failed', drawCalls: 0 };
   }
 
+  const isPortrait = options?.isPortrait ?? true;
+  const w = isPortrait ? 720 : 1280;
+  const h = isPortrait ? 1280 : 720;
+  const canvasArea = w * h;
+  let opaqueBackdropError: string | null = null;
+  const isTransparentStyle = (style: unknown): boolean => {
+    if (typeof style !== 'string') return false;
+    const s = style.trim().toLowerCase();
+    if (s === 'transparent' || s === 'none') return true;
+    const rgbaMatch = s.match(/rgba\([^,]+,[^,]+,[^,]+,\s*([0-9.]+)\s*\)/);
+    if (rgbaMatch && Number(rgbaMatch[1]) < 0.45) return true;
+    return false;
+  };
+
   let drawCalls = 0;
   const noopGrad = { addColorStop: () => {} };
   const mockCtx = {
@@ -874,7 +888,15 @@ export function validateAndDryRunDrawCode(
     rect: () => { drawCalls += 1; },
     stroke: () => { drawCalls += 1; },
     fill: () => { drawCalls += 1; },
-    fillRect: () => { drawCalls += 1; },
+    fillRect: (_x: number, _y: number, rw: number, rh: number) => {
+      drawCalls += 1;
+      const area = Math.abs((Number(rw) || 0) * (Number(rh) || 0));
+      const alpha = Number(mockCtx.globalAlpha);
+      if (area >= canvasArea * 0.42 && alpha >= 0.45 && !isTransparentStyle(mockCtx.fillStyle)) {
+        opaqueBackdropError =
+          'drawCode 禁止绘制大面积不透明 fillRect（会遮盖底层 SVG 原画与摄影棚光影）';
+      }
+    },
     strokeRect: () => { drawCalls += 1; },
     clearRect: () => {},
     fillText: () => { drawCalls += 2; },
@@ -884,9 +906,6 @@ export function validateAndDryRunDrawCode(
     createRadialGradient: () => noopGrad,
   } as unknown as CanvasRenderingContext2D;
 
-  const isPortrait = options?.isPortrait ?? true;
-  const w = isPortrait ? 720 : 1280;
-  const h = isPortrait ? 1280 : 720;
   const mockTheme: StyleTheme = {
     id: options?.isLight ? 'editorial-paper' : 'obsidian-gold',
     name: 'Mock',
@@ -921,6 +940,13 @@ export function validateAndDryRunDrawCode(
       return {
         ok: false,
         error: err instanceof Error ? err.message : 'Runtime error in drawCode',
+        drawCalls,
+      };
+    }
+    if (opaqueBackdropError) {
+      return {
+        ok: false,
+        error: opaqueBackdropError,
         drawCalls,
       };
     }

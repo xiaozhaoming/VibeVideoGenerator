@@ -7,7 +7,7 @@ import { Type } from '@google/genai';
 import { SkillRegistry, type SkillTarget } from './server/skillRegistry.js';
 import { formatGeminiApiError, generateContentWithRetry } from './server/geminiResilience.js';
 import { CREATIVE_MODEL_TIERS, createGeminiClient } from './server/creativeModels.js';
-import { CreativeJobStore } from './server/creativeJobs.js';
+import { CreativeJobStore, JobConcurrencyError } from './server/creativeJobs.js';
 import {
   BESPOKE_DRAW_CODE_GUIDE,
   BESPOKE_SVG_ART_GUIDE,
@@ -150,7 +150,16 @@ async function startServer() {
       return;
     }
 
-    const job = jobStore.createJob('plan');
+    let job;
+    try {
+      job = jobStore.createJob('plan');
+    } catch (err) {
+      if (err instanceof JobConcurrencyError) {
+        res.status(409).json({ error: err.message, activeJobId: err.activeJobId });
+        return;
+      }
+      throw err;
+    }
     res.json({ jobId: job.id });
 
     void (async () => {
@@ -201,7 +210,16 @@ async function startServer() {
       return;
     }
 
-    const job = jobStore.createJob('build');
+    let job;
+    try {
+      job = jobStore.createJob('build');
+    } catch (err) {
+      if (err instanceof JobConcurrencyError) {
+        res.status(409).json({ error: err.message, activeJobId: err.activeJobId });
+        return;
+      }
+      throw err;
+    }
     res.json({ jobId: job.id });
 
     void (async () => {
@@ -242,7 +260,7 @@ async function startServer() {
       elapsedMs: Date.now() - job.createdAt,
       signals: job.signals,
       result: job.status === 'done' ? job.result : undefined,
-      error: job.status === 'error' ? job.error : undefined,
+      error: job.status === 'error' || job.status === 'stale' ? job.error : undefined,
       retryable: job.retryable,
     });
   });

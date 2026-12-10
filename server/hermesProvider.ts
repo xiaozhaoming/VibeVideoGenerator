@@ -280,7 +280,11 @@ function checkRule(value: unknown, rule: SchemaRule, path: string): void {
       throw new Error(`模型返回的 ${path} 应为对象。`);
     }
   } else if (rule.type === 'STRING' && typeof value !== 'string') {
-    throw new Error(`模型返回的 ${path} 应为字符串。`);
+    if (typeof value === 'number' || typeof value === 'boolean') {
+      // Tolerated here; parent container coerces primitive to string before calling checkRule
+    } else {
+      throw new Error(`模型返回的 ${path} 应为字符串。`);
+    }
   } else if (rule.type === 'NUMBER' && !Number.isFinite(Number(value))) {
     throw new Error(`模型返回的 ${path} 应为数字。`);
   } else if (rule.type === 'INTEGER' && !Number.isInteger(Number(value))) {
@@ -299,7 +303,15 @@ function checkRule(value: unknown, rule: SchemaRule, path: string): void {
       throw new Error(`${path} 最多允许 ${rule.maxItems} 项，实际返回 ${value.length} 项。`);
     }
     if (rule.items) {
-      value.forEach((item, i) => checkRule(item, rule.items!, `${path}[${i}]`));
+      value.forEach((item, i) => {
+        if (
+          rule.items!.type === 'STRING' &&
+          (typeof item === 'number' || typeof item === 'boolean')
+        ) {
+          value[i] = String(item);
+        }
+        checkRule(value[i], rule.items!, `${path}[${i}]`);
+      });
     }
     return;
   }
@@ -313,6 +325,13 @@ function checkRule(value: unknown, rule: SchemaRule, path: string): void {
   }
   for (const [key, child] of Object.entries(rule.props)) {
     if (!(key in record)) continue;
+    // P2-2: Coerce bare number/boolean to string for STRING fields (e.g. secondaryLabel: 58 -> "58")
+    if (
+      child.type === 'STRING' &&
+      (typeof record[key] === 'number' || typeof record[key] === 'boolean')
+    ) {
+      record[key] = String(record[key]);
+    }
     if (child.isArray && !Array.isArray(record[key])) {
       throw new Error(`模型返回的 ${path}.${key} 应为数组。`);
     }

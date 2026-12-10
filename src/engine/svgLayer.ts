@@ -403,9 +403,9 @@ export function renderSvgArtworkLayer(
   // - Entrance: fast-start, slow-settle (easeOutExpo)
   // - Exit: slow-start, rapid whip-out acceleration (easeInCubic)
   const isHardCut = visualEvent === 'snap' || visualEvent === 'accelerate';
-  const enterDur = isHardCut ? 0.16 : 0.34;
+  const enterDur = isHardCut ? 0.12 : 0.18;
   const enter = easeOutExpo(clamp01(state.localTime / enterDur));
-  const exitRaw = p > 0.87 ? clamp01((p - 0.87) / 0.13) : 0;
+  const exitRaw = p > 0.94 ? clamp01((p - 0.94) / 0.06) : 0;
   const exitWhip = exitRaw * exitRaw * exitRaw; // easeInCubic: slow start -> rapid accelerate out
   const exitAlpha = 1 - exitWhip;
   const alpha = isHardCut ? clamp01(enter * exitAlpha) : clamp01(enter * exitAlpha * state.sceneAlpha);
@@ -413,10 +413,10 @@ export function renderSvgArtworkLayer(
 
   const isPortrait = h > w * 1.1;
   const isSplitLeft = layoutMode === 'split-left' && !isPortrait;
-  // Strictly isolated visual stage: right half on split-left landscape, upper stage otherwise
-  const stageTop = isSplitLeft ? h * 0.08 : h * (isPortrait ? 0.075 : 0.05);
-  const stageBottom = isSplitLeft ? h * 0.84 : h * (isPortrait ? 0.59 : 0.61);
-  const clipLimitY = isSplitLeft ? h * 0.88 : h * (isPortrait ? 0.625 : 0.64);
+  // Strictly isolated visual stage: right half on split-left landscape, restored 0.66 bottom otherwise (P0-3)
+  const stageTop = isSplitLeft ? h * 0.08 : h * (isPortrait ? 0.085 : 0.055);
+  const stageBottom = isSplitLeft ? h * 0.84 : h * 0.66;
+  const clipLimitY = isSplitLeft ? h * 0.88 : h * 0.68;
   const stageH = stageBottom - stageTop;
   const stageW = isSplitLeft ? w * 0.5 : w * (isPortrait ? 0.88 : 0.78);
 

@@ -121,7 +121,7 @@ export function quantizeScenesToBeatMap(
 
   const targetSec =
     options?.targetDurationSec !== undefined
-      ? clampTargetDurationSec(options.targetDurationSec)
+      ? Math.max(6, Math.min(MAX_TARGET_DURATION_SEC, Math.round(Number(options.targetDurationSec) || 60)))
       : undefined;
   const toleranceSec =
     options?.toleranceSec ??
@@ -137,7 +137,7 @@ export function quantizeScenesToBeatMap(
   });
 
   if (targetSec !== undefined) {
-    const minTotal = Math.max(15, targetSec - toleranceSec);
+    const minTotal = Math.max(4, targetSec - toleranceSec);
     const maxTotal = targetSec + toleranceSec;
 
     const currentTotal = () => sceneBars.reduce((sum, item) => sum + item.bars * item.barDur, 0);

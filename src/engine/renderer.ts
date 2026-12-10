@@ -796,7 +796,7 @@ function renderBespokeSceneCode(
     w,
     h,
     cx: isSplitLeft ? w * 0.69 : w * 0.5,
-    cy: isSplitLeft ? h * 0.45 : h * 0.36,
+    cy: isSplitLeft ? h * 0.45 : h * 0.40,
     u: isSplitLeft ? Math.min(w * 0.56, h * 0.78) : unit * 0.84,
     t: state.localTime,
     p: state.sceneProgress,
@@ -807,15 +807,12 @@ function renderBespokeSceneCode(
   });
 
   ctx.save();
-  // Hard-clip bespoke drawCode above the lower-third subtitle zone (or right half for split-left)
-  const drawClipY = h * (isSplitLeft ? 0.90 : isPortrait ? 0.63 : 0.645);
-  ctx.beginPath();
+  // P0-3: Unclip bespoke drawCode full-height for cohesive atmosphere (keep right-half clip only for split-left)
   if (isSplitLeft) {
-    ctx.rect(w * 0.41, 0, w * 0.59, drawClipY);
-  } else {
-    ctx.rect(0, 0, w, drawClipY);
+    ctx.beginPath();
+    ctx.rect(w * 0.41, 0, w * 0.59, h * 0.90);
+    ctx.clip();
   }
-  ctx.clip();
   ctx.globalAlpha = state.sceneAlpha;
   try {
     compiledFn(ctx, helpers);
