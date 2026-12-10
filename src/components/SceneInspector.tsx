@@ -135,59 +135,98 @@ export function SceneInspector({
 
       {tab === 'edit' ? (
         <div className="flex-1 overflow-y-auto p-4 space-y-5">
-          {/* Global Theme & BPM */}
-          <div className="space-y-3 pb-4 border-b border-white/10">
-            <div className="text-xs font-semibold text-slate-300">{seatDrivenMode ? '配乐' : '全局视觉主题与节奏'}</div>
-            {!seatDrivenMode && (
-            <div>
-              <label htmlFor="global-theme-select" className="block text-[11px] text-slate-400 mb-1">
-                视觉风格预设
-              </label>
-              <select
-                id="global-theme-select"
-                value={project.themeId}
-                onChange={(e) => onChangeTheme(e.target.value as StyleThemeId)}
-                className="w-full rounded-lg bg-[#151A24] border border-white/10 px-2.5 py-1.5 text-xs text-slate-100 focus:outline-none focus:border-amber-400"
-              >
-                {Object.values(STYLE_THEMES).map((t) => (
-                  <option key={t.id} value={t.id}>
-                    {t.name}
-                  </option>
-                ))}
-              </select>
-            </div>
-            )}
-
-            {!seatDrivenMode && (
-            <div>
-              <div className="flex items-center justify-between text-[11px] text-slate-400 mb-1">
-                <label htmlFor="global-bpm-range">卡点节奏速度</label>
-                <span className="font-mono-tabular text-slate-200">{project.bpm} BPM</span>
+          {project.creativeProjectV3 ? (
+            <div className="space-y-3 pb-4 border-b border-white/10">
+              <div className="text-xs font-semibold text-slate-300">本次创作规格</div>
+              <div className="rounded-lg bg-[#151A24] border border-white/10 p-3 space-y-1.5">
+                <div className="text-[11px] font-medium text-slate-300">视觉表达</div>
+                <div className="text-xs text-slate-100">
+                  {project.creativeProjectV3.visualSpec.masterSystem.intent || '按本次内容形成的视觉表达'}
+                </div>
+                <div className="text-[10px] text-slate-500 break-all">
+                  Grammar · {project.creativeProjectV3.visualSpec.masterSystem.grammarId}
+                </div>
+                <div className="text-[10px] text-slate-500">
+                  预览保真度 · {project.creativeProjectV3.visualSpec.previewFidelity}
+                </div>
+                {project.creativeProjectV3.visualSpec.requiredCapabilities.length > 0 && (
+                  <div className="text-[10px] text-slate-500">
+                    所需能力 · {project.creativeProjectV3.visualSpec.requiredCapabilities.join('、')}
+                  </div>
+                )}
               </div>
-              <input
-                id="global-bpm-range"
-                type="range"
-                min={70}
-                max={145}
-                step={2}
-                value={project.bpm}
-                onChange={(e) => onChangeBpm(Number(e.target.value))}
-                className="w-full accent-amber-500 h-1.5 bg-white/10 rounded-lg cursor-pointer"
+              <div className="rounded-lg bg-[#151A24] border border-white/10 p-3 space-y-1.5">
+                <div className="text-[11px] font-medium text-slate-300">声音设计</div>
+                <div className="text-xs text-slate-100">{project.creativeProjectV3.audioSpec.brief}</div>
+                <div className="text-[10px] text-slate-400">{project.creativeProjectV3.audioSpec.narrativePurpose}</div>
+                <div className="text-[10px] text-slate-500">
+                  {project.creativeProjectV3.audioSpec.arrangement.length > 0
+                    ? `音乐段落 ${project.creativeProjectV3.audioSpec.arrangement.length} 段`
+                    : project.creativeProjectV3.audioSpec.foley.length > 0 || project.creativeProjectV3.audioSpec.cues.length > 0
+                      ? '无配乐 · 有声音 Cue'
+                      : project.creativeProjectV3.audioSpec.voice.strategy !== 'none'
+                        ? '无配乐 · 有人声策略'
+                        : '静默表达'}
+                  {' · '}人声策略：{project.creativeProjectV3.audioSpec.voice.strategy}
+                </div>
+                {project.creativeProjectV3.audioSpec.instrumentation.length > 0 && (
+                  <div className="text-[10px] text-slate-500">
+                    音色/配器 · {project.creativeProjectV3.audioSpec.instrumentation.map(item => `${item.role}: ${item.timbre}`).join('、')}
+                  </div>
+                )}
+              </div>
+              <p className="text-[10px] leading-4 text-slate-500">
+                当前项目使用已确认方向的 VisualSpec / AudioSpec。旧版固定主题、BPM 和配乐预设不会改写这份创作规格。
+              </p>
+            </div>
+          ) : (
+            <div className="space-y-3 pb-4 border-b border-white/10">
+              <div className="text-xs font-semibold text-slate-300">{seatDrivenMode ? '配乐' : '全局视觉主题与节奏'}</div>
+              {!seatDrivenMode && (
+                <div>
+                  <label htmlFor="global-theme-select" className="block text-[11px] text-slate-400 mb-1">视觉风格预设</label>
+                  <select
+                    id="global-theme-select"
+                    value={project.themeId}
+                    onChange={(e) => onChangeTheme(e.target.value as StyleThemeId)}
+                    className="w-full rounded-lg bg-[#151A24] border border-white/10 px-2.5 py-1.5 text-xs text-slate-100 focus:outline-none focus:border-amber-400"
+                  >
+                    {Object.values(STYLE_THEMES).map((t) => (
+                      <option key={t.id} value={t.id}>{t.name}</option>
+                    ))}
+                  </select>
+                </div>
+              )}
+              {!seatDrivenMode && (
+                <div>
+                  <div className="flex items-center justify-between text-[11px] text-slate-400 mb-1">
+                    <label htmlFor="global-bpm-range">卡点节奏速度</label>
+                    <span className="font-mono-tabular text-slate-200">{project.bpm} BPM</span>
+                  </div>
+                  <input
+                    id="global-bpm-range"
+                    type="range"
+                    min={70}
+                    max={145}
+                    step={2}
+                    value={project.bpm}
+                    onChange={(e) => onChangeBpm(Number(e.target.value))}
+                    className="w-full accent-amber-500 h-1.5 bg-white/10 rounded-lg cursor-pointer"
+                  />
+                </div>
+              )}
+              <AudioStyleSelector
+                selectedAudioStyleId={project.audioStyleId ?? 'monument-valley'}
+                auditioningStyleId={auditioningStyleId}
+                etherealVocal={project.etherealVocal !== false}
+                onSelect={onChangeAudioStyle}
+                onToggleAudition={onToggleAudition}
+                onToggleEtherealVocal={onToggleEtherealVocal}
+                variant="compact"
+                seatDrivenMode={seatDrivenMode}
               />
             </div>
-            )}
-
-            <AudioStyleSelector
-              selectedAudioStyleId={project.audioStyleId ?? 'monument-valley'}
-              auditioningStyleId={auditioningStyleId}
-              etherealVocal={project.etherealVocal !== false}
-              onSelect={onChangeAudioStyle}
-              onToggleAudition={onToggleAudition}
-              onToggleEtherealVocal={onToggleEtherealVocal}
-              variant="compact"
-              seatDrivenMode={seatDrivenMode}
-            />
-          </div>
+          )}
 
           {/* Selected Scene Controls */}
           {selectedScene ? (
