@@ -286,12 +286,15 @@ export function inferMotifForWorldAndTopic(
   return 'narrative-curve';
 }
 
+const PHYSICAL_INDUSTRIAL_HARDWARE_RE =
+  /雪花|高压线|输电|冰晶|冻结|沙|握沙|热泉|深海|熵增|流体|力学|热力学|物理|集装箱|航运|港口|码头|货轮|工厂|制造|工业|芯片|半导体|光纤|火车|高铁|汽车|飞机|火箭|电力|石油|机械|材料/;
+
 export function inferWorldAndMotifFromTopic(
   topicHint: string,
   themeId?: StyleThemeId
 ): { visualWorld: VisualWorldId; visualMotif: VisualMotifId } {
   const t = (topicHint || '').toLowerCase();
-  if (/雪花|高压线|冰晶|冻结|沙|握沙|热泉|深海|熵增|流体|力学|热力学|物理/.test(t)) {
+  if (PHYSICAL_INDUSTRIAL_HARDWARE_RE.test(t) && !isCosmicSpaceTopic(t)) {
     return {
       visualWorld: 'physical-matter',
       visualMotif: inferMotifForWorldAndTopic('physical-matter', t),
