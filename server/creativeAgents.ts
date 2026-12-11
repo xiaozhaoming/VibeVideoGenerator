@@ -23,6 +23,7 @@ import {
   composeCustomMusicScore,
   runSandboxAndSemanticQaGate,
 } from './productionAgents.js';
+import { runScriptwriterStage } from './scriptwriterAgent.js';
 import { formatScoreSummary } from '../src/engine/customScore.js';
 import type {
   AspectRatio,
@@ -32,13 +33,18 @@ import type {
   CreativeDirection,
   CustomMusicScore,
   NextActionChip,
+  ImpactEffect,
   PipelineSignalEvent,
   ResearchBrief,
   ResearchSource,
+  SceneLayoutMode,
+  SceneMoodShift,
+  StudioTone,
   StyleThemeId,
   VibeScene,
   VisualBuildAuditSummary,
   VisualWorldId,
+  VoiceoverScriptDraft,
 } from '../src/types/vibe.js';
 
 const THEME_PALETTES: Record<StyleThemeId, [string, string, string]> = {
@@ -65,14 +71,30 @@ const VALID_AUDIO_STYLES: AudioStyleId[] = [
 ];
 
 export const VISUAL_WORLDS_GUIDE = `
-【无限选题视觉架构：3 套摄影棚美学底座 × 14 种可组合视觉原语（Composable Scene Graph）】
+【无限选题视觉架构：3 套摄影棚美学底座 × 11 个视觉母题 × 14 种可组合视觉原语（Composable Scene Graph）】
 
 一、先选 1 套「摄影棚美学底座（visualWorld）」（只管灯光、材质、配色与留白，**绝不强行绑定宇宙/星空题材**）：
 1. \`cosmic-3d\`：深邃暗夜电影摄影棚（高对比暗底 + 暖金/冰蓝体积聚光与工业微网格；**注意：3D 星空与相对论光锥仅在选题真正涉及宇宙、天体、物理时空或人生宏观尺度时启用！工业、商业、贸易、历史、城市、人物等现实题材严禁出现星空与光锥**）
 2. \`physical-matter\`：工业蓝图与微距光学影棚（暗底精准聚光 + 材质张力 + 冰蓝/炽橙高对比，适合工程力学、工业制造、航运物流、微观物理、经济数据与自然现象）
 3. \`editorial-humanist\`：美术馆暖白宣纸（#F4EFE4）+ 手绘炭墨笔触 + 朱砂水彩晕染（适合心理学、人物故事、商业洞察、历史叙事、人际关系）
 
-二、为每一镜自由组合 1～2 个「电影级视觉原语（visualLayers）」，覆盖任意陌生选题：
+二、再选 1 个与所选 visualWorld 严格匹配的「视觉母题（visualMotif）」（**必须从归属世界的候选中选 1 个，禁止跨世界混选、禁止照抄 world 名、禁止自造新 ID**）：
+- 归属 \`cosmic-3d\`（3 个）：
+  - \`life-lightcone\`：人生曲线 × 相对论光锥（适用：人生曲线→光锥星空）
+  - \`orbital-cosmos\`：天体引力与文明星环（适用：Prometheus II / 宏观演化）
+  - \`neural-constellation\`：3D 星图与神经脉冲网络（适用：系统涌现 / 认知网络）
+- 归属 \`physical-matter\`（4 个）：
+  - \`snowflake-fracture\`：微观雪花结晶 × 受力断裂（适用：0.002克雪花压垮高压线；**仅限雪花/冰晶/分形题材**）
+  - \`flowing-sand\`：指缝流沙 × 越握越散（适用：握沙哲学）
+  - \`hydrothermal-plume\`：深海热泉羽流与化能微光（适用：3000米深海生命机制）
+  - \`entropy-lattice\`：晶格秩序 × 熵增耗散（适用：熵增定律 / 热力学）
+- 归属 \`editorial-humanist\`（4 个）：
+  - \`reciprocity-bridge\`：微光求助 × 信任涟漪桥（适用：富兰克林效应）
+  - \`cognitive-balance\`：极简天平与心理重心（适用：心理博弈 / 认知偏差）
+  - \`narrative-curve\`：手绘墨迹人生折线（适用：极简人文长卷）
+  - \`system-ripple\`：一石激起千层墨韵（适用：商业杠杆 / 蝴蝶效应）
+
+三、为每一镜自由组合 1～2 个「电影级视觉原语（visualLayers）」，覆盖任意陌生选题：
 - \`metric-counter\`：巨幕数字对比（label 填“0.002 克”/“×100万”/“30 吨”/“1737 年”，secondaryLabel 填通俗类比如“≈ 5 头成年大象”）
 - \`scale-comparison\`：悬殊体量/倾斜天平对比（label 与 secondaryLabel 写对比两端，如“1 片雪” vs “30 吨冰”）
 - \`snowflake-crystal\`：分形结晶/微观冰晶生长（**仅限雪花、冰晶、冬日、晶体或分形几何相关选题使用，严禁用于工业、商业、历史、心理等无关题材！**）
@@ -88,10 +110,10 @@ export const VISUAL_WORLDS_GUIDE = `
 - \`ink-presence\`：极简手绘墨圈人物/主体 + 隔阂屏障（visualEvent="dissolve" 时防线消融彼此靠近）
 - \`connection-bridge\`：跨越隔阂的温暖弧线桥梁与传递光点（求助、借书、交换、合作建立）
 
-三、每一镜必须指定一个「视觉事件（visualEvent）」，杜绝画面原地发呆：
+四、每一镜必须指定一个「视觉事件（visualEvent）」，杜绝画面原地发呆：
 \`appear\`(初现) | \`accumulate\`(累积) | \`zoom-in\`(微观推进) | \`zoom-out\`(镜头拉远) | \`accelerate\`(剧烈加速) | \`snap\`(临界断裂) | \`connect\`(跨越连接) | \`dissolve\`(隔阂消融) | \`reveal\`(全景升华)
 
-四、【讲人话编剧铁律（严格禁止 AI 学术黑话！）】
+五、【讲人话编剧铁律（严格禁止 AI 学术黑话！）】
 1. 绝对禁用学术装腔词与翻译腔！严禁出现：“暴政”、“临界相变边界”、“屈曲失稳模型”、“级联故障动力学”、“底层逻辑”、“维度跃迁”、“范式转移”、“熵增定律的具象化”等普通人听不懂的词。
 2. 像朋友面对面讲一个让你起鸡皮疙瘩的故事一样写台词：
    - 每一镜只说 **1 句短而狠的大白话（headline，6～18 字）**，上下两镜如接力棒般自然衔接（例：“一片雪花，只有 0.002 克” → “落到掌心，你根本感觉不到” → “可当一百万片湿雪同时咬住电线” → “一根线要背起五头大象的重量”）。
@@ -111,8 +133,8 @@ export const VISUAL_LAYER_SCHEMA = {
     role: { type: Type.STRING, description: 'One of: backdrop, hero, accent' },
     intensity: { type: Type.NUMBER, description: '0.25 to 1.0' },
     colorRole: { type: Type.STRING, description: 'One of: accent, secondary, neutral, danger' },
-    label: { type: Type.STRING, description: 'Optional short visual label on canvas (<=14 chars)' },
-    secondaryLabel: { type: Type.STRING, description: 'Optional relatable comparison tag (<=18 chars)' },
+    label: { type: Type.STRING, description: 'Optional short visual label string on canvas (<=14 chars, e.g. "0.002 克")' },
+    secondaryLabel: { type: Type.STRING, description: 'Optional relatable comparison string (MUST be a JSON string, never a bare number, e.g. "≈ 5 头成年大象" or "1956 年")' },
     count: { type: Type.INTEGER, description: 'Optional particle/node density 10..100' },
     direction: { type: Type.STRING, description: 'Optional: down, up, converge, scatter, left-to-right' },
     tension: { type: Type.NUMBER, description: 'Optional 0..1 physical or emotional stress' },
@@ -124,10 +146,10 @@ export const SCENE_SCHEMA = {
   type: Type.OBJECT,
   properties: {
     id: { type: Type.STRING },
-    role: { type: Type.STRING, description: 'One of: hook, analogy, core, outro' },
-    durationSec: { type: Type.NUMBER, description: 'Fast cinema beat duration in seconds (2.0 to 4.5)' },
+    role: { type: Type.STRING, description: 'One of: hook, analogy, core, interlude, outro' },
+    durationSec: { type: Type.NUMBER, description: 'Variable-speed cinema beat duration in seconds (1.4 to 4.5; slow anchor or blackout interlude 3.0-4.2s, rapid montage 1.4-2.0s)' },
     headline: { type: Type.STRING, description: 'Single conversational spoken-language relay sentence (6 to 18 Chinese chars, ZERO academic jargon)' },
-    subline: { type: Type.STRING, description: 'Leave empty string "" on most beats; only fill on finale/key breather (<=18 chars)' },
+    subline: { type: Type.STRING, description: 'Leave empty string "" on most beats; only fill on finale/key breather/interlude (<=18 chars)' },
     highlightKeyword: { type: Type.STRING, description: 'Short 2-6 char substring inside headline to highlight' },
     visualStage: { type: Type.NUMBER, description: 'Continuous 0..1 world evolution stage progressing across scenes' },
     cameraScale: { type: Type.STRING, description: 'One of: micro, meso, macro, reveal' },
@@ -139,6 +161,10 @@ export const SCENE_SCHEMA = {
     visualBrief: {
       type: Type.STRING,
       description: 'Concrete Chinese visual staging direction describing exact objects/people/stages/labels to draw matching this beat headline (e.g. "左画蹒跚学步幼儿与1岁标签，右画持杖长者与年轮时钟，中段用时间轴串联")',
+    },
+    carryOverElement: {
+      type: Type.STRING,
+      description: 'Core visual element inherited and evolved from the previous scene so cuts morph continuously instead of jumping like PPT slides (leave empty only on scene 1 or blackout-interlude)',
     },
     visualLayers: {
       type: Type.ARRAY,
@@ -164,6 +190,41 @@ export const SCENE_SCHEMA = {
     audioMode: {
       type: Type.STRING,
       description: 'Optional acoustic mood: normal, accelerando, hush, sunrise-major',
+    },
+    moodShift: {
+      type: Type.STRING,
+      description:
+        'Optional scene-level emotional lighting flip: neutral | cold-tension (压抑寒夜冷蓝) | crimson-pressure (暗红紧绷控制压迫) | warm-sunrise (破晓暖金日出大反转治愈) | starlight-release (星河释怀升华) | blackout-interlude (纯黑静默衬线转折插卡) | whiteout-dawn (指数极速白光闪切→行星地平线破晓)',
+    },
+    studioTone: {
+      type: Type.STRING,
+      description:
+        'Optional per-scene tone override (Prometheus II technique): auto | parchment (暖米色羊皮纸炭墨线稿) | obsidian (深邃暗夜黑金发光，适合高潮转折与太空/电灯时刻)',
+    },
+    layoutMode: {
+      type: Type.STRING,
+      description:
+        'Optional editorial layout mode: cinema-bottom (居中下字幕) | split-left (横屏左文右图杂志构图) | hero-stamp (巨字盖章叠底，需配合 heroStampText)',
+    },
+    impactEffect: {
+      type: Type.STRING,
+      description:
+        'Optional heavy-beat impact post-process: none | radial-burst (径向速度线+RGB色差冲击) | flash-cut (120ms闪白重拍硬切)',
+    },
+    timelineLabel: {
+      type: Type.STRING,
+      description:
+        'Optional ultra-compact bottom timeline anchor (<=14 chars, e.g. "508 BC", "AD 1492", "t = 0.002g")',
+    },
+    timelineMetric: {
+      type: Type.STRING,
+      description:
+        'Optional ultra-compact bottom-right scale metric (<=14 chars, e.g. "K 0.480", "×1,000,000")',
+    },
+    heroStampText: {
+      type: Type.STRING,
+      description:
+        'Optional 1-6 char giant watermark stamp when layoutMode="hero-stamp" (e.g. "1492", "SPQR", "0.002g")',
     },
   },
   required: [
@@ -491,22 +552,141 @@ export async function runResearchAndDirectionPipeline(params: {
     });
   }
 
+  // --- STAGE 1.5: Storyteller Agent (Humanist + Popular Science Narrative Bridge & Storyboard Contract) ---
+  if (!researchBrief.narrativeBridge) {
+    const tStory = Date.now();
+    emit({
+      phase: 'storyteller',
+      status: 'running',
+      label: 'Storyteller 正在把硬核调研转译为人文科普故事与视觉契约',
+      detail: '提炼生活共情切口、12岁也能听懂的核心类比与全局 STORYBOARD 风格约束...',
+    });
+    try {
+      const storyResp = await generateContentWithRetry(ai, {
+        model: CREATIVE_MODEL_TIERS.fast_chat.model,
+        contents: `选题：${researchBrief.topic}
+Stage 1 调研证据模型：
+${JSON.stringify(researchBrief)}
+
+请把上面偏学术/理性的调研证据，转译成一座“人文 + 科普深入浅出”的叙事桥梁，严格输出合法 JSON：`,
+        config: {
+          thinkingConfig: { thinkingLevel: CREATIVE_MODEL_TIERS.fast_chat.thinkingLevel },
+          systemInstruction:
+            '你是顶级人文科普纪录片总撰稿（兼具通俗穿透力、Vox 的清晰结构与 Kurzgesagt 的故事感）。你的任务不是复述学术论文，而是把硬核机理翻译成普通人有共情、有画面、一听就懂的故事骨架与视觉契约。严禁学术黑话。只输出合法 JSON。',
+          responseMimeType: 'application/json',
+          responseSchema: {
+            type: Type.OBJECT,
+            properties: {
+              narrativeStructure: {
+                type: Type.STRING,
+                description: 'Must choose one viral structure: dilemma-question (提问两难型，开场抛出直击灵魂的选择或反常识发问) | quantified-calculation (量化计算型，把日常现象算成震撼人心的数字/概率/时间) | science-to-emotion-flip (硬核原理×情感反转治愈型：物理/心理冷知识→扎心生活映射→冷暖色调大反转治愈→互动提问) | reversal-story (反常识故事型)',
+              },
+              humanHook: {
+                type: Type.STRING,
+                description: '1句从普通人日常体验切入的共情发问或反常识钩子（<=35字）',
+              },
+              coreMetaphor: {
+                type: Type.STRING,
+                description: '1句把核心机理讲给12岁孩子也能秒懂的生活化类比（<=40字）',
+              },
+              emotionalArc: {
+                type: Type.STRING,
+                description: '五拍爆款情绪弧线：扎心现象 → 硬核机理具象化 → 生活痛点映射 → 视觉与情绪大反转 → 温暖余韵',
+              },
+              closingQuestion: {
+                type: Type.STRING,
+                description: '结尾最后5秒专门撬动评论区互动的第二人称灵魂短提问（<=26字，例如“上一次让你差点没绷住的那片雪花是什么？”）',
+              },
+              plainLanguageNotes: {
+                type: Type.ARRAY,
+                items: { type: Type.STRING },
+                description: '2-3条把调研里的专业术语翻译成大白话的对照说明',
+              },
+              storyboardContract: {
+                type: Type.STRING,
+                description: '全局视觉契约（类似 STORYBOARD.md）：固定克制三色方案（1 底色 + 2 主色 + 1 低饱和中性辅助色）、必须画出的具象物体、高潮镜的冷暖情绪光色大反转计划、严禁出现的无关元素与跨镜元素承接演化原则',
+              },
+            },
+            required: [
+              'narrativeStructure',
+              'humanHook',
+              'coreMetaphor',
+              'emotionalArc',
+              'closingQuestion',
+              'plainLanguageNotes',
+              'storyboardContract',
+            ],
+          },
+        },
+      });
+      const parsedStory = parseJsonLenient<ResearchBrief['narrativeBridge']>(storyResp.text, undefined);
+      if (parsedStory?.humanHook && parsedStory?.coreMetaphor) {
+        const validStruct =
+          parsedStory.narrativeStructure === 'dilemma-question' ||
+          parsedStory.narrativeStructure === 'quantified-calculation' ||
+          parsedStory.narrativeStructure === 'science-to-emotion-flip' ||
+          parsedStory.narrativeStructure === 'reversal-story'
+            ? parsedStory.narrativeStructure
+            : 'science-to-emotion-flip';
+        researchBrief = {
+          ...researchBrief,
+          narrativeBridge: {
+            narrativeStructure: validStruct,
+            humanHook: parsedStory.humanHook.trim(),
+            coreMetaphor: parsedStory.coreMetaphor.trim(),
+            emotionalArc: (parsedStory.emotionalArc || '').trim(),
+            closingQuestion: (parsedStory.closingQuestion || '').trim() || undefined,
+            plainLanguageNotes: Array.isArray(parsedStory.plainLanguageNotes)
+              ? parsedStory.plainLanguageNotes.slice(0, 4)
+              : [],
+            storyboardContract: (parsedStory.storyboardContract || '').trim(),
+          },
+        };
+      }
+      emit({
+        phase: 'storyteller',
+        status: 'done',
+        label: '人文科普叙事桥与视觉契约构建完成',
+        detail: researchBrief.narrativeBridge?.coreMetaphor || '已将调研证据转化为通俗故事骨架',
+        elapsedMs: Date.now() - tStory,
+      });
+    } catch {
+      emit({
+        phase: 'storyteller',
+        status: 'done',
+        label: '叙事桥已就绪',
+        detail: '将直接基于调研要点构思通俗导演方案',
+        elapsedMs: Date.now() - tStory,
+      });
+    }
+  }
+
   // --- STAGE 2: Director Agent (Conceptual Architecture + Cross-Disciplinary Lens) ---
   const tDir = Date.now();
   emit({
     phase: 'director',
     status: 'running',
     label: 'Director Agent 正在构思核心命题、主视觉隐喻与跨学科视角',
-    detail: '正在基于选题气质设计 2 套本质不同的导演概念方案（非固定换皮模板）...',
+    detail: '正在基于人文科普叙事桥设计 3 套差异化导演方案（含第 3 套跳出舒适区方向）...',
   });
 
+  const narrativeBridgeBlock = researchBrief.narrativeBridge
+    ? `
+Stage 1.5 人文科普叙事桥（请严格吸收，确保脚本深入浅出、有人情味）：
+- 共情切口：${researchBrief.narrativeBridge.humanHook}
+- 通俗核心类比：${researchBrief.narrativeBridge.coreMetaphor}
+- 情绪弧线：${researchBrief.narrativeBridge.emotionalArc}
+- 术语大白话转译：${researchBrief.narrativeBridge.plainLanguageNotes.join('；')}
+- 全局视觉契约：${researchBrief.narrativeBridge.storyboardContract}
+`
+    : '';
+
+  const EXPECTED_DIRECTION_COUNT = 3;
   const directorTier = CREATIVE_MODEL_TIERS.director_architecture;
-  const directorResponse = await generateContentWithRetry(ai, {
-    model: directorTier.model,
-    contents: `选题：${researchBrief.topic}
+  const directorContents = `选题：${researchBrief.topic}
 目标成片时长：${safeDur} 秒（画幅 ${aspectRatio}）
 ${bgmContext}
-${refinementFeedback ? `创作者本轮调整要求：${refinementFeedback}\n` : ''}
+${refinementFeedback ? `创作者本轮调整要求：${refinementFeedback}\n` : ''}${narrativeBridgeBlock}
 Stage 1 调研证据模型：
 ${JSON.stringify(researchBrief)}
 
@@ -518,7 +698,7 @@ ${JSON.stringify(researchBrief)}
       "id": "dir-1",
       "name": "方案 A · 简短好懂的导演方向名（不要学术黑话）",
       "visualWorld": "cosmic-3d | physical-matter | editorial-humanist",
-      "visualMotif": "对应 visualWorld 的主基调 ID",
+      "visualMotif": "必须从所选 visualWorld 对应的母题中选 1 个（严禁照抄 world 名或自造 ID）：cosmic-3d → life-lightcone | orbital-cosmos | neural-constellation；physical-matter → snowflake-fracture | flowing-sand | hydrothermal-plume | entropy-lattice；editorial-humanist → reciprocity-bridge | cognitive-balance | narrative-curve | system-ripple",
       "themeId": "obsidian-gold | cyan-blueprint | editorial-paper | dark-math | kinetic-pulse",
       "recommendedAudioStyleId": "monument-valley | prometheus-epic | minimal-glass | kinetic-synth",
       "recommendedBpm": 102,
@@ -575,40 +755,147 @@ ${JSON.stringify(researchBrief)}
           "beatIntensity": 0.65
         }
       ]
+    },
+    {
+      "id": "dir-2",
+      "name": "方案 B · 与方案 A 截然不同的另一个导演方向名（不要学术黑话）",
+      "visualWorld": "必须与 dir-1 不同",
+      "visualMotif": "必须从 dir-2 所选 visualWorld 的母题中选 1 个，且与 dir-1 的母题不同",
+      "themeId": "必须与 dir-2 的 visualWorld 匹配，且与 dir-1 不同",
+      "recommendedAudioStyleId": "与 dir-1 不同",
+      "recommendedBpm": 108,
+      "coreThesis": "另一个切入同一选题的核心观点（必须换一个故事，不是换说法）",
+      "observationalLens": "另一个完全不同的切入角度（换人物、换场景、换反转）",
+      "visualMetaphor": "另一个视觉意象演变，严禁写英文原语 ID",
+      "crossDisciplinaryLens": "另一个跨学科类比（没有则留空字符串）",
+      "reversalHook": "另一个前 3 秒反转钩子（不要与 dir-1 同款句式）",
+      "audioMood": "与 dir-1 不同的配乐情绪",
+      "sampleBeats": "结构与 dir-1 完全相同（3 帧 hook/core/outro），但 headline 与 visualLayers 必须全部换新"
+    },
+    {
+      "id": "dir-3",
+      "name": "方案 C · 跳出舒适区的大胆实验方向名",
+      "visualWorld": "必须与 dir-1、dir-2 均不同（三套覆盖三个视觉世界）",
+      "visualMotif": "归属所选 visualWorld 且与前两套不同的母题",
+      "themeId": "与所选 visualWorld 匹配的高反差配色",
+      "recommendedAudioStyleId": "契合实验张力的配乐风格",
+      "recommendedBpm": 114,
+      "coreThesis": "跳出常规科普框架的意料之外视角或极简概念反转",
+      "observationalLens": "出人意料的生活物理隐喻或极简概念变形切口",
+      "visualMetaphor": "高辨识度的概念隐喻演变，严禁写英文原语 ID",
+      "crossDisciplinaryLens": "大胆跨学科类比（没有则留空字符串）",
+      "reversalHook": "更有记忆点的反直觉开场钩子",
+      "audioMood": "更有张力或极简反差的配乐情绪",
+      "sampleBeats": "结构与 dir-1 相同（3 帧 hook/core/outro），headline 与 visualLayers 全部换新"
     }
   ],
   "nextActions": [
     { "id": "na-1", "label": "简短微调按钮文案(<=12字)", "prompt": "点击后发给导演的完整指令", "intent": "refine_plan" }
   ]
-}`,
-    config: {
-      thinkingConfig: { thinkingLevel: directorTier.thinkingLevel },
-      systemInstruction: skillRegistry.composeSystemPrompt(
-        'generate-mocks',
-        `你是 Stage 2 Director Agent（爆款视觉故事总导演）。请围绕选题输出【恰好 2 套在视觉世界、叙事角度与原语组合上截然不同】的创作方案供创作者做 3 帧审片对比：
+}`;
+  const directorSystemInstruction = skillRegistry.composeSystemPrompt(
+    'generate-mocks',
+    `你是 Stage 2 Director Agent（爆款视觉故事总导演）。请围绕选题输出【恰好 3 套在视觉世界、叙事角度与原语组合上截然不同】的创作方案供创作者做 3 帧审片对比：
 核心铁律：
-1. 【AB 方案强制跨摄影棚对比】：方案 A 与方案 B **绝对不能使用同一个 visualWorld**！例如一套用 \`physical-matter\` 或 \`cosmic-3d\`，另一套用 \`editorial-humanist\`（暖白宣纸手绘），给创作者截然不同的两种质感。
+1. 【ABC 三套强制跨摄影棚对比 + 第 3 套必须跳出舒适区】：3 套方案必须覆盖 3 个不同的 \`visualWorld\`（\`cosmic-3d\`、\`physical-matter\`、\`editorial-humanist\` 各占 1 套，严禁重复），且各自 \`visualMotif\` 必须不同并严格归属所选 \`visualWorld\`（严禁把 world 名填进 \`visualMotif\`）。前 2 套提供高完成度主流方向，**第 3 套（dir-3）必须跳出舒适区**——用更大色调反差、意料之外的生活物理隐喻或极简概念变形给创作者惊喜，三套绝不得只是换配色！
 2. 【每套方案必须给出 3 帧各不相同的 sampleBeats（开场 / 转折 / 终局）】：3 帧必须用不同的 \`visualLayers\` 组合和 \`visualEvent\`，让创作者一眼看懂这个故事的画面是怎么演变的，绝不要 3 帧长得一样！
 3. 【讲人话，严禁学术黑话】：headline 必须像高赞短视频口播一样通俗有画面感，严禁出现“暴政”“临界相变边界”“失稳模型”“范式转移”等生硬学术词！
 4. 色彩主题与摄影棚匹配：\`editorial-humanist\` 必须配 \`editorial-paper\`；\`cosmic-3d\` 配 \`obsidian-gold\` 或 \`dark-math\`；\`physical-matter\` 配 \`cyan-blueprint\` / \`obsidian-gold\` / \`kinetic-pulse\`。
 5. \`visualMetaphor\` 字段必须用自然生动的一句中文描述视觉意象（例如“从散装码头的混乱天平，演化为覆盖全球的钢铁脉冲网络”），**严禁把英文原语 ID（如 scale-comparison）写进 visualMetaphor**。
 6. nextActions 给出 3 个适合创作者在确认方案前点击的快捷微调建议。
 ${VISUAL_WORLDS_GUIDE}`
-      ),
+  );
+
+  const directorResponse = await generateContentWithRetry(ai, {
+    model: directorTier.model,
+    contents: directorContents,
+    config: {
+      thinkingConfig: { thinkingLevel: directorTier.thinkingLevel },
+      systemInstruction: directorSystemInstruction,
       responseMimeType: 'application/json',
     },
   });
 
-  const parsedDir = parseJsonLenient<{
+  type ParsedDirectorPayload = {
     verifyQuery?: string;
     directions?: Array<Partial<CreativeDirection>>;
     nextActions?: NextActionChip[];
-  }>(directorResponse.text, {});
+  };
+
+  let parsedDir = parseJsonLenient<ParsedDirectorPayload>(directorResponse.text, {});
+
+  // P1-3: Explicit post-generation count & required-field validation (retry once if under-count)
+  const validateDirectionCandidates = (dirs: Array<Partial<CreativeDirection>> | undefined) => {
+    const list = Array.isArray(dirs) ? dirs : [];
+    const requiredKeys: Array<keyof CreativeDirection> = [
+      'visualWorld',
+      'visualMotif',
+      'themeId',
+      'coreThesis',
+      'observationalLens',
+      'reversalHook',
+    ];
+    const missingFieldIssues: string[] = [];
+    const validList = list.filter((d, i) => {
+      if (!d || typeof d !== 'object') return false;
+      const missing = requiredKeys.filter((k) => {
+        const val = d[k];
+        return typeof val !== 'string' || !val.trim();
+      });
+      if (missing.length > 0) {
+        missingFieldIssues.push(`dir[${i}] 缺少字段: ${missing.join(',')}`);
+        return false;
+      }
+      return true;
+    });
+    return { validList, missingFieldIssues };
+  };
+
+  let validation = validateDirectionCandidates(parsedDir.directions);
+  if (validation.validList.length < EXPECTED_DIRECTION_COUNT) {
+    console.warn(
+      `[DirectorAudit][WARN] 首次产出仅 ${validation.validList.length}/${EXPECTED_DIRECTION_COUNT} 套有效方案（${validation.missingFieldIssues.join('；') || '数量不足'}），正在触发补齐重试...`
+    );
+    emit({
+      phase: 'director',
+      status: 'running',
+      label: `Director 仅产出 ${validation.validList.length} 套方案，正在自动补齐至 ${EXPECTED_DIRECTION_COUNT} 套`,
+      detail: '触发方向数与必填字段校验重试...',
+    });
+    const retryResp = await generateContentWithRetry(ai, {
+      model: directorTier.model,
+      contents: `${directorContents}
+
+【严格校验失败重跑】你上一轮只返回了 ${validation.validList.length} 套有效方案（问题：${validation.missingFieldIssues.join('；') || 'directions 数组长度不足'}）。
+本次必须补齐精确 ${EXPECTED_DIRECTION_COUNT} 套完整方案，且每套都必须非空填写 visualWorld、visualMotif、themeId、coreThesis、observationalLens、reversalHook 与 3 帧 sampleBeats。`,
+      config: {
+        thinkingConfig: { thinkingLevel: directorTier.thinkingLevel },
+        systemInstruction: directorSystemInstruction,
+        responseMimeType: 'application/json',
+      },
+    });
+    const retryParsed = parseJsonLenient<ParsedDirectorPayload>(retryResp.text, {});
+    const retryVal = validateDirectionCandidates(retryParsed.directions);
+    if (retryVal.validList.length >= validation.validList.length) {
+      parsedDir = retryParsed;
+      validation = retryVal;
+    }
+  }
+
+  if (validation.validList.length < EXPECTED_DIRECTION_COUNT) {
+    console.error(
+      `[DirectorAudit][ERROR] 重试后仍仅产出 ${validation.validList.length}/${EXPECTED_DIRECTION_COUNT} 套有效方案：${validation.missingFieldIssues.join('；') || '数量不足'}`
+    );
+    throw new Error(
+      `导演方案数校验失败：期望 ${EXPECTED_DIRECTION_COUNT} 套完整方案，实际仅产出 ${validation.validList.length} 套（${validation.missingFieldIssues.join('；') || '模型未按要求补齐'}），请重试。`
+    );
+  }
+  parsedDir.directions = validation.validList;
 
   emit({
     phase: 'director',
     status: 'done',
-    label: `Director 已产出 ${Math.min(2, parsedDir.directions?.length || 2)} 套差异化概念方案`,
+    label: `Director 已产出 ${Math.min(EXPECTED_DIRECTION_COUNT, parsedDir.directions.length)} 套差异化概念方案`,
     detail: parsedDir.directions?.[0]?.visualMetaphor || '已完成核心命题与主视觉隐喻设计',
     elapsedMs: Date.now() - tDir,
   });
@@ -657,7 +944,7 @@ ${VISUAL_WORLDS_GUIDE}`
     }
   }
 
-  const rawDirs = Array.isArray(parsedDir.directions) ? parsedDir.directions.slice(0, 2) : [];
+  const rawDirs = Array.isArray(parsedDir.directions) ? parsedDir.directions.slice(0, EXPECTED_DIRECTION_COUNT) : [];
   const usedWorlds = new Set<VisualWorldId>();
 
   const directions: CreativeDirection[] = rawDirs.map((d, idx) => {
@@ -669,12 +956,12 @@ ${VISUAL_WORLDS_GUIDE}`
       d.themeId
     );
 
-    // Guarantee Plan A and Plan B genuinely use two contrasting visual worlds!
-    if (idx === 1 && usedWorlds.has(visualWorld)) {
+    // Guarantee all 3 directions genuinely use distinct contrasting visual worlds!
+    if (idx >= 1 && usedWorlds.has(visualWorld)) {
       const contrastingOrder: VisualWorldId[] =
         visualWorld === 'editorial-humanist'
-          ? ['cosmic-3d', 'physical-matter']
-          : ['editorial-humanist', 'cosmic-3d', 'physical-matter'];
+          ? ['physical-matter', 'cosmic-3d']
+          : ['editorial-humanist', 'physical-matter', 'cosmic-3d'];
       const nextWorld = contrastingOrder.find((w) => !usedWorlds.has(w)) ?? 'editorial-humanist';
       visualWorld = nextWorld;
       visualMotif = inferMotifForWorldAndTopic(nextWorld, topicHint);
@@ -735,14 +1022,15 @@ ${VISUAL_WORLDS_GUIDE}`
         : undefined;
     const primarySample = sampleBeats ? sampleBeats[1] : buildBeat(sampleFallback, 1);
 
+    const planLetter = ['A', 'B', 'C'][idx] || String(idx + 1);
     return {
       id: d.id || `dir-${idx + 1}`,
-      name: d.name || `方案 ${idx === 0 ? 'A' : 'B'} · ${worldMeta.shortLabel}`,
+      name: d.name || `方案 ${planLetter} · ${worldMeta.shortLabel}`,
       themeId,
       visualWorld,
       visualMotif,
       recommendedAudioStyleId: audioId,
-      recommendedBpm: Number(d.recommendedBpm) || bgmAnalysis?.estimatedBpm || (idx === 0 ? 102 : 108),
+      recommendedBpm: Number(d.recommendedBpm) || bgmAnalysis?.estimatedBpm || (idx === 0 ? 102 : idx === 1 ? 108 : 114),
       coreThesis: d.coreThesis || researchBrief.summary,
       observationalLens: d.observationalLens || '从一个具体又反常识的小切口带入整个故事',
       visualMetaphor: d.visualMetaphor || motifMeta.subtitle,
@@ -791,12 +1079,15 @@ export async function runProductionBuildPipeline(params: {
   aspectRatio: AspectRatio;
   targetDurationSec: number;
   bgmAnalysis?: BgmAnalysis | null;
+  pilotMode?: boolean;
+  lockedScriptDraft?: VoiceoverScriptDraft | null;
   emit: SignalEmitter;
 }): Promise<{
   title: string;
   bpm: number;
   factsSummary: string[];
   scenes: VibeScene[];
+  scriptDraft?: VoiceoverScriptDraft;
   customScore?: CustomMusicScore;
   buildAudit: VisualBuildAuditSummary;
   nextActions: NextActionChip[];
@@ -810,12 +1101,14 @@ export async function runProductionBuildPipeline(params: {
     aspectRatio,
     targetDurationSec,
     bgmAnalysis,
+    pilotMode = false,
+    lockedScriptDraft,
     emit,
   } = params;
 
-  const safeDur = clampTargetDurationSec(targetDurationSec);
-  const tolSec = getDurationToleranceSec(safeDur);
-  const sceneCount = recommendSceneCountForDuration(safeDur, 'classic-arc');
+  const safeDur = pilotMode ? 10 : clampTargetDurationSec(targetDurationSec);
+  const tolSec = pilotMode ? 2 : getDurationToleranceSec(safeDur);
+  const sceneCount = pilotMode ? 3 : recommendSceneCountForDuration(safeDur, 'classic-arc');
   const avgSceneSec = Number((safeDur / sceneCount).toFixed(1));
   const bgmContext = buildBgmPromptContext(bgmAnalysis);
 
@@ -823,7 +1116,9 @@ export async function runProductionBuildPipeline(params: {
   emit({
     phase: 'world',
     status: 'running',
-    label: 'Production Agent 正在建立全片统一的视觉世界与节奏骨架',
+    label: pilotMode
+      ? 'Production Agent 正在快速生成 10 秒开场样片（3 镜实机验证）'
+      : 'Production Agent 正在建立全片统一的视觉世界与节奏骨架',
     detail: `围绕「${selectedDirection.visualMetaphor}」规划 ${sceneCount} 镜 · 目标 ${safeDur} 秒...`,
   });
 
@@ -836,11 +1131,44 @@ export async function runProductionBuildPipeline(params: {
 
   const prodTier = CREATIVE_MODEL_TIERS.production_build;
 
+  // --- STAGE 2.5 (V4): Independent Pure-Text Scriptwriter + 4 Quality Gates ---
+  const scriptDraft =
+    lockedScriptDraft ??
+    (await runScriptwriterStage({
+      ai,
+      topic,
+      researchBrief,
+      selectedDirection,
+      targetDurationSec: safeDur,
+      sceneCount,
+      pilotMode,
+      emit,
+    }));
+
+  const effectiveSceneCount =
+    scriptDraft && scriptDraft.beats.length >= 3 ? scriptDraft.beats.length : sceneCount;
+
+  const lockedScriptBlock =
+    scriptDraft && scriptDraft.beats.length > 0
+      ? `【Stage 2.5 独立编剧已锁定口播台词（最高优先级，严禁篡改！）】
+你必须精确生成 ${effectiveSceneCount} 镜，第 i 镜的 \`headline\` 必须**一字不差地照搬**以下锁定台词第 i 句（严禁改成学术腔、严禁增删核心词！）。你只需专注为每一句锁定台词匹配精准的 \`visualBrief\`、\`carryOverElement\`、\`visualEvent\`、\`visualLayers\`、\`moodShift\`、\`impactEffect\` 与时长分配：
+${scriptDraft.beats
+  .map(
+    (b, i) =>
+      `${i + 1}. [${b.beatType}] 「${b.text}」${b.emphasisWord ? `（高亮词：${b.emphasisWord}）` : ''}${b.pauseAfterMs ? `（句尾停顿约 ${b.pauseAfterMs}ms）` : ''}`
+  )
+  .join('\n')}
+
+`
+      : '';
+
   // Give the user a clear signal before the main synthesis call
   emit({
     phase: 'storyboard',
     status: 'running',
-    label: `正在编写 ${sceneCount} 镜连续演化分镜与专属程序化绘图代码`,
+    label: scriptDraft
+      ? `正在以锁定口播稿为锚点，编排 ${effectiveSceneCount} 镜连续演化分镜`
+      : `正在编写 ${effectiveSceneCount} 镜连续演化分镜与专属程序化绘图代码`,
     detail: bgmAnalysis?.dropTimeSec
       ? `核心转折将自动对齐 BGM 第 ${bgmAnalysis.dropTimeSec.toFixed(1)} 秒情绪爆发点`
       : `自动匹配 ${selectedDirection.recommendedBpm} BPM 节拍与声学起伏`,
@@ -857,26 +1185,35 @@ export async function runProductionBuildPipeline(params: {
     model: prodTier.model,
     contents: `选题：${topic}
 目标总时长：${safeDur} 秒（允许范围 ${safeDur - tolSec}s ~ ${safeDur + tolSec}s）
-规划分镜节拍数：精确生成 ${sceneCount} 个快节奏分镜（平均每镜约 ${avgSceneSec} 秒，绝不拖沓！）
+规划分镜节拍数：精确生成 ${effectiveSceneCount} 个快节奏分镜（平均每镜约 ${avgSceneSec} 秒，绝不拖沓！）
 目标画面比例：${aspectRatio}
 ${bgmContext}
 
 已确认的导演方向：
 - 方案名：${selectedDirection.name}
 - 摄影棚美学底座 visualWorld：${resolvedWorld.visualWorld}（${VISUAL_WORLD_META[resolvedWorld.visualWorld].name}）
+- 视觉母题 visualMotif：${resolvedWorld.visualMotif}（${VISUAL_MOTIF_META[resolvedWorld.visualMotif].name}）
 - 推荐 BPM：${bgmAnalysis?.estimatedBpm || selectedDirection.recommendedBpm}
 - 故事核心观点：${selectedDirection.coreThesis}
 - 切入视角：${selectedDirection.observationalLens}
 - 视觉编排思路：${selectedDirection.visualMetaphor}
 - 开场钩子：${selectedDirection.reversalHook}
 
-已核实事实（供你转写成生动好懂的故事和具象数字对比，严禁照抄学术句式）：
+${lockedScriptBlock}${researchBrief?.narrativeBridge ? `人文科普叙事桥与视觉契约（请贯穿全片）：
+- 共情切口：${researchBrief.narrativeBridge.humanHook}
+- 通俗核心类比：${researchBrief.narrativeBridge.coreMetaphor}
+- 情绪弧线：${researchBrief.narrativeBridge.emotionalArc}${researchBrief.narrativeBridge.closingQuestion ? `\n- 结尾评论区互动提问（请自然落到最后一镜）：${researchBrief.narrativeBridge.closingQuestion}` : ''}
+- 大白话转译：${researchBrief.narrativeBridge.plainLanguageNotes.join('；')}
+- 全局视觉契约：${researchBrief.narrativeBridge.storyboardContract}
+
+` : ''}已核实事实（供你转写成生动好懂的故事和具象数字对比，严禁照抄学术句式）：
 ${factsLines.join('\n') || '无补充'}
 
 请严格仅输出一个合法 JSON 对象，确保：
-1. 生成精确 ${sceneCount} 个连续推进的故事节拍（每镜 2.0~4.0 秒，高潮骤停或结尾可放宽至 4.2 秒）；
-2. 每一镜都有明确的 \`visualEvent\` 和量身组合的 1~2 个 \`visualLayers\`（充分利用 14 种原语，相邻镜头必须有画面事件变化，绝不连续几镜原地不动！）；
-3. 全程讲人话！每镜 \`headline\` 是一句 6~18 字的口语接力故事台词，绝大多数镜头 \`subline\` 填空字符串 \`""\`，严禁学术黑话与翻译腔！`,
+1. 生成精确 ${sceneCount} 个连续推进的故事节拍（支持变速叙事节奏：开场沉淀或转折黑幕插卡可留足 3.2~4.2 秒，冲刺蒙太奇或结尾前「1.5 秒前序核心意象极速闪回闭环（Callback Recap）」可压缩至 1.4~1.8 秒，拒绝所有镜头等长像 PPT！）；${pilotMode ? '\n   （当前为【10 秒开场样片试跑模式】：3 镜分别为 第 1 镜灵魂提问/反常识钩子 → 第 2 镜具象递进/量化冲击 → 第 3 镜首波高潮结论，可搭配 impactEffect="radial-burst" 验证电影感重拍撞击！）' : '\n   （全片请构建【三波“蓄力→释放”小高潮】：在全片约 28%、60%、86% 位置各砸出一个震撼数字或反转结论，并在重鼓点/反转镜启用 impactEffect="radial-burst" 或 "flash-cut" 增强撞击力；历史/演化/量化题材可在底部附带极简 timelineLabel 与 timelineMetric 微标尺；横屏 16:9 可穿插 1~2 镜 layoutMode="split-left" 或 "hero-stamp"（配 heroStampText）打破单一字幕条；若涉及大转折可插 1 镜 role="interlude" + moodShift="blackout-interlude" + audioMode="hush"；并在后半段 70% 左右用 studioTone="parchment"↔"obsidian" 或 moodShift 完成光色大反转，最后一镜用走心的第二人称互动提问收尾！）'}
+2. 从第 2 镜开始，每一镜都必须填写 \`carryOverElement\`，明确说明本镜画面是如何从上一镜已有核心图形自然变形/放大/演化而来的，杜绝 PPT 式凭空换图；
+3. 每一镜都有明确的 \`visualEvent\` 和量身组合的 1~2 个 \`visualLayers\`（充分利用 14 种原语，相邻镜头必须有画面事件变化，绝不连续几镜原地不动！）；
+4. 全程讲人话！每镜 \`headline\` 是一句 6~18 字的口语接力故事台词，绝大多数镜头 \`subline\` 填空字符串 \`""\`，严禁学术黑话与翻译腔！`,
     config: {
       thinkingConfig: { thinkingLevel: prodTier.thinkingLevel },
       systemInstruction: skillRegistry.composeSystemPrompt(
@@ -921,6 +1258,19 @@ ${VISUAL_WORLDS_GUIDE}`
     bgmAnalysis?.estimatedBpm || Number(parsed.bpm) || selectedDirection.recommendedBpm || 108;
 
   const validScales = new Set<CameraScale>(['micro', 'meso', 'macro', 'reveal']);
+  const validMoodShifts = new Set<SceneMoodShift>([
+    'neutral',
+    'cold-tension',
+    'crimson-pressure',
+    'warm-sunrise',
+    'starlight-release',
+    'blackout-interlude',
+    'whiteout-dawn',
+  ]);
+  const validRoles = new Set<VibeScene['role']>(['hook', 'analogy', 'core', 'interlude', 'outro']);
+  const validStudioTones = new Set<StudioTone>(['auto', 'parchment', 'obsidian']);
+  const validLayoutModes = new Set<SceneLayoutMode>(['cinema-bottom', 'split-left', 'hero-stamp']);
+  const validImpacts = new Set<ImpactEffect>(['none', 'radial-burst', 'flash-cut']);
   const totalRaw = Math.max(1, parsed.scenes.length);
   const rawScenes = Array.isArray(parsed.scenes)
     ? parsed.scenes.map((s, idx) => {
@@ -931,9 +1281,50 @@ ${VISUAL_WORLDS_GUIDE}`
           normalizeSceneVisualLayers(s.visualLayers),
           `${topic} ${s.headline || ''}`
         );
+        const normalizedRole: VibeScene['role'] = validRoles.has(s.role)
+          ? s.role
+          : idx === 0
+            ? 'hook'
+            : idx === totalRaw - 1
+              ? 'outro'
+              : 'core';
+        const normalizedMood: SceneMoodShift | undefined = validMoodShifts.has(
+          s.moodShift as SceneMoodShift
+        )
+          ? (s.moodShift as SceneMoodShift)
+          : normalizedRole === 'interlude'
+            ? 'blackout-interlude'
+            : undefined;
+        const normalizedTone: StudioTone | undefined = validStudioTones.has(s.studioTone as StudioTone)
+          ? (s.studioTone as StudioTone)
+          : undefined;
+        const normalizedLayout: SceneLayoutMode | undefined = validLayoutModes.has(
+          s.layoutMode as SceneLayoutMode
+        )
+          ? (s.layoutMode as SceneLayoutMode)
+          : undefined;
+        const normalizedImpact: ImpactEffect | undefined = validImpacts.has(
+          s.impactEffect as ImpactEffect
+        )
+          ? (s.impactEffect as ImpactEffect)
+          : undefined;
+        const lockedBeat =
+          scriptDraft && scriptDraft.beats.length === totalRaw
+            ? scriptDraft.beats[idx]
+            : undefined;
         return {
           ...s,
           id: s.id || `scene-${idx + 1}`,
+          headline: lockedBeat ? lockedBeat.text : s.headline,
+          highlightKeyword: lockedBeat?.emphasisWord || s.highlightKeyword,
+          role: normalizedRole,
+          moodShift: normalizedMood,
+          studioTone: normalizedTone,
+          layoutMode: normalizedLayout,
+          impactEffect: normalizedImpact,
+          timelineLabel: s.timelineLabel?.trim().slice(0, 18) || undefined,
+          timelineMetric: s.timelineMetric?.trim().slice(0, 18) || undefined,
+          heroStampText: s.heroStampText?.trim().slice(0, 10) || undefined,
           subline: s.subline?.trim() || undefined,
           visualType: 'procedural' as const,
           visualEvent: normalizeVisualEvent(s.visualEvent),
@@ -948,21 +1339,44 @@ ${VISUAL_WORLDS_GUIDE}`
           tension:
             typeof s.tension === 'number' && Number.isFinite(s.tension)
               ? Math.max(0, Math.min(1, s.tension))
-              : s.role === 'core'
+              : normalizedRole === 'core'
                 ? 0.85
-                : s.role === 'outro'
-                  ? 0.32
-                  : 0.52,
+                : normalizedRole === 'interlude'
+                  ? 0.18
+                  : normalizedRole === 'outro'
+                    ? 0.32
+                    : 0.52,
           drawCode: '',
           visualProps: s.visualProps ?? {},
         };
       })
     : [];
 
-  const quantizedScenes = quantizeScenesToBeatMap(rawScenes, effectiveBpm, {
+  const quantizedRaw = quantizeScenesToBeatMap(rawScenes, effectiveBpm, {
     targetDurationSec: safeDur,
     toleranceSec: tolSec,
   });
+
+  // P0-2: Post-generation total duration enforcement with proportional redistribution
+  const minAllowedSec = Math.max(4, safeDur - tolSec);
+  const maxAllowedSec = safeDur + tolSec;
+  let quantizedScenes = quantizedRaw;
+  const sumDur = (list: VibeScene[]) => list.reduce((acc, s) => acc + (Number(s.durationSec) || 0), 0);
+  const initialTotalSec = sumDur(quantizedScenes);
+
+  if (initialTotalSec < minAllowedSec || initialTotalSec > maxAllowedSec) {
+    const scale = safeDur / Math.max(0.1, initialTotalSec);
+    quantizedScenes = quantizedScenes.map((s) => ({
+      ...s,
+      durationSec: Number(Math.max(1.8, (Number(s.durationSec) || 2.5) * scale).toFixed(2)),
+    }));
+    const redistributedTotalSec = sumDur(quantizedScenes);
+    if (redistributedTotalSec < minAllowedSec || redistributedTotalSec > maxAllowedSec) {
+      throw new Error(
+        `分镜总时长校验失败：产出 ${redistributedTotalSec.toFixed(1)}s，超出目标范围 ${minAllowedSec}s~${maxAllowedSec}s（目标 ${safeDur}s ± ${tolSec}s）。`
+      );
+    }
+  }
 
   emit({
     phase: 'world',
@@ -989,7 +1403,9 @@ ${VISUAL_WORLDS_GUIDE}`
       ai,
       topic,
       visualWorld: resolvedWorld.visualWorld,
+      visualMotif: resolvedWorld.visualMotif,
       visualMetaphor: selectedDirection.visualMetaphor,
+      storyboardContract: researchBrief?.narrativeBridge?.storyboardContract,
       aspectRatio,
       isLight: isLightStudio,
       scenes: quantizedScenes,
@@ -1067,6 +1483,11 @@ ${VISUAL_WORLDS_GUIDE}`
     },
   ]);
 
+  const finalAudit: VisualBuildAuditSummary = {
+    ...audit,
+    scriptAudit: scriptDraft?.qualityReport,
+  };
+
   return {
     title: projectTitle,
     bpm: composedScore?.bpm || effectiveBpm,
@@ -1075,8 +1496,9 @@ ${VISUAL_WORLDS_GUIDE}`
         ? parsed.factsSummary
         : factsLines,
     scenes: verifiedScenes,
+    scriptDraft: scriptDraft ?? undefined,
     customScore: composedScore,
-    buildAudit: audit,
+    buildAudit: finalAudit,
     nextActions,
   };
 }

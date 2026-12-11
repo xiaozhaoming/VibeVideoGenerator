@@ -33,6 +33,11 @@ export const PACING_ARC_OPTIONS: Array<{
   { id: 'classic-arc', label: '起承转合', hint: '前快后重 · 2~3.5秒一拍，高潮骤停后升华' },
   { id: 'steady-deep', label: '稳态深挖', hint: '沉稳叙事呼吸，适合长篇哲思与深度推演' },
   { id: 'fast-kinetic', label: '高频卡点', hint: '1.8~2.5秒强切节奏，视觉事件密度极高' },
+  {
+    id: 'exponential-montage',
+    label: '指数加速',
+    hint: '慢铺垫 → 渐进提速 → 快闪冲刺 → 静默破晓（适合长片演化）',
+  },
 ];
 
 export function clampTargetDurationSec(rawSec: number): number {
@@ -116,7 +121,7 @@ export function quantizeScenesToBeatMap(
 
   const targetSec =
     options?.targetDurationSec !== undefined
-      ? clampTargetDurationSec(options.targetDurationSec)
+      ? Math.max(6, Math.min(MAX_TARGET_DURATION_SEC, Math.round(Number(options.targetDurationSec) || 60)))
       : undefined;
   const toleranceSec =
     options?.toleranceSec ??
@@ -132,7 +137,7 @@ export function quantizeScenesToBeatMap(
   });
 
   if (targetSec !== undefined) {
-    const minTotal = Math.max(15, targetSec - toleranceSec);
+    const minTotal = Math.max(4, targetSec - toleranceSec);
     const maxTotal = targetSec + toleranceSec;
 
     const currentTotal = () => sceneBars.reduce((sum, item) => sum + item.bars * item.barDur, 0);

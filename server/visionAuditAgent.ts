@@ -55,7 +55,7 @@ const VISION_CRITIC_SCHEMA = {
           },
           needsRewrite: {
             type: Type.BOOLEAN,
-            description: 'True if the frame looks crude, empty, colliding with bottom subtitle, or semantically mismatched with the headline',
+            description: 'True if the frame looks crude, empty, colliding with bottom subtitle, semantically mismatched with the headline, or fails the hide-subtitle comprehension test (upper artwork alone does not explain the beat)',
           },
           fixInstruction: {
             type: Type.STRING,
@@ -140,6 +140,7 @@ export async function runVisionInTheLoopAudit(params: {
 2. 图文强匹配：肉眼看到的画面物体，是否一眼就能和该帧底部的台词产生具象共鸣？
 3. 排版与安全区：画面的图形或标签是否与底部字幕重叠？明暗对比是否清晰？
 4. 严禁题材串戏：如果选题是现实/工业/贸易/商业/历史题材，画面里却出现了无关的星空、银河、相对论双光锥或科幻圆环，必须判低分并标记 \`needsRewrite: true\`，在 \`fixInstruction\` 里指令重绘为紧扣题材的真实具象物！
+5. 【遮住底部字幕盲测（Hide-Subtitle Test）】：想象用手遮住画面底部 30% 的字幕区，只看上半区 70% 的主视觉图形——观众能否在 2 秒内看懂这一幕正在发生什么变化、对比、比例或因果机制？如果上半区只是空泛装饰、纯抽象光环，离了字幕根本看不懂在演什么，必须判低分（<75）并标记 \`needsRewrite: true\`，在 \`fixInstruction\` 里指令重绘为“不看字也能秒懂的具象视觉隐喻或对比结构”！
 
 重要：findings 数组中每一项的 sceneIndex 必须严格使用下面标注的整数 sceneIndex（例如 sceneIndex=0, 3, 6），绝不要自行加 1。
 请客观打分（0~100），并对所有明显偏糙、空洞、重叠或图文脱节的镜头标记 \`needsRewrite: true\`（最多标记最需要立刻重绘的 3 个镜头），同时给出极其具体的重绘美术指令 \`fixInstruction\`。`,

@@ -7,7 +7,7 @@ import { Type } from '@google/genai';
 import { SkillRegistry, type SkillTarget } from './server/skillRegistry.js';
 import { formatGeminiApiError, generateContentWithRetry } from './server/geminiResilience.js';
 import { CREATIVE_MODEL_TIERS, createGeminiClient } from './server/creativeModels.js';
-import { CreativeJobStore } from './server/creativeJobs.js';
+import { CreativeJobStore, JobConcurrencyError } from './server/creativeJobs.js';
 import {
   BESPOKE_DRAW_CODE_GUIDE,
   BESPOKE_SVG_ART_GUIDE,
@@ -37,6 +37,7 @@ import type {
   NextActionChip,
   ResearchBrief,
   VibeScene,
+  VoiceoverScriptDraft,
 } from './src/types/vibe.js';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -150,7 +151,16 @@ async function startServer() {
       return;
     }
 
-    const job = jobStore.createJob('plan');
+    let job;
+    try {
+      job = jobStore.createJob('plan');
+    } catch (err) {
+      if (err instanceof JobConcurrencyError) {
+        res.status(409).json({ error: err.message, activeJobId: err.activeJobId });
+        return;
+      }
+      throw err;
+    }
     res.json({ jobId: job.id });
 
     void (async () => {
@@ -176,7 +186,7 @@ async function startServer() {
     })();
   });
 
-  // 1B. Async Job-Based Stage 3 Production Build Pipeline
+  // 1B. Async Job-Based Stage 3 Production Build Pipeline (supports fast 10s 3-scene pilotMode)
   app.post('/api/creative/jobs/build', (req, res) => {
     const {
       topic,
@@ -185,6 +195,8 @@ async function startServer() {
       aspectRatio = '9:16',
       targetDurationSec = 60,
       bgmAnalysis = null,
+      pilotMode = false,
+      lockedScriptDraft = null,
     } = req.body as {
       topic: string;
       researchBrief?: ResearchBrief | null;
@@ -192,6 +204,8 @@ async function startServer() {
       aspectRatio?: AspectRatio;
       targetDurationSec?: number;
       bgmAnalysis?: BgmAnalysis | null;
+      pilotMode?: boolean;
+      lockedScriptDraft?: VoiceoverScriptDraft | null;
     };
 
     if (!topic || !selectedDirection) {
@@ -199,7 +213,16 @@ async function startServer() {
       return;
     }
 
-    const job = jobStore.createJob('build');
+    let job;
+    try {
+      job = jobStore.createJob('build');
+    } catch (err) {
+      if (err instanceof JobConcurrencyError) {
+        res.status(409).json({ error: err.message, activeJobId: err.activeJobId });
+        return;
+      }
+      throw err;
+    }
     res.json({ jobId: job.id });
 
     void (async () => {
@@ -214,6 +237,8 @@ async function startServer() {
           aspectRatio,
           targetDurationSec,
           bgmAnalysis,
+          pilotMode: Boolean(pilotMode),
+          lockedScriptDraft,
           emit: (signal) => jobStore.pushSignal(job.id, signal),
         });
         jobStore.completeJob(job.id, result);
@@ -239,7 +264,7 @@ async function startServer() {
       elapsedMs: Date.now() - job.createdAt,
       signals: job.signals,
       result: job.status === 'done' ? job.result : undefined,
-      error: job.status === 'error' ? job.error : undefined,
+      error: job.status === 'error' || job.status === 'stale' ? job.error : undefined,
       retryable: job.retryable,
     });
   });
@@ -315,6 +340,7 @@ async function startServer() {
       aspectRatio = '9:16',
       targetDurationSec = 60,
       bgmAnalysis = null,
+      lockedScriptDraft = null,
     } = req.body as {
       topic: string;
       researchBrief?: ResearchBrief | null;
@@ -322,6 +348,7 @@ async function startServer() {
       aspectRatio?: AspectRatio;
       targetDurationSec?: number;
       bgmAnalysis?: BgmAnalysis | null;
+      lockedScriptDraft?: VoiceoverScriptDraft | null;
     };
 
     if (!topic || !selectedDirection) {
@@ -342,6 +369,7 @@ async function startServer() {
         aspectRatio,
         targetDurationSec,
         bgmAnalysis,
+        lockedScriptDraft,
         emit: (signal) => {
           if (!res.writableEnded) res.write(formatSseEvent('signal', signal));
         },
@@ -664,6 +692,75 @@ ${PROCEDURAL_DRAW_GUIDE}`
       res.json(result);
     } catch (err) {
       handleApiError(res, err, 'AI 旁白配音生成失败，请稍后重试');
+    }
+  });
+
+  // 4E. LLM Dynamic Random Topic Inspiration Generator (Step 1)
+  app.post('/api/ai/inspire-topics', async (req, res) => {
+    try {
+      const { excludeLabels = [] } = (req.body ?? {}) as { excludeLabels?: string[] };
+      const ai = createGeminiClient();
+      const tier = CREATIVE_MODEL_TIERS.fast_chat;
+      const avoidLine =
+        Array.isArray(excludeLabels) && excludeLabels.length > 0
+          ? `\n请避免重复以下刚展示过的选题：${excludeLabels.slice(0, 12).join('、')}`
+          : '';
+
+      const response = await generateContentWithRetry(ai, {
+        model: tier.model,
+        contents: `请随机生成 4 个冷门但极易爆款的视觉科普/人文短片选题（聚焦冷门科普、历史典故、寓言故事、小众心理学与物理/材料学隐喻，严禁泛泛的大众通识），并严格按以下三种千万播放爆款结构分布：
+- 1 个【提问两难型】：开头直接抛出让人停下手指的灵魂提问或反常识两难选择（类似电车难题、富兰克林效应）；
+- 1 个【量化计算型】：把习以为常的事算成令人震惊的具体数字/概率/时间（类似遇到另一半的概率、和父母相处的有效天数）；
+- 2 个【硬核原理 × 情感反转治愈型】：先抛出一个冷门物理/材料学/心理学反常识现象，中段映射到普通人的亲密关系/成年人情绪痛点，结尾温暖反转治愈（类似“亚临界裂纹扩展→别再逼自己冻成冰”“颗粒受压外逃→越想握紧越留不住”）。${avoidLine}
+要求：
+1. label 控制在 6~11 个汉字，像高赞抖音短视频标题标签；
+2. prompt 是一句完整的引导提问（16~40 个汉字），具体有画面感、通俗易懂，不含学术黑话；
+3. 严禁重复老套选题（不要照抄雪花、握沙或富兰克林效应）。`,
+        config: {
+          thinkingConfig: { thinkingLevel: tier.thinkingLevel },
+          systemInstruction:
+            '你是高赞人文科普视觉短视频选题策划编辑，擅长用日常小切口引出让人拍案叫绝的跨学科洞察。只输出合法 JSON。',
+          responseMimeType: 'application/json',
+          responseSchema: {
+            type: Type.OBJECT,
+            properties: {
+              topics: {
+                type: Type.ARRAY,
+                items: {
+                  type: Type.OBJECT,
+                  properties: {
+                    label: { type: Type.STRING },
+                    prompt: { type: Type.STRING },
+                  },
+                  required: ['label', 'prompt'],
+                },
+              },
+            },
+            required: ['topics'],
+          },
+        },
+      });
+
+      const parsed = parseJsonLenient<{
+        topics?: Array<{ label?: string; prompt?: string }>;
+      }>(response.text, {});
+      const topics = (parsed.topics ?? [])
+        .filter((t) => typeof t?.label === 'string' && typeof t?.prompt === 'string')
+        .map((t) => ({
+          label: t.label!.trim().slice(0, 16),
+          prompt: t.prompt!.trim().slice(0, 80),
+        }))
+        .filter((t) => t.label && t.prompt)
+        .slice(0, 4);
+
+      if (topics.length === 0) {
+        res.status(502).json({ error: '未能生成有效灵感，请重试' });
+        return;
+      }
+
+      res.json({ topics });
+    } catch (err) {
+      handleApiError(res, err, '随机生成灵感失败，请稍后重试');
     }
   });
 

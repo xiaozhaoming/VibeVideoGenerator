@@ -53,16 +53,16 @@ export const BESPOKE_SVG_ART_GUIDE = `
 4. **开放世界无限题材精绘（12～32 个精致图层元素）**：
    - 不要敷衍画几个圆圈或简笔画！用贝塞尔曲线（\`<path>\`）、多层阴影面、高光切面、细节结构（如六角分形冰晶枝杈、覆冰弯曲的高压铁塔与瓷瓶绝缘子、满载彩色瓦楞集装箱的巨轮与岸桥、古籍书页与羽毛笔、解剖切面/神经元突触、建筑天际线剪影、精致双人剪影/服饰轮廓等）把这一镜台词里的【真实物体与世界场景】画到电影概念图级别！
    - 善用前/中/后景层次（远景低透明度剪影 + 中景渐变主体 + 前景高光细节与精致标注线）。
-5. **明暗摄影棚色板严格适配**：
-   - 暗夜电影/工业蓝图棚（\`isLight=false\`）：主结构用深琉璃蓝/玄墨灰（\`#0F172A\` / \`#1E293B\` / \`#334155\`）配透光高光边，主发光色用暖金（\`#F5C451\` / \`#FBBF24\`）、冰青（\`#38BDF8\` / \`#7DD3FC\`）、琥珀橙（\`#FB923C\`）与象牙白（\`#F8FAFC\`），高对比且克制高级。
-   - 暖白宣纸摄影棚（\`isLight=true\`）：主线条与剪影用温润炭墨（\`#1C1917\` / \`#292524\` / \`#44403C\`），辅以朱砂陶红（\`#B45309\` / \`#C2410C\`）、靛蓝（\`#1E3A5F\`）与低饱和水彩晕染（\`opacity="0.22~0.85"\`）。
-6. **构图安全与严禁重复字幕**：主体集中在 \`x: 70..730, y: 40..570\`；严禁把底部主字幕 \`headline\` 抄写进 SVG！最多可放 1～2 个极简数据/年代锚点（如 \`"0.002 g"\`、\`"1956"\`、\`"30 吨"\`），字体清晰克制。严禁任何 \`<script>\`、事件属性、\`<foreignObject>\` 或外链图片。`;
+5. **克制三色高级感纪律（绝不花哨！）**：
+   - 暗夜电影/蓝图光学棚（\`isLight=false\`）：遵守「1 底色 + 2 主色 + 1 低饱和中性辅助色」的克制配色原则（例如 暖金 \`#F5C451\` + 冰青 \`#38BDF8\` + 低饱和灰蓝/暖灰 \`#94A3B8\` 辅助，配合深蓝灰结构面 \`#0F172A\` / \`#1E293B\`），严禁堆砌 5 种以上彩虹杂色，兼顾层次与高级感！
+   - 暖白宣纸摄影棚（\`isLight=true\`）：炭墨线条（\`#1C1917\`）为主，配 2 种克制主色（朱砂红 \`#C2410C\` / 靛蓝 \`#1E3A5F\`）+ 1 种低饱和中性辅助色（暖灰/赭石淡染）。
+6. **跨镜元素承接与安全区**：如果本镜指定了「承接上一镜元素（carryOverElement）」，必须让该核心图形从上一镜自然变形/放大/拆分演化而来，杜绝像 PPT 翻页一样每镜凭空换图！主体集中在 \`x: 70..730, y: 35..540\`（底部留白保护字幕区）；严禁把底部主字幕 \`headline\` 抄写进 SVG！最多可放 1～2 个极简数据/年代锚点（如 \`"0.002 g"\`、\`"1956"\`、\`"30 吨"\`），字体清晰克制。优先画具象结构图解、剖面图、比例尺对比、人物故事场景，严禁用空洞抽象粒子糊弄！严禁任何 \`<script>\`、事件属性、\`<foreignObject>\` 或外链图片。`;
 
 export const BESPOKE_DRAW_CODE_GUIDE = `
 【Canvas 2D 动态叠层代码规范（与分层 SVG 协同演出，专注“活起来的电影动效”！）】
 你编写的是叠加在「电影摄影棚底座 + 分层 SVG 主画稿」之上的 JavaScript 动态层（直接接收 \`ctx\` 和 \`v\`，不要写 function 外壳）：
 可用工具 \`v\`：
-- 画布坐标：\`v.w\`, \`v.h\`, \`v.cx\` (=w*0.5), \`v.cy\` (=h*0.43), \`v.u\` (短边参考尺), \`v.t\` (秒), \`v.p\` (0..1进场进度), \`v.beat\` (0..1节拍脉冲), \`v.isPortrait\`, \`v.isLight\`
+- 画布坐标：\`v.w\`, \`v.h\`, \`v.cx\` (=w*0.5), \`v.cy\` (=h*0.36), \`v.u\` (短边参考尺), \`v.t\` (秒), \`v.p\` (0..1进场进度), \`v.beat\` (0..1节拍脉冲), \`v.isPortrait\`, \`v.isLight\`
 - 自适应高对比色：\`v.ink\`, \`v.muted\`, \`v.accent\`, \`v.secondary\`, \`v.hexAlpha(hex, a)\`
 - 数学：\`v.ease(x)\`, \`v.easeInOut(x)\`, \`v.clamp(x)\`, \`v.lerp(a,b,f)\`, \`v.rng(seed)\`
 - 动效与信息标注工具：
@@ -73,12 +73,13 @@ export const BESPOKE_DRAW_CODE_GUIDE = `
   - \`v.drawProgressBar(x, y, width, height, frac, color, label)\`：动态增长对比条
   - \`v.drawCircleArc(x, y, r, startAngle, endAngle, prog, color, lineWidth, alpha)\`：脉冲光环/扫描弧
   - \`v.drawTicks(x, y, r, count, tickLen, angleOffset, color, alpha)\`：精密仪表刻度
-  - \`v.drawText(text, x, y, size, color, align, weight, mono)\`：简洁数字/指标文字（注意：\`y\` 严禁超过 \`v.h * 0.66\`）
+  - \`v.drawText(text, x, y, size, color, align, weight, mono)\`：简洁数字/指标文字（注意：\`y\` 严禁超过 \`v.h * 0.60\`）
   - 当镜头核心是「动态行走/递物品/对话互动的人物剧情」且 SVG 负责环境/建筑背景时，也可调用 \`v.drawCharacter({ role, pose, mood, prop, x, y, scale, facing, coatColor, alpha })\`、\`v.drawCrowd(...)\`、\`v.drawSpeechBubble(...)\` 让人物在场景中生动演出！
 
 【协同铁律】
-1. **克制协同，不遮挡 SVG 主视觉**：因为这一镜已经有精美的 \`svgCode\` 主画稿居中展示，\`drawCode\` 应该专注做好【动态粒子/飘雪/光斑、流动的轨迹脉冲、边缘精密数据标签 \`drawPillTag\`、随 \`v.beat\` 脉动的光学辉光】——绝不要在画布正中央糊上一堆杂乱粗线把 SVG 盖死！
-2. **构图安全区**：所有绘制严格控制在 \`y: v.h * 0.08\` 到 \`v.h * 0.66\` 之间，\`v.h * 0.69\` 以下绝对留空给底部字幕；**严禁用 \`v.drawText\` 重复绘制底部主标题 \`headline\`**。
+0. **绝对禁止画背景底色、清屏或遮罩黑框（最高红线！）**：底层摄影棚光影和分层 SVG 主画稿已经渲染完毕！\`drawCode\` **严禁**调用 \`ctx.clearRect\`、**严禁**用 \`ctx.fillRect\` 或 \`ctx.rect()+ctx.fill()\` 绘制任何黑色/暗色背景板、半屏底框或大面积不透明色块（哪怕只占上半屏 50% 也会把底下的 SVG 主画整个埋黑！）——只允许在透明画布上叠加轻盈的线条、光点、流光、数据胶囊和局部微动效。
+1. **克制协同，不遮挡 SVG 主视觉**：因为这一镜已经有精美的 \`svgCode\` 主画稿居中展示，\`drawCode\` 应该专注做好【流动的轨迹脉冲、边缘精密数据标签 \`drawPillTag\`、动态对比进度条、随 \`v.beat\` 脉动的光学辉光】——绝不要在画布正中央糊上一堆杂乱粒子、不透明色块或粗线把 SVG 盖死！
+2. **构图安全区（硬裁剪保护）**：所有绘制严格控制在 \`y: v.h * 0.06\` 到 \`v.h * 0.60\` 之间，\`v.h * 0.64\` 以下已被渲染器硬裁剪并专属留给底部字幕；**严禁用 \`v.drawText\` 重复绘制底部主标题 \`headline\`**。
 3. **明暗自适应**：严禁写死 \`#FFFFFF\` 或 \`#000000\`，一律使用 \`v.ink\` / \`v.accent\` / \`v.secondary\` / \`v.muted\`。
 4. **轻量丝滑**：控制在 12~26 行干净纯 JS，禁止访问 window/document/fetch/eval。`;
 
@@ -196,7 +197,7 @@ ${variationHint ? `本次重新作曲特别要求：${variationHint}` : ''}
 完整分镜节拍（共 ${scenes.length} 镜，索引 0 到 ${scenes.length - 1}）：
 ${beatList}
 
-请输出 3～4 个覆盖 0 到 ${scenes.length - 1} 镜的独立乐章（sections），每个乐章要有截然不同的主旋律音符序列（melodyPattern 包含合理的休止符 -1 让旋律有呼吸感）、专属和弦进行（chords）、低音走向（bassPattern）与打击乐质感（percussionStyle），并在高潮前可留出轻柔或停顿呼吸。`,
+请输出 3～4 个覆盖 0 到 ${scenes.length - 1} 镜的独立乐章（sections），构建「三波递进小高潮（密集鼓点/琴声拉高期待 → 瞬间蓄力停顿 → 高能释放砸出震撼结论）」的上头听感结构：每个乐章要有截然不同的主旋律音符序列（melodyPattern 包含合理的休止符 -1 让旋律有呼吸感）、专属和弦进行（chords）、低音走向（bassPattern）与逐步递增的打击乐质感（percussionStyle），让每次能量释放刚好托起该段最炸裂的结论！`,
     config: {
       thinkingConfig: { thinkingLevel: tier.thinkingLevel },
       systemInstruction:
@@ -246,13 +247,26 @@ export async function authorBespokeDrawCodeForScenes(params: {
   ai: GoogleGenAI;
   topic: string;
   visualWorld: VisualWorldId;
+  visualMotif?: string;
   visualMetaphor: string;
+  storyboardContract?: string;
   aspectRatio: AspectRatio;
   isLight: boolean;
   scenes: VibeScene[];
   emit: SignalEmitter;
 }): Promise<VibeScene[]> {
-  const { ai, topic, visualWorld, visualMetaphor, aspectRatio, isLight, scenes, emit } = params;
+  const {
+    ai,
+    topic,
+    visualWorld,
+    visualMotif,
+    visualMetaphor,
+    storyboardContract,
+    aspectRatio,
+    isLight,
+    scenes,
+    emit,
+  } = params;
   const tStart = Date.now();
   const tier = CREATIVE_MODEL_TIERS.production_build;
 
@@ -260,7 +274,7 @@ export async function authorBespokeDrawCodeForScenes(params: {
     phase: 'code',
     status: 'running',
     label: `Art & Coding Agent 正在为全部 ${scenes.length} 镜并行精绘开放世界分层 SVG 与动态层`,
-    detail: '结合 3D/光学摄影棚底座，逐镜构建高精细度渐变光影 SVG 原画与实时动画层...',
+    detail: '结合摄影棚美学与分镜契约，逐镜构建高精细度渐变光影 SVG 原画与安全区动态层...',
   });
 
   // Split into clean 4-5 scene batches and execute with bounded concurrency (2) to avoid Free Tier 503 spikes
@@ -272,19 +286,45 @@ export async function authorBespokeDrawCodeForScenes(params: {
     );
   }
 
+  const MOOD_LABELS: Record<string, string> = {
+    'cold-tension': '寒夜冷蓝蓄力(冷色调+隐形压抑)',
+    'crimson-pressure': '暗红紧绷压迫(警示红+挤压张力)',
+    'warm-sunrise': '破晓暖金日出大反转(暖金琥珀+柔光融化释怀)',
+    'starlight-release': '深空星河释怀(星芒汇聚+宏大升华)',
+    'blackout-interlude': '全黑静默转折卡(极简留白屏息，图形极度克制)',
+    'whiteout-dawn': '白屏闪爆→星球弧线破晓日出(终章升华)',
+  };
+
   const runBatch = async (batch: Array<{ index: number; scene: VibeScene }>) => {
     const specLines = batch
-      .map(
-        ({ index, scene }) =>
-          `- index ${index} | 角色:${scene.role} | 事件:${scene.visualEvent || 'appear'} | 台词:「${scene.headline}」 | 画面意图: ${scene.visualBrief || scene.headline}${scene.metricCallout?.value ? ` | 核心数字:${scene.metricCallout.value}${scene.metricCallout.unit || ''}${scene.metricCallout.note ? `(${scene.metricCallout.note})` : ''}` : ''}`
-      )
+      .map(({ index, scene }) => {
+        const toneNote =
+          scene.studioTone === 'parchment'
+            ? ' | 质感覆写:parchment(暖白宣纸炭墨朱砂)'
+            : scene.studioTone === 'obsidian'
+              ? ' | 质感覆写:obsidian(深邃暗夜黑金发光)'
+              : '';
+        const layoutNote =
+          scene.layoutMode && scene.layoutMode !== 'cinema-bottom'
+            ? ` | 版式:${scene.layoutMode}${scene.layoutMode === 'split-left' ? '(图形重心靠右留出左侧文字区)' : ''}`
+            : '';
+        const moodNote =
+          scene.moodShift && scene.moodShift !== 'neutral'
+            ? ` | 情绪光色:${scene.moodShift}(${MOOD_LABELS[scene.moodShift] || scene.moodShift})`
+            : '';
+        const carryNote = scene.carryOverElement ? ` | 承接上一镜演化元素:${scene.carryOverElement}` : '';
+        const metricNote = scene.metricCallout?.value
+          ? ` | 核心数字:${scene.metricCallout.value}${scene.metricCallout.unit || ''}${scene.metricCallout.note ? `(${scene.metricCallout.note})` : ''}`
+          : '';
+        return `- index ${index} | 角色:${scene.role} | 事件:${scene.visualEvent || 'appear'}${toneNote}${layoutNote}${moodNote} | 台词:「${scene.headline}」 | 画面意图: ${scene.visualBrief || scene.headline}${carryNote}${metricNote}`;
+      })
       .join('\n');
 
     const resp = await generateContentWithRetry(ai, {
       model: tier.model,
       contents: `选题：${topic}
-摄影棚美学底座：${visualWorld}（${isLight ? '暖白宣纸浅色背景 isLight=true，请用炭墨/朱砂/靛蓝水彩风' : '深邃 3D/光学暗夜摄影棚 isLight=false，请用透光玻璃蓝/暖金/冰青辉光风'}，画幅 ${aspectRatio}）
-全片视觉主意象：${visualMetaphor}
+摄影棚美学底座：${visualWorld}${visualMotif ? ` · 主母题：${visualMotif}` : ''}（${isLight ? '暖白宣纸浅色背景 isLight=true，请用炭墨/朱砂/靛蓝水彩风' : '深邃暗夜/蓝图光学摄影棚 isLight=false，请用透光玻璃蓝/暖金/冰青辉光风'}，画幅 ${aspectRatio}）
+全片视觉主意象：${visualMetaphor}${storyboardContract ? `\n全局视觉与分镜契约（务必全片一致遵守）：${storyboardContract}` : ''}
 
 请为以下 ${batch.length} 个分镜逐一创作：
 1. \`svgCode\`：开放世界高精细度透明底分层 SVG 主画稿（带 <defs> 渐变与 glow 滤镜、12~26 个结构图层，把这一镜台词里的具体世界、物体、建筑、自然现象或人物瞬间精细画出来！）
@@ -385,6 +425,22 @@ const CRITIC_SCHEMA = {
  *          concretely matches its headline, automatically rewriting weak/generic beats!
  * (Followed in Studio by Upgrade #1: Real Multimodal Vision-in-the-Loop Screenshot Audit!)
  */
+const QA_STAGE_BUDGET_MS = 120_000; // P1-1: Max 1 round & 120s hard time budget per QA layer
+
+async function withStageBudget<T>(promise: Promise<T>, budgetMs: number, stageLabel: string): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeoutPromise = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => {
+      reject(new Error(`QA_BUDGET_TIMEOUT:${stageLabel}(${Math.round(budgetMs / 1000)}s)`));
+    }, Math.max(1000, budgetMs));
+  });
+  try {
+    return await Promise.race([promise, timeoutPromise]);
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
+
 export async function runSandboxAndSemanticQaGate(params: {
   ai: GoogleGenAI;
   topic: string;
@@ -402,12 +458,14 @@ export async function runSandboxAndSemanticQaGate(params: {
   const isPortrait = aspectRatio === '9:16' || aspectRatio === '3:4';
   let workingScenes = [...params.scenes];
   const tQa = Date.now();
+  let budgetExhausted = false;
+  const flaggedUnresolvedScenes: NonNullable<VisualBuildAuditSummary['flaggedUnresolvedScenes']> = [];
 
   emit({
     phase: 'qa',
     status: 'running',
     label: 'QA 质检 Agent 正在校验分层 SVG、沙箱试跑动态代码并审核图文语义匹配',
-    detail: '第 1 层：SVG 安全/丰富度清洗 + JS 无头试跑 · 第 2 层：逐镜图文相关性审片',
+    detail: '第 1 层：SVG/JS 沙箱校验（最多 1 轮 / 120s 预算） · 第 2 层：逐镜语义审片（最多 1 轮 / 120s 预算）',
   });
 
   // --- LAYER 1: SVG Structural Validation + Headless Sandbox Dry-Run Verification ---
@@ -451,22 +509,31 @@ export async function runSandboxAndSemanticQaGate(params: {
       )
       .join('\n');
 
+    const repairedIndices = new Set<number>();
     try {
-      const repairResp = await generateContentWithRetry(ai, {
-        model: CREATIVE_MODEL_TIERS.production_build.model,
-        contents: `摄影棚模式：${isLight ? '暖白宣纸浅色 isLight=true' : '深邃3D/光学暗色 isLight=false'}
+      const repairResp = await withStageBudget(
+        generateContentWithRetry(
+          ai,
+          {
+            model: CREATIVE_MODEL_TIERS.production_build.model,
+            contents: `摄影棚模式：${isLight ? '暖白宣纸浅色 isLight=true' : '深邃3D/光学暗色 isLight=false'}
 以下分镜的 svgCode 或 drawCode 校验失败/缺失，请立刻重写干净、精良、无报错、图文强匹配的 svgCode 和 drawCode：
 ${repairSpec}`,
-        config: {
-          thinkingConfig: { thinkingLevel: CREATIVE_MODEL_TIERS.research_grounded.thinkingLevel },
-          systemInstruction: `你是 SVG 矢量美术与 Canvas 2D 修复工程师。
+            config: {
+              thinkingConfig: { thinkingLevel: CREATIVE_MODEL_TIERS.research_grounded.thinkingLevel },
+              systemInstruction: `你是 SVG 矢量美术与 Canvas 2D 修复工程师。
 ${BESPOKE_SVG_ART_GUIDE}
 ${BESPOKE_DRAW_CODE_GUIDE}
 只输出合法 JSON。`,
-          responseMimeType: 'application/json',
-          responseSchema: VISUAL_BATCH_SCHEMA,
-        },
-      });
+              responseMimeType: 'application/json',
+              responseSchema: VISUAL_BATCH_SCHEMA,
+            },
+          },
+          { retryDelaysMs: [1500] }
+        ),
+        QA_STAGE_BUDGET_MS,
+        'sandbox_repair'
+      );
       const parsedRepair = parseJsonSafe<{
         items?: Array<{ index: number; svgCode?: string; drawCode?: string }>;
       }>(repairResp.text, {});
@@ -494,10 +561,25 @@ ${BESPOKE_DRAW_CODE_GUIDE}
         if (repairedAny) {
           workingScenes[item.index] = nextScene;
           sandboxRepairedCount += 1;
+          repairedIndices.add(item.index);
         }
       }
-    } catch {
-      // Keep fallback Scene Graph layers safe if repair fails
+    } catch (repairErr) {
+      const msg = repairErr instanceof Error ? repairErr.message : String(repairErr);
+      if (msg.startsWith('QA_BUDGET_TIMEOUT')) {
+        budgetExhausted = true;
+      }
+    }
+
+    for (const f of failedForSandbox) {
+      if (!repairedIndices.has(f.index)) {
+        flaggedUnresolvedScenes.push({
+          sceneIndex: f.index,
+          sceneId: workingScenes[f.index]?.id || `scene-${f.index + 1}`,
+          stage: 'sandbox',
+          reason: budgetExhausted ? `沙箱修复超出 120s 预算，带兜底交付（原报错：${f.error}）` : `1 轮修复后仍未通过校验（${f.error}）`,
+        });
+      }
     }
   }
 
@@ -505,19 +587,51 @@ ${BESPOKE_DRAW_CODE_GUIDE}
   let criticRewrittenCount = 0;
   let criticSummary = '全部镜头的分层 SVG 原画与动态层均与台词语义强匹配';
 
+  const summarizeSvgBodyForCritic = (rawSvg: string | undefined): string => {
+    if (!rawSvg) return '(空)';
+    const withoutDefs = rawSvg.replace(/<defs\b[^>]*>[\s\S]*?<\/defs>/gi, ' ');
+    const texts = Array.from(withoutDefs.matchAll(/<text\b[^>]*>([^<]+)<\/text>/gi))
+      .map((m) => m[1].trim())
+      .filter(Boolean)
+      .slice(0, 6);
+    const ids = Array.from(
+      withoutDefs.matchAll(/(?:id|aria-label)=["']([^"']+)["']/gi)
+    )
+      .map((m) => m[1].trim())
+      .filter((id) => !/^(glow|grad|bg|clip)/i.test(id))
+      .slice(0, 8);
+    const bodyPreview = withoutDefs
+      .replace(/<svg\b[^>]*>/i, '')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .slice(0, 260);
+    const parts = [
+      texts.length > 0 ? `标注文字:[${texts.join('/')}]` : '',
+      ids.length > 0 ? `图层ID:[${ids.join(',')}]` : '',
+      `主体结构:${bodyPreview}`,
+    ].filter(Boolean);
+    return parts.join(' | ');
+  };
+
+  const tCriticStart = Date.now();
+  let flaggedForCritic: Array<{ index: number; reason: string; fixInstruction: string }> = [];
+  const criticRewrittenIndices = new Set<number>();
   try {
     const auditDigest = workingScenes
       .map((s, idx) => {
         const svgCheck = sanitizeAndValidateSvg(s.svgCode);
-        const svgPreview = (s.svgCode || '').replace(/\s+/g, ' ').slice(0, 220);
-        const codeSnippet = (s.drawCode || '').replace(/\s+/g, ' ').slice(0, 140);
-        return `#${idx} 台词:「${s.headline}」 | 意图:${s.visualBrief || '无'} | SVG图元数:${svgCheck.shapeCount}(渐变:${svgCheck.hasDefsOrGradients}) | SVG摘要:${svgPreview || '(空)'} | 动态层:${codeSnippet || '(空)'}`;
+        const svgSummary = summarizeSvgBodyForCritic(s.svgCode);
+        const codeSnippet = (s.drawCode || '').replace(/\s+/g, ' ').slice(0, 160);
+        return `#${idx} 台词:「${s.headline}」 | 意图:${s.visualBrief || '无'} | SVG图元数:${svgCheck.shapeCount}(渐变:${svgCheck.hasDefsOrGradients}) | ${svgSummary} | 动态层:${codeSnippet || '(空)'}`;
       })
       .join('\n');
 
-    const criticResp = await generateContentWithRetry(ai, {
-      model: CREATIVE_MODEL_TIERS.research_grounded.model,
-      contents: `选题：${topic}（摄影棚：${visualWorld}）
+    const criticResp = await withStageBudget(
+      generateContentWithRetry(
+        ai,
+        {
+          model: CREATIVE_MODEL_TIERS.research_grounded.model,
+          contents: `选题：${topic}（摄影棚：${visualWorld}）
 请作为严苛的视觉审片导演，逐镜检查以下 ${workingScenes.length} 个镜头的「台词」与「SVG 原画 + 动态叠层」是否精细、具象、语义匹配：
 ${auditDigest}
 
@@ -525,14 +639,19 @@ ${auditDigest}
 1. SVG 缺失、图元过少（<8个）或缺少渐变层次，看起来像简笔画；
 2. 画面内容与该镜台词脱节，没有画出文案提到的具体场景/物体/对比关系；
 3. 缺少关键数据/阶段锚点标注导致观众看不懂。`,
-      config: {
-        thinkingConfig: { thinkingLevel: CREATIVE_MODEL_TIERS.research_grounded.thinkingLevel },
-        systemInstruction:
-          '你是严格把关图文一致性与视觉美术精致度的审片质检官。绝不糊弄放行图文脱节或敷衍简笔画的镜头。只输出合法 JSON。',
-        responseMimeType: 'application/json',
-        responseSchema: CRITIC_SCHEMA,
-      },
-    });
+          config: {
+            thinkingConfig: { thinkingLevel: CREATIVE_MODEL_TIERS.research_grounded.thinkingLevel },
+            systemInstruction:
+              '你是严格把关图文一致性与视觉美术精致度的审片质检官。绝不糊弄放行图文脱节或敷衍简笔画的镜头。只输出合法 JSON。',
+            responseMimeType: 'application/json',
+            responseSchema: CRITIC_SCHEMA,
+          },
+        },
+        { retryDelaysMs: [1500] }
+      ),
+      QA_STAGE_BUDGET_MS,
+      'semantic_critic'
+    );
 
     const critic = parseJsonSafe<{
       summary?: string;
@@ -543,75 +662,105 @@ ${auditDigest}
       criticSummary = critic.summary.trim();
     }
 
-    const flagged = (critic.flagged ?? [])
+    flaggedForCritic = (critic.flagged ?? [])
       .filter((f) => typeof f?.index === 'number' && workingScenes[f.index])
       .slice(0, 4);
 
-    if (flagged.length > 0) {
-      emit({
-        phase: 'qa',
-        status: 'running',
-        label: `审片质检发现 ${flagged.length} 镜画面精致度/匹配度偏弱，正在自动打回重绘`,
-        detail: flagged
-          .slice(0, 3)
-          .map((f) => `第${f.index + 1}镜：${f.reason}`)
-          .join(' · '),
-      });
+    if (flaggedForCritic.length > 0) {
+      const remainingCriticBudgetMs = QA_STAGE_BUDGET_MS - (Date.now() - tCriticStart);
+      if (remainingCriticBudgetMs < 10_000) {
+        budgetExhausted = true;
+        criticSummary = `${criticSummary}（审片重绘预算已耗尽，${flaggedForCritic.length} 镜带标注交付）`;
+      } else {
+        emit({
+          phase: 'qa',
+          status: 'running',
+          label: `审片质检发现 ${flaggedForCritic.length} 镜画面精致度/匹配度偏弱，正在自动打回重绘（1 轮上限）`,
+          detail: flaggedForCritic
+            .slice(0, 3)
+            .map((f) => `第${f.index + 1}镜：${f.reason}`)
+            .join(' · '),
+        });
 
-      const rewriteSpec = flagged
-        .map(
-          (f) =>
-            `- index ${f.index} | 台词:「${workingScenes[f.index].headline}」 | 质检意见: ${f.reason} | 必须按此重绘: ${f.fixInstruction}`
-        )
-        .join('\n');
+        const rewriteSpec = flaggedForCritic
+          .map(
+            (f) =>
+              `- index ${f.index} | 台词:「${workingScenes[f.index].headline}」 | 质检意见: ${f.reason} | 必须按此重绘: ${f.fixInstruction}`
+          )
+          .join('\n');
 
-      const rewriteResp = await generateContentWithRetry(ai, {
-        model: CREATIVE_MODEL_TIERS.production_build.model,
-        contents: `摄影棚模式：${isLight ? '暖白宣纸浅色 isLight=true' : '深邃3D/光学暗色 isLight=false'}
-审片质检官已打回以下 ${flagged.length} 个镜头，请严格按照「必须按此重绘」指令重写博物馆级分层 SVG (\`svgCode\`) 与和谐动态叠层 (\`drawCode\`)：
+        const rewriteResp = await withStageBudget(
+          generateContentWithRetry(
+            ai,
+            {
+              model: CREATIVE_MODEL_TIERS.production_build.model,
+              contents: `摄影棚模式：${isLight ? '暖白宣纸浅色 isLight=true' : '深邃3D/光学暗色 isLight=false'}
+审片质检官已打回以下 ${flaggedForCritic.length} 个镜头，请严格按照「必须按此重绘」指令重写博物馆级分层 SVG (\`svgCode\`) 与和谐动态叠层 (\`drawCode\`)：
 ${rewriteSpec}`,
-        config: {
-          thinkingConfig: { thinkingLevel: CREATIVE_MODEL_TIERS.production_build.thinkingLevel },
-          systemInstruction: `你是视觉精修插画师与动画工程师。
+              config: {
+                thinkingConfig: { thinkingLevel: CREATIVE_MODEL_TIERS.production_build.thinkingLevel },
+                systemInstruction: `你是视觉精修插画师与动画工程师。
 ${BESPOKE_SVG_ART_GUIDE}
 ${BESPOKE_DRAW_CODE_GUIDE}
 只输出合法 JSON。`,
-          responseMimeType: 'application/json',
-          responseSchema: VISUAL_BATCH_SCHEMA,
-        },
-      });
+                responseMimeType: 'application/json',
+                responseSchema: VISUAL_BATCH_SCHEMA,
+              },
+            },
+            { retryDelaysMs: [1500] }
+          ),
+          remainingCriticBudgetMs,
+          'critic_rewrite'
+        );
 
-      const parsedRewrite = parseJsonSafe<{
-        items?: Array<{ index: number; svgCode?: string; drawCode?: string }>;
-      }>(rewriteResp.text, {});
+        const parsedRewrite = parseJsonSafe<{
+          items?: Array<{ index: number; svgCode?: string; drawCode?: string }>;
+        }>(rewriteResp.text, {});
 
-      for (const item of parsedRewrite.items ?? []) {
-        if (typeof item?.index !== 'number' || !workingScenes[item.index]) continue;
-        const nextScene = { ...workingScenes[item.index] };
-        let updatedAny = false;
+        for (const item of parsedRewrite.items ?? []) {
+          if (typeof item?.index !== 'number' || !workingScenes[item.index]) continue;
+          const nextScene = { ...workingScenes[item.index] };
+          let updatedAny = false;
 
-        if (typeof item.svgCode === 'string' && item.svgCode.trim()) {
-          const svgCheck = sanitizeAndValidateSvg(item.svgCode);
-          if (svgCheck.valid) {
-            nextScene.svgCode = svgCheck.sanitizedSvg;
-            updatedAny = true;
+          if (typeof item.svgCode === 'string' && item.svgCode.trim()) {
+            const svgCheck = sanitizeAndValidateSvg(item.svgCode);
+            if (svgCheck.valid) {
+              nextScene.svgCode = svgCheck.sanitizedSvg;
+              updatedAny = true;
+            }
           }
-        }
-        if (typeof item.drawCode === 'string' && item.drawCode.trim()) {
-          const jsCheck = validateAndDryRunDrawCode(item.drawCode, { isLight, isPortrait });
-          if (jsCheck.ok) {
-            nextScene.drawCode = item.drawCode.trim();
-            updatedAny = true;
+          if (typeof item.drawCode === 'string' && item.drawCode.trim()) {
+            const jsCheck = validateAndDryRunDrawCode(item.drawCode, { isLight, isPortrait });
+            if (jsCheck.ok) {
+              nextScene.drawCode = item.drawCode.trim();
+              updatedAny = true;
+            }
           }
-        }
-        if (updatedAny) {
-          workingScenes[item.index] = nextScene;
-          criticRewrittenCount += 1;
+          if (updatedAny) {
+            workingScenes[item.index] = nextScene;
+            criticRewrittenCount += 1;
+            criticRewrittenIndices.add(item.index);
+          }
         }
       }
     }
-  } catch {
-    // Do not block build if critic request hiccups; Layer 1 already protected runtime safety
+  } catch (criticErr) {
+    const msg = criticErr instanceof Error ? criticErr.message : String(criticErr);
+    if (msg.startsWith('QA_BUDGET_TIMEOUT')) {
+      budgetExhausted = true;
+      criticSummary = `${criticSummary}（审片阶段超出 120s 预算，带标注交付）`;
+    }
+  }
+
+  for (const f of flaggedForCritic) {
+    if (!criticRewrittenIndices.has(f.index)) {
+      flaggedUnresolvedScenes.push({
+        sceneIndex: f.index,
+        sceneId: workingScenes[f.index]?.id || `scene-${f.index + 1}`,
+        stage: 'critic',
+        reason: budgetExhausted ? `审片重绘超出 120s 预算，带标注交付（${f.reason}）` : `1 轮重绘后未更新（${f.reason}）`,
+      });
+    }
   }
 
   // Final strict pass: ensure every scene's svgCode & drawCode are clean and verified
@@ -638,16 +787,22 @@ ${BESPOKE_DRAW_CODE_GUIDE}
     criticRewrittenCount,
     criticSummary,
     scoreTitle: score ? formatScoreSummary(score) : undefined,
+    budgetExhausted: budgetExhausted || undefined,
+    flaggedUnresolvedScenes: flaggedUnresolvedScenes.length > 0 ? flaggedUnresolvedScenes : undefined,
   };
 
   emit({
     phase: 'qa',
     status: 'done',
-    label: `质检闭环完成：${svgVerifiedCount}/${workingScenes.length} 镜分层 SVG + ${codeVerifiedCount}/${workingScenes.length} 镜动态层验证通过`,
+    label: budgetExhausted
+      ? `质检预算触顶带标注交付：${svgVerifiedCount}/${workingScenes.length} 镜 SVG + ${codeVerifiedCount}/${workingScenes.length} 镜动态层`
+      : `质检闭环完成：${svgVerifiedCount}/${workingScenes.length} 镜分层 SVG + ${codeVerifiedCount}/${workingScenes.length} 镜动态层验证通过`,
     detail:
-      criticRewrittenCount > 0 || sandboxRepairedCount > 0
-        ? `自动修复 ${sandboxRepairedCount} 镜异常 · 审片打回重绘 ${criticRewrittenCount} 镜`
-        : criticSummary,
+      flaggedUnresolvedScenes.length > 0
+        ? `修复 ${sandboxRepairedCount} 镜 · 重绘 ${criticRewrittenCount} 镜 · 带标注未解 ${flaggedUnresolvedScenes.length} 镜`
+        : criticRewrittenCount > 0 || sandboxRepairedCount > 0
+          ? `自动修复 ${sandboxRepairedCount} 镜异常 · 审片打回重绘 ${criticRewrittenCount} 镜`
+          : criticSummary,
     elapsedMs: Date.now() - tQa,
   });
 

@@ -831,6 +831,137 @@ export interface DrawCodeDryRunResult {
  * compiles `drawCode` and executes it at both early (p=0.25) and late (p=0.75) frames
  * against a lightweight Canvas2D mock to catch runtime crashes, NaN geometry, and empty stubs.
  */
+function parseColorAlpha(style: unknown): number {
+  if (typeof style !== 'string') return 1;
+  const s = style.trim().toLowerCase();
+  if (!s || s === 'transparent' || s === 'none') return 0;
+  const rgbaMatch = s.match(/rgba\(\s*[^,]+,\s*[^,]+,\s*[^,]+,\s*([0-9.]+)\s*\)/);
+  if (rgbaMatch) {
+    const a = Number(rgbaMatch[1]);
+    return Number.isFinite(a) ? clamp01(a) : 1;
+  }
+  const hslaMatch = s.match(/hsla\(\s*[^,]+,\s*[^,]+,\s*[^,]+,\s*([0-9.]+)\s*\)/);
+  if (hslaMatch) {
+    const a = Number(hslaMatch[1]);
+    return Number.isFinite(a) ? clamp01(a) : 1;
+  }
+  if (/^#[0-9a-f]{8}$/.test(s)) {
+    return parseInt(s.slice(7, 9), 16) / 255;
+  }
+  if (/^#[0-9a-f]{4}$/.test(s)) {
+    return parseInt(s[4] + s[4], 16) / 255;
+  }
+  return 1;
+}
+
+/**
+ * Runtime Canvas2D safety wrapper for bespoke `drawCode`:
+ * prevents AI-authored scripts from painting opaque full/half-screen backdrop rectangles,
+ * opaque gradients, or `clearRect` wipes that bury the underlying Studio & SVG artwork.
+ */
+export function createSafeDrawCodeCtx(
+  ctx: CanvasRenderingContext2D,
+  w: number,
+  h: number
+): CanvasRenderingContext2D {
+  const canvasArea = Math.max(1, w * h);
+  const maxAllowedOpaqueArea = canvasArea * 0.15;
+  const gradientMaxAlpha = new WeakMap<object, number>();
+  let pendingLargeRect = false;
+
+  const isOpaqueFill = (style: unknown): boolean => {
+    if (typeof style === 'string') {
+      return parseColorAlpha(style) >= 0.35;
+    }
+    if (style && typeof style === 'object') {
+      return (gradientMaxAlpha.get(style) ?? 0) >= 0.40;
+    }
+    return false;
+  };
+
+  const trackGradient = <T extends CanvasGradient>(grad: T): T => {
+    if (!grad || typeof grad !== 'object' || typeof grad.addColorStop !== 'function') {
+      return grad;
+    }
+    const origAdd = grad.addColorStop.bind(grad);
+    gradientMaxAlpha.set(grad, 0);
+    grad.addColorStop = (offset: number, color: string) => {
+      const a = parseColorAlpha(color);
+      const prev = gradientMaxAlpha.get(grad) ?? 0;
+      if (a > prev) gradientMaxAlpha.set(grad, a);
+      return origAdd(offset, color);
+    };
+    return grad;
+  };
+
+  return new Proxy(ctx, {
+    get(target, prop) {
+      if (prop === 'fillRect') {
+        return (x: number, y: number, rw: number, rh: number) => {
+          const area = Math.abs((Number(rw) || 0) * (Number(rh) || 0));
+          const isAdditive = target.globalCompositeOperation === 'lighter';
+          if (
+            area >= maxAllowedOpaqueArea &&
+            !isAdditive &&
+            Number(target.globalAlpha) >= 0.30 &&
+            isOpaqueFill(target.fillStyle)
+          ) {
+            return;
+          }
+          return target.fillRect(x, y, rw, rh);
+        };
+      }
+      if (prop === 'clearRect') {
+        return (x: number, y: number, rw: number, rh: number) => {
+          const area = Math.abs((Number(rw) || 0) * (Number(rh) || 0));
+          if (area >= canvasArea * 0.10) return;
+          return target.clearRect(x, y, rw, rh);
+        };
+      }
+      if (prop === 'beginPath') {
+        return () => {
+          pendingLargeRect = false;
+          return target.beginPath();
+        };
+      }
+      if (prop === 'rect') {
+        return (x: number, y: number, rw: number, rh: number) => {
+          const area = Math.abs((Number(rw) || 0) * (Number(rh) || 0));
+          if (area >= maxAllowedOpaqueArea) {
+            pendingLargeRect = true;
+          }
+          return target.rect(x, y, rw, rh);
+        };
+      }
+      if (prop === 'fill') {
+        return (...args: unknown[]) => {
+          const block =
+            pendingLargeRect &&
+            target.globalCompositeOperation !== 'lighter' &&
+            Number(target.globalAlpha) >= 0.30 &&
+            isOpaqueFill(target.fillStyle);
+          pendingLargeRect = false;
+          if (block) return;
+          return (target.fill as (...a: unknown[]) => void)(...args);
+        };
+      }
+      if (prop === 'createLinearGradient') {
+        return (...args: Parameters<CanvasRenderingContext2D['createLinearGradient']>) =>
+          trackGradient(target.createLinearGradient(...args));
+      }
+      if (prop === 'createRadialGradient') {
+        return (...args: Parameters<CanvasRenderingContext2D['createRadialGradient']>) =>
+          trackGradient(target.createRadialGradient(...args));
+      }
+      const value = Reflect.get(target, prop, target);
+      return typeof value === 'function' ? value.bind(target) : value;
+    },
+    set(target, prop, value) {
+      return Reflect.set(target, prop, value, target);
+    },
+  });
+}
+
 export function validateAndDryRunDrawCode(
   code: string,
   options?: { isLight?: boolean; isPortrait?: boolean }
@@ -840,15 +971,42 @@ export function validateAndDryRunDrawCode(
     return { ok: false, error: compiled.error || 'Compilation failed', drawCalls: 0 };
   }
 
+  const isPortrait = options?.isPortrait ?? true;
+  const w = isPortrait ? 720 : 1280;
+  const h = isPortrait ? 1280 : 720;
+  const canvasArea = w * h;
+  const maxAllowedOpaqueArea = canvasArea * 0.15;
+  let opaqueBackdropError: string | null = null;
+  let pendingLargeRect = false;
+  const gradientMaxAlpha = new WeakMap<object, number>();
+
+  const makeMockGrad = () => {
+    const grad = {
+      addColorStop: (_offset: number, color: string) => {
+        const a = parseColorAlpha(color);
+        const prev = gradientMaxAlpha.get(grad) ?? 0;
+        if (a > prev) gradientMaxAlpha.set(grad, a);
+      },
+    };
+    gradientMaxAlpha.set(grad, 0);
+    return grad;
+  };
+
+  const isOpaqueMockFill = (style: unknown): boolean => {
+    if (typeof style === 'string') return parseColorAlpha(style) >= 0.35;
+    if (style && typeof style === 'object') return (gradientMaxAlpha.get(style) ?? 0) >= 0.40;
+    return false;
+  };
+
   let drawCalls = 0;
-  const noopGrad = { addColorStop: () => {} };
   const mockCtx = {
-    fillStyle: '#000',
+    fillStyle: '#000' as unknown,
     strokeStyle: '#fff',
     lineWidth: 1,
     lineCap: 'round',
     lineJoin: 'round',
     globalAlpha: 1,
+    globalCompositeOperation: 'source-over',
     font: '14px sans-serif',
     textAlign: 'center',
     textBaseline: 'middle',
@@ -863,7 +1021,7 @@ export function validateAndDryRunDrawCode(
     scale: () => {},
     clip: () => {},
     setLineDash: () => {},
-    beginPath: () => {},
+    beginPath: () => { pendingLargeRect = false; },
     closePath: () => {},
     moveTo: () => {},
     lineTo: () => { drawCalls += 1; },
@@ -871,22 +1029,56 @@ export function validateAndDryRunDrawCode(
     bezierCurveTo: () => { drawCalls += 1; },
     arc: () => { drawCalls += 1; },
     ellipse: () => { drawCalls += 1; },
-    rect: () => { drawCalls += 1; },
+    rect: (_x: number, _y: number, rw: number, rh: number) => {
+      drawCalls += 1;
+      const area = Math.abs((Number(rw) || 0) * (Number(rh) || 0));
+      if (area >= maxAllowedOpaqueArea) {
+        pendingLargeRect = true;
+      }
+    },
     stroke: () => { drawCalls += 1; },
-    fill: () => { drawCalls += 1; },
-    fillRect: () => { drawCalls += 1; },
+    fill: () => {
+      drawCalls += 1;
+      if (
+        pendingLargeRect &&
+        mockCtx.globalCompositeOperation !== 'lighter' &&
+        Number(mockCtx.globalAlpha) >= 0.30 &&
+        isOpaqueMockFill(mockCtx.fillStyle)
+      ) {
+        opaqueBackdropError =
+          'drawCode 禁止绘制大面积不透明矩形（会遮盖底层 SVG 原画与摄影棚光影）';
+      }
+      pendingLargeRect = false;
+    },
+    fillRect: (_x: number, _y: number, rw: number, rh: number) => {
+      drawCalls += 1;
+      const area = Math.abs((Number(rw) || 0) * (Number(rh) || 0));
+      const alpha = Number(mockCtx.globalAlpha);
+      if (
+        area >= maxAllowedOpaqueArea &&
+        mockCtx.globalCompositeOperation !== 'lighter' &&
+        alpha >= 0.30 &&
+        isOpaqueMockFill(mockCtx.fillStyle)
+      ) {
+        opaqueBackdropError =
+          'drawCode 禁止绘制大面积不透明 fillRect（会遮盖底层 SVG 原画与摄影棚光影）';
+      }
+    },
     strokeRect: () => { drawCalls += 1; },
-    clearRect: () => {},
+    clearRect: (_x: number, _y: number, rw: number, rh: number) => {
+      const area = Math.abs((Number(rw) || 0) * (Number(rh) || 0));
+      if (area >= canvasArea * 0.10) {
+        opaqueBackdropError =
+          'drawCode 禁止调用大面积 clearRect（会擦除底层 SVG 原画与摄影棚光影）';
+      }
+    },
     fillText: () => { drawCalls += 2; },
     strokeText: () => { drawCalls += 2; },
     measureText: (txt: string) => ({ width: String(txt || '').length * 10 }),
-    createLinearGradient: () => noopGrad,
-    createRadialGradient: () => noopGrad,
+    createLinearGradient: () => makeMockGrad(),
+    createRadialGradient: () => makeMockGrad(),
   } as unknown as CanvasRenderingContext2D;
 
-  const isPortrait = options?.isPortrait ?? true;
-  const w = isPortrait ? 720 : 1280;
-  const h = isPortrait ? 1280 : 720;
   const mockTheme: StyleTheme = {
     id: options?.isLight ? 'editorial-paper' : 'obsidian-gold',
     name: 'Mock',
@@ -921,6 +1113,13 @@ export function validateAndDryRunDrawCode(
       return {
         ok: false,
         error: err instanceof Error ? err.message : 'Runtime error in drawCode',
+        drawCalls,
+      };
+    }
+    if (opaqueBackdropError) {
+      return {
+        ok: false,
+        error: opaqueBackdropError,
         drawCalls,
       };
     }

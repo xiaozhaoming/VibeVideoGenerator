@@ -1,7 +1,7 @@
 import { clamp01, easeInOutCubic, easeOutExpo } from './layout';
 import { hexToRgba } from './sandbox';
 import type { ContinuousWorldState } from './worlds/worldState';
-import type { VibeProject } from '../types/vibe';
+import type { SceneLayoutMode, VibeProject } from '../types/vibe';
 
 export interface SvgValidationResult {
   valid: boolean;
@@ -380,15 +380,18 @@ export function renderBackdropImageLayer(
 }
 
 /**
- * Renders rich layered open-world SVG artwork onto the upper visual stage (`y: 6%..68%`)
- * with smooth 2.5D Ken Burns zoom, subtle floating parallax, and crisp entrance/exit fade.
+ * Renders rich layered open-world SVG artwork onto the strictly isolated upper visual stage
+ * (`y: 5%..60%`, hard-clipped above `y: 63%`) so artwork NEVER collides with lower-third subtitles.
+ * Supports action-driven entrance choreography based on `visualEvent` (zoom-in, zoom-out, snap, reveal).
  */
 export function renderSvgArtworkLayer(
   ctx: CanvasRenderingContext2D,
   svgCode: string,
   state: ContinuousWorldState,
   w: number,
-  h: number
+  h: number,
+  visualEvent?: string,
+  layoutMode?: SceneLayoutMode
 ): boolean {
   const entry = getCachedSvgImage(svgCode);
   if (!entry || entry.status !== 'ready' || !entry.img.naturalWidth) {
@@ -396,17 +399,26 @@ export function renderSvgArtworkLayer(
   }
 
   const p = clamp01(state.sceneProgress);
-  const enter = easeOutExpo(clamp01(state.localTime / 0.42));
-  const exit = p > 0.89 ? clamp01((1 - p) / 0.11) : 1;
-  const alpha = clamp01(enter * exit * state.sceneAlpha);
+  // Asymmetric Anti-PPT Easing:
+  // - Entrance: fast-start, slow-settle (easeOutExpo)
+  // - Exit: slow-start, rapid whip-out acceleration (easeInCubic)
+  const isHardCut = visualEvent === 'snap' || visualEvent === 'accelerate';
+  const enterDur = isHardCut ? 0.12 : 0.18;
+  const enter = easeOutExpo(clamp01(state.localTime / enterDur));
+  const exitRaw = p > 0.94 ? clamp01((p - 0.94) / 0.06) : 0;
+  const exitWhip = exitRaw * exitRaw * exitRaw; // easeInCubic: slow start -> rapid accelerate out
+  const exitAlpha = 1 - exitWhip;
+  const alpha = isHardCut ? clamp01(enter * exitAlpha) : clamp01(enter * exitAlpha * state.sceneAlpha);
   if (alpha <= 0.01) return false;
 
   const isPortrait = h > w * 1.1;
-  // Strictly respect bottom subtitle safe zone (keep SVG inside y: 6% .. 68%)
-  const stageTop = h * (isPortrait ? 0.09 : 0.06);
-  const stageBottom = h * (isPortrait ? 0.66 : 0.68);
+  const isSplitLeft = layoutMode === 'split-left' && !isPortrait;
+  // Strictly isolated visual stage: right half on split-left landscape, clean upper stage (<=0.64) otherwise
+  const stageTop = isSplitLeft ? h * 0.08 : h * (isPortrait ? 0.085 : 0.055);
+  const stageBottom = isSplitLeft ? h * 0.84 : h * 0.62;
+  const clipLimitY = isSplitLeft ? h * 0.88 : h * 0.64;
   const stageH = stageBottom - stageTop;
-  const stageW = w * (isPortrait ? 0.88 : 0.78);
+  const stageW = isSplitLeft ? w * 0.5 : w * (isPortrait ? 0.88 : 0.78);
 
   const aspect = entry.aspect || 800 / 640;
   let drawW = stageW;
@@ -418,24 +430,42 @@ export function renderSvgArtworkLayer(
 
   const dirSign = state.sceneIndex % 2 === 0 ? 1 : -1;
   const eased = easeInOutCubic(p);
-  // Subtle 2.5D camera motion (scale 0.96 -> 1.04 + organic breathing float)
-  const scale = (0.965 + enter * 0.035) * (1.0 + eased * 0.045 + state.beatPulse * 0.01);
-  const driftX = (eased - 0.5) * Math.min(w, h) * 0.024 * dirSign;
-  const floatY = Math.sin(state.globalTime * 1.35 + state.sceneIndex) * Math.min(w, h) * 0.006;
-  const enterLiftY = (1 - enter) * Math.min(w, h) * 0.022;
 
-  const centerX = w * 0.5 + driftX;
-  const centerY = stageTop + stageH * 0.5 + floatY + enterLiftY;
+  // Event-driven continuous 2.5D camera motion (camera is NEVER frozen)
+  let eventScale = 1.0 + eased * 0.036;
+  if (visualEvent === 'zoom-in') {
+    eventScale = 0.955 + eased * 0.08;
+  } else if (visualEvent === 'zoom-out' || visualEvent === 'reveal') {
+    eventScale = 1.05 - eased * 0.055;
+  } else if (visualEvent === 'snap') {
+    eventScale = 1.045 - enter * 0.038 + state.beatPulse * 0.015;
+  }
+
+  // Asymmetric scale & directional whip on exit (accelerates cleanly out of frame)
+  const exitScaleBoost = 1 + exitWhip * 0.045;
+  const scale = (0.965 + enter * 0.035) * (eventScale + state.beatPulse * 0.008) * exitScaleBoost;
+  const exitWhipX = exitWhip * Math.min(w, h) * 0.055 * dirSign;
+  const driftX = (eased - 0.5) * Math.min(w, h) * 0.022 * dirSign + exitWhipX;
+  const floatY = Math.sin(state.globalTime * 1.3 + state.sceneIndex) * Math.min(w, h) * 0.004;
+  const enterLiftY = isHardCut ? 0 : (1 - enter) * Math.min(w, h) * 0.022;
+  const exitLiftY = -exitWhip * Math.min(w, h) * 0.02;
+
+  const centerX = (isSplitLeft ? w * 0.69 : w * 0.5) + driftX;
+  const centerY = stageTop + stageH * 0.5 + floatY + enterLiftY + exitLiftY;
 
   ctx.save();
+  // Hard clip above subtitle safe zone (or right stage in split-left) so SVG never overlaps text
+  ctx.beginPath();
+  ctx.rect(isSplitLeft ? w * 0.41 : 0, 0, isSplitLeft ? w * 0.59 : w, clipLimitY);
+  ctx.clip();
+
   ctx.globalAlpha = alpha;
   ctx.translate(centerX, centerY);
   ctx.scale(scale, scale);
 
   if (!state.isLight) {
-    // Subtle volumetric lift shadow so fine SVG layers harmonize with 3D/Optical depth
-    ctx.shadowColor = hexToRgba(state.accentHex, 0.18);
-    ctx.shadowBlur = Math.max(8, Math.min(w, h) * 0.022);
+    ctx.shadowColor = hexToRgba(state.accentHex, 0.16);
+    ctx.shadowBlur = Math.max(8, Math.min(w, h) * 0.02);
   }
 
   ctx.drawImage(entry.img, -drawW * 0.5, -drawH * 0.5, drawW, drawH);

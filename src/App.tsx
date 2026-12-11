@@ -89,7 +89,11 @@ async function runAsyncCreativeJob<TResult>(
   }
 
   const jobId = String(startJson.jobId);
-  const maxPollMs = 5 * 60 * 1000;
+  // Measured on a real 45s / 14-scene build: 10.0 minutes end to end
+  // (script 40s + 14 drawings 130s + score 35s + 14 SVG overlays 127s +
+  // critic 46s + 4-scene redraw 76s). The old 5-minute cap reported a finished
+  // Server enforces 3-min stale detection + 25-min hard ceiling; client ceiling stays slightly above.
+  const maxPollMs = 26 * 60 * 1000;
   const startedAt = Date.now();
   let consecutiveErrors = 0;
 
@@ -111,7 +115,7 @@ async function runAsyncCreativeJob<TResult>(
 
       consecutiveErrors = 0;
       const data = (await pollResp.json()) as {
-        status: 'running' | 'done' | 'error';
+        status: 'running' | 'done' | 'error' | 'stale';
         signals?: PipelineSignalEvent[];
         result?: TResult;
         error?: string;
@@ -128,8 +132,8 @@ async function runAsyncCreativeJob<TResult>(
         return data.result;
       }
 
-      if (data.status === 'error') {
-        throw new Error(data.error || '生成过程中发生异常，请重试');
+      if (data.status === 'error' || data.status === 'stale') {
+        throw new Error(data.error || '生成过程中发生异常或长时间无进展，请重试');
       }
     } catch (err) {
       // Re-throw terminal errors immediately; tolerate transient network blips
@@ -504,6 +508,12 @@ export default function App() {
       setPlanError(null);
       setIsPlanning(true);
       setPipelineSignals([]);
+      if (!refinementFeedback) {
+        setResearchBrief(null);
+        setDirections([]);
+        setSelectedDirectionId(null);
+        setPlanNextActions([]);
+      }
 
       try {
         const result = await runAsyncCreativeJob<{
@@ -649,8 +659,8 @@ export default function App() {
     [isRunningVisionAudit, showToast, triggerCanvasPulse]
   );
 
-  // --- STAGE 2 -> STAGE 3: Production Build SSE Pipeline ---
-  const handleConfirmBuild = useCallback(async () => {
+  // --- STAGE 2 -> STAGE 3: Production Build SSE Pipeline (supports fast 10s 3-scene pilotMode) ---
+  const handleConfirmBuild = useCallback(async (pilotMode = false) => {
     const chosen =
       directions.find((d) => d.id === selectedDirectionId) ?? directions[0] ?? null;
     if (!chosen) return;
@@ -676,8 +686,9 @@ export default function App() {
           researchBrief,
           selectedDirection: chosen,
           aspectRatio: briefAspectRatio,
-          targetDurationSec,
+          targetDurationSec: pilotMode ? 10 : targetDurationSec,
           bgmAnalysis,
+          pilotMode,
         },
         (signals) => setPipelineSignals(signals)
       );
@@ -694,7 +705,8 @@ export default function App() {
         customScore: result.customScore,
         buildAudit: result.buildAudit,
         bpm: result.customScore?.bpm || result.bpm || chosen.recommendedBpm,
-        targetDurationSec,
+        targetDurationSec: pilotMode ? 10 : targetDurationSec,
+        isPilotSample: pilotMode,
         etherealVocal: true,
         customBeatTimesSec: bgmAnalysis?.beatTimesSec,
         bgmAnalysis: bgmAnalysis ?? undefined,
@@ -1261,14 +1273,12 @@ export default function App() {
         <IdeaBriefView
           topic={ideaTopic}
           targetDurationSec={targetDurationSec}
-          aspectRatio={briefAspectRatio}
           bgmAnalysis={bgmAnalysis}
           isBusy={isPlanning}
           hasSavedDraft={Boolean(savedDraft)}
           savedDraftTitle={savedDraft?.title}
           onChangeTopic={setIdeaTopic}
           onChangeDuration={setTargetDurationSec}
-          onChangeAspectRatio={setBriefAspectRatio}
           onUploadBgm={(file) => void handleUploadBgm(file)}
           onClearBgm={handleClearBgm}
           onStartPlan={() => void runPlanPipeline('')}
@@ -1292,7 +1302,8 @@ export default function App() {
           onBackToIdea={() => setStage('idea')}
           onSelectDirection={setSelectedDirectionId}
           onRefineDirections={(feedback) => void runPlanPipeline(feedback)}
-          onConfirmBuild={() => void handleConfirmBuild()}
+          onConfirmBuild={() => void handleConfirmBuild(false)}
+          onConfirmPilotBuild={() => void handleConfirmBuild(true)}
         />
       )}
 

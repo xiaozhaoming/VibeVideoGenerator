@@ -23,7 +23,7 @@ export type VisualModuleType =
   | 'timeline-flow'
   | 'quote-outro';
 
-export type SceneRole = 'hook' | 'analogy' | 'core' | 'outro';
+export type SceneRole = 'hook' | 'analogy' | 'core' | 'interlude' | 'outro';
 
 export type StudioStage = 'idea' | 'plan' | 'studio';
 
@@ -159,7 +159,22 @@ export interface SceneVisualProps {
 
 export type SceneAudioMode = 'normal' | 'accelerando' | 'hush' | 'sunrise-major';
 
-export type PacingArc = 'classic-arc' | 'steady-deep' | 'fast-kinetic';
+export type SceneMoodShift =
+  | 'neutral'
+  | 'cold-tension'
+  | 'crimson-pressure'
+  | 'warm-sunrise'
+  | 'starlight-release'
+  | 'blackout-interlude'
+  | 'whiteout-dawn';
+
+export type StudioTone = 'auto' | 'parchment' | 'obsidian';
+
+export type SceneLayoutMode = 'cinema-bottom' | 'split-left' | 'hero-stamp';
+
+export type ImpactEffect = 'none' | 'radial-burst' | 'flash-cut';
+
+export type PacingArc = 'classic-arc' | 'steady-deep' | 'fast-kinetic' | 'exponential-montage';
 
 export interface BeatMapCue {
   timeSec: number;
@@ -208,6 +223,20 @@ export interface ResearchModelBoundary {
   boundary: string;
 }
 
+export interface NarrativeBridge {
+  narrativeStructure?:
+    | 'dilemma-question'
+    | 'quantified-calculation'
+    | 'science-to-emotion-flip'
+    | 'reversal-story';
+  humanHook: string;
+  coreMetaphor: string;
+  emotionalArc: string;
+  closingQuestion?: string;
+  plainLanguageNotes: string[];
+  storyboardContract: string;
+}
+
 export interface ResearchBrief {
   topic: string;
   summary: string;
@@ -217,6 +246,7 @@ export interface ResearchBrief {
   visualAnchors: string[];
   sources: ResearchSource[];
   grounded: boolean;
+  narrativeBridge?: NarrativeBridge;
 }
 
 export interface CreativeDirection {
@@ -245,11 +275,48 @@ export interface NextActionChip {
   intent: 'refine_plan' | 'build_video' | 'edit_scene' | 'edit_global' | 'export_publish';
 }
 
+export type ScriptBeatType =
+  | 'fact-hook'
+  | 'mechanism'
+  | 'life-slice'
+  | 'turn-beat'
+  | 'emotion-flip'
+  | 'interlude'
+  | 'closing-question';
+
+export interface ScriptBeat {
+  text: string;
+  beatType: ScriptBeatType;
+  pauseAfterMs?: number;
+  emphasisWord?: string;
+}
+
+export interface ScriptQualityReport {
+  passed: boolean;
+  charCount: number;
+  targetCharRange: [number, number];
+  jargonHits: string[];
+  clicheHits: string[];
+  criticRewritten: boolean;
+  criticSummary?: string;
+  sampleIdUsed?: string;
+  issues: string[];
+}
+
+export interface VoiceoverScriptDraft {
+  fullScript: string;
+  beats: ScriptBeat[];
+  archetype: string;
+  qualityReport: ScriptQualityReport;
+}
+
 export interface PipelineSignalEvent {
   phase:
     | 'research'
+    | 'storyteller'
     | 'director'
     | 'cross_check'
+    | 'scriptwriter'
     | 'world'
     | 'storyboard'
     | 'code'
@@ -342,6 +409,14 @@ export interface VisualBuildAuditSummary {
   scoreTitle?: string;
   svgVerifiedCount?: number;
   svgRepairedCount?: number;
+  scriptAudit?: ScriptQualityReport;
+  budgetExhausted?: boolean;
+  flaggedUnresolvedScenes?: Array<{
+    sceneIndex: number;
+    sceneId: string;
+    stage: 'sandbox' | 'critic';
+    reason: string;
+  }>;
 }
 
 export interface VibeScene {
@@ -365,6 +440,7 @@ export interface VibeScene {
   metaphorFocus?: string;
   visualEvent?: SceneVisualEvent; // Concrete visual event happening in this beat
   visualBrief?: string; // Concrete beat-specific imagery & label plan driving bespoke drawCode
+  carryOverElement?: string; // Core visual element inherited & evolved from previous scene (anti-PPT continuity)
   visualLayers?: ScenePrimitiveLayer[]; // Composable Scene Graph layers (backdrop/fallback)
   metricCallout?: MetricCallout; // Optional kinetic hero number callout
   svgCode?: string; // Rich layered open-world SVG artwork composited over the cinema world
@@ -377,6 +453,13 @@ export interface VibeScene {
   beatIntensity: number;
   tempoScale?: number;
   audioMode?: SceneAudioMode;
+  moodShift?: SceneMoodShift;
+  studioTone?: StudioTone;
+  layoutMode?: SceneLayoutMode;
+  impactEffect?: ImpactEffect;
+  timelineLabel?: string;
+  timelineMetric?: string;
+  heroStampText?: string;
   visualProps: SceneVisualProps;
 }
 
@@ -396,12 +479,14 @@ export interface VibeProject {
   voiceoverEnabled?: boolean;
   bpm: number;
   targetDurationSec?: number;
+  isPilotSample?: boolean;
   pacingArc?: PacingArc;
   etherealVocal?: boolean;
   customBeatTimesSec?: number[];
   bgmAnalysis?: BgmAnalysis;
   researchBrief?: ResearchBrief;
   selectedDirection?: CreativeDirection;
+  scriptDraft?: VoiceoverScriptDraft;
   factsSummary: string[];
   scenes: VibeScene[];
   updatedAt: number;

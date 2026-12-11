@@ -1,6 +1,10 @@
 import { clamp01, easeInOutCubic, easeOutExpo, getSceneAtTime, getTotalDuration } from '../layout';
 import type {
   CameraScale,
+  ImpactEffect,
+  SceneLayoutMode,
+  SceneMoodShift,
+  StudioTone,
   StyleThemeId,
   VibeProject,
   VibeScene,
@@ -44,12 +48,12 @@ export const VISUAL_WORLD_META: Record<VisualWorldId, VisualWorldMeta> = {
   },
   'physical-matter': {
     id: 'physical-matter',
-    name: '真实物理与光学模拟',
-    shortLabel: '物理光学模拟',
-    tagline: '确定性粒子物理、雪花分形结晶、流沙重力与体积光晕，无网格无 HUD，适合微观物理与隐喻叙事',
-    engineLabel: 'Physics Particle Engine',
+    name: '结构蓝图与微距光学棚',
+    shortLabel: '蓝图微距光学',
+    tagline: '暗底精密工程蓝图、具象分层 SVG 图解与克制光学氛围（仅在微观物理/流体力学题材启用物理粒子）',
+    engineLabel: 'Blueprint & Optical Studio',
     isLight: false,
-    defaultMotif: 'snowflake-fracture',
+    defaultMotif: 'entropy-lattice',
     defaultThemeId: 'cyan-blueprint',
     palette: ['#060B14', '#93C5FD', '#F59E0B'],
   },
@@ -282,24 +286,33 @@ export function inferMotifForWorldAndTopic(
   return 'narrative-curve';
 }
 
+const PHYSICAL_INDUSTRIAL_HARDWARE_RE =
+  /雪花|高压线|输电|冰晶|冻结|沙|握沙|热泉|深海|熵增|流体|力学|热力学|物理|集装箱|航运|港口|码头|货轮|工厂|制造|工业|芯片|半导体|光纤|火车|高铁|汽车|飞机|火箭|电力|石油|机械|材料/;
+
 export function inferWorldAndMotifFromTopic(
   topicHint: string,
   themeId?: StyleThemeId
 ): { visualWorld: VisualWorldId; visualMotif: VisualMotifId } {
   const t = (topicHint || '').toLowerCase();
-  if (
-    /雪花|高压线|冰|冻结|沙|握沙|热泉|深海|熵增|流体|力学|物理/.test(t) ||
-    (INDUSTRIAL_REALWORLD_TOPIC_RE.test(t) && !isCosmicSpaceTopic(t))
-  ) {
+  if (PHYSICAL_INDUSTRIAL_HARDWARE_RE.test(t) && !isCosmicSpaceTopic(t)) {
     return {
       visualWorld: 'physical-matter',
       visualMotif: inferMotifForWorldAndTopic('physical-matter', t),
     };
   }
-  if (/富兰克林|心理|人际|信任|情绪|哲学|商业|认知|习惯|沟通|讨好/.test(t) || themeId === 'editorial-paper') {
+  if (
+    /富兰克林|心理|人际|信任|情绪|哲学|商业|经济|历史|公司|城市|贸易|习惯|沟通|讨好|认知|文化|社会/.test(t) ||
+    themeId === 'editorial-paper'
+  ) {
     return {
       visualWorld: 'editorial-humanist',
       visualMotif: inferMotifForWorldAndTopic('editorial-humanist', t),
+    };
+  }
+  if (INDUSTRIAL_REALWORLD_TOPIC_RE.test(t) && !isCosmicSpaceTopic(t)) {
+    return {
+      visualWorld: 'physical-matter',
+      visualMotif: inferMotifForWorldAndTopic('physical-matter', t),
     };
   }
   return {
@@ -373,6 +386,11 @@ export interface ContinuousWorldState {
   secondaryHex: string;
   bgHex: string;
   isLight: boolean;
+  moodShift: SceneMoodShift;
+  moodBlend: number;
+  studioTone: StudioTone;
+  layoutMode: SceneLayoutMode;
+  impactEffect: ImpactEffect;
 }
 
 /**
@@ -440,6 +458,7 @@ export function sampleContinuousWorldState(
     if (role === 'hook') return 0.45;
     if (role === 'analogy') return 0.62;
     if (role === 'core') return 0.88;
+    if (role === 'interlude') return 0.18;
     if (role === 'outro') return 0.35;
     return clamp01(0.35 + (idx / Math.max(1, totalScenes)) * 0.5);
   };
@@ -458,8 +477,76 @@ export function sampleContinuousWorldState(
   const exitAlpha = sceneProgress > 0.90 ? clamp01((1 - sceneProgress) / 0.10) : 1;
   const sceneAlpha = enterAlpha * exitAlpha;
 
-  const palette = motifMeta.palette ?? worldMeta.palette;
-  const accentHex = currentScene?.accentOverride || palette[1];
+  // Scene-level emotional lighting flip (V3): supports cold-tension, crimson-pressure,
+  // warm-sunrise, starlight-release, blackout-interlude, and whiteout-dawn.
+  const resolvedMoodShift: SceneMoodShift =
+    currentScene?.moodShift && currentScene.moodShift !== 'neutral'
+      ? currentScene.moodShift
+      : currentScene?.role === 'interlude'
+        ? 'blackout-interlude'
+        : currentScene?.audioMode === 'sunrise-major'
+          ? 'warm-sunrise'
+          : 'neutral';
+
+  const prevMoodShift: SceneMoodShift =
+    prevScene?.moodShift && prevScene.moodShift !== 'neutral'
+      ? prevScene.moodShift
+      : prevScene?.role === 'interlude'
+        ? 'blackout-interlude'
+        : prevScene?.audioMode === 'sunrise-major'
+          ? 'warm-sunrise'
+          : 'neutral';
+
+  const moodBlend =
+    resolvedMoodShift === 'neutral'
+      ? 0
+      : resolvedMoodShift === prevMoodShift && sceneIndex > 0
+        ? 1
+        : resolvedMoodShift === 'blackout-interlude'
+          ? easeOutExpo(clamp01(localTime / 0.28))
+          : easeInOutCubic(clamp01(localTime / 0.65));
+
+  const studioTone: StudioTone =
+    currentScene?.studioTone === 'parchment' || currentScene?.studioTone === 'obsidian'
+      ? currentScene.studioTone
+      : 'auto';
+  const effectiveIsLight =
+    resolvedMoodShift === 'blackout-interlude'
+      ? false
+      : studioTone === 'parchment'
+        ? true
+        : studioTone === 'obsidian'
+          ? false
+          : worldMeta.isLight;
+
+  const layoutMode: SceneLayoutMode =
+    currentScene?.layoutMode === 'split-left' || currentScene?.layoutMode === 'hero-stamp'
+      ? currentScene.layoutMode
+      : 'cinema-bottom';
+  const impactEffect: ImpactEffect =
+    currentScene?.impactEffect === 'radial-burst' || currentScene?.impactEffect === 'flash-cut'
+      ? currentScene.impactEffect
+      : 'none';
+
+  const basePalette = motifMeta.palette ?? worldMeta.palette;
+  // Harmonize palette when a single beat flips studio tone (parchment <-> obsidian)
+  const palette: [string, string, string] =
+    studioTone === 'parchment' && !worldMeta.isLight
+      ? ['#F4EFE4', '#C2410C', '#1E3A5F']
+      : studioTone === 'obsidian' && worldMeta.isLight
+        ? ['#05070E', '#F5C451', '#7DD3FC']
+        : basePalette;
+
+  let accentHex = currentScene?.accentOverride || palette[1];
+  if (!currentScene?.accentOverride && !effectiveIsLight) {
+    if (resolvedMoodShift === 'warm-sunrise' || resolvedMoodShift === 'whiteout-dawn') {
+      accentHex = '#F5C451';
+    } else if (resolvedMoodShift === 'crimson-pressure') {
+      accentHex = '#FB7185';
+    } else if (resolvedMoodShift === 'blackout-interlude') {
+      accentHex = '#F8FAFC';
+    }
+  }
   const secondaryHex = palette[2];
   const bgHex = palette[0];
 
@@ -481,6 +568,11 @@ export function sampleContinuousWorldState(
     accentHex,
     secondaryHex,
     bgHex,
-    isLight: worldMeta.isLight,
+    isLight: effectiveIsLight,
+    moodShift: resolvedMoodShift,
+    moodBlend,
+    studioTone,
+    layoutMode,
+    impactEffect,
   };
 }
