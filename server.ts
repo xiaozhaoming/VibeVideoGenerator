@@ -37,6 +37,7 @@ import type {
   NextActionChip,
   ResearchBrief,
   VibeScene,
+  VoiceoverScriptDraft,
 } from './src/types/vibe.js';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -195,6 +196,7 @@ async function startServer() {
       targetDurationSec = 60,
       bgmAnalysis = null,
       pilotMode = false,
+      lockedScriptDraft = null,
     } = req.body as {
       topic: string;
       researchBrief?: ResearchBrief | null;
@@ -203,6 +205,7 @@ async function startServer() {
       targetDurationSec?: number;
       bgmAnalysis?: BgmAnalysis | null;
       pilotMode?: boolean;
+      lockedScriptDraft?: VoiceoverScriptDraft | null;
     };
 
     if (!topic || !selectedDirection) {
@@ -235,6 +238,7 @@ async function startServer() {
           targetDurationSec,
           bgmAnalysis,
           pilotMode: Boolean(pilotMode),
+          lockedScriptDraft,
           emit: (signal) => jobStore.pushSignal(job.id, signal),
         });
         jobStore.completeJob(job.id, result);
@@ -336,6 +340,7 @@ async function startServer() {
       aspectRatio = '9:16',
       targetDurationSec = 60,
       bgmAnalysis = null,
+      lockedScriptDraft = null,
     } = req.body as {
       topic: string;
       researchBrief?: ResearchBrief | null;
@@ -343,6 +348,7 @@ async function startServer() {
       aspectRatio?: AspectRatio;
       targetDurationSec?: number;
       bgmAnalysis?: BgmAnalysis | null;
+      lockedScriptDraft?: VoiceoverScriptDraft | null;
     };
 
     if (!topic || !selectedDirection) {
@@ -363,6 +369,7 @@ async function startServer() {
         aspectRatio,
         targetDurationSec,
         bgmAnalysis,
+        lockedScriptDraft,
         emit: (signal) => {
           if (!res.writableEnded) res.write(formatSseEvent('signal', signal));
         },

@@ -275,12 +275,48 @@ export interface NextActionChip {
   intent: 'refine_plan' | 'build_video' | 'edit_scene' | 'edit_global' | 'export_publish';
 }
 
+export type ScriptBeatType =
+  | 'fact-hook'
+  | 'mechanism'
+  | 'life-slice'
+  | 'turn-beat'
+  | 'emotion-flip'
+  | 'interlude'
+  | 'closing-question';
+
+export interface ScriptBeat {
+  text: string;
+  beatType: ScriptBeatType;
+  pauseAfterMs?: number;
+  emphasisWord?: string;
+}
+
+export interface ScriptQualityReport {
+  passed: boolean;
+  charCount: number;
+  targetCharRange: [number, number];
+  jargonHits: string[];
+  clicheHits: string[];
+  criticRewritten: boolean;
+  criticSummary?: string;
+  sampleIdUsed?: string;
+  issues: string[];
+}
+
+export interface VoiceoverScriptDraft {
+  fullScript: string;
+  beats: ScriptBeat[];
+  archetype: string;
+  qualityReport: ScriptQualityReport;
+}
+
 export interface PipelineSignalEvent {
   phase:
     | 'research'
     | 'storyteller'
     | 'director'
     | 'cross_check'
+    | 'scriptwriter'
     | 'world'
     | 'storyboard'
     | 'code'
@@ -373,6 +409,7 @@ export interface VisualBuildAuditSummary {
   scoreTitle?: string;
   svgVerifiedCount?: number;
   svgRepairedCount?: number;
+  scriptAudit?: ScriptQualityReport;
   budgetExhausted?: boolean;
   flaggedUnresolvedScenes?: Array<{
     sceneIndex: number;
@@ -449,6 +486,7 @@ export interface VibeProject {
   bgmAnalysis?: BgmAnalysis;
   researchBrief?: ResearchBrief;
   selectedDirection?: CreativeDirection;
+  scriptDraft?: VoiceoverScriptDraft;
   factsSummary: string[];
   scenes: VibeScene[];
   updatedAt: number;

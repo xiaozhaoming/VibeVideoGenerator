@@ -5,6 +5,7 @@ export type CreativeTaskTier =
   | 'fast_chat'
   | 'research_grounded'
   | 'director_architecture'
+  | 'scriptwriter'
   | 'production_build'
   | 'scene_patch'
   | 'publish_pack';
@@ -38,6 +39,11 @@ export const CREATIVE_MODEL_TIERS: Record<CreativeTaskTier, ModelTierConfig> = {
     model: DEFAULT_GEMINI_MODEL,
     thinkingLevel: ThinkingLevel.MEDIUM,
     description: 'Stage 2 Director Agent conceptual architecture & cross-disciplinary synthesis',
+  },
+  scriptwriter: {
+    model: DEFAULT_GEMINI_MODEL,
+    thinkingLevel: ThinkingLevel.HIGH,
+    description: 'Stage 2.5 Pure-Text Scriptwriter Agent crafting high-resonance spoken scripts',
   },
   production_build: {
     model: DEFAULT_GEMINI_MODEL,

@@ -23,6 +23,7 @@ import {
   composeCustomMusicScore,
   runSandboxAndSemanticQaGate,
 } from './productionAgents.js';
+import { runScriptwriterStage } from './scriptwriterAgent.js';
 import { formatScoreSummary } from '../src/engine/customScore.js';
 import type {
   AspectRatio,
@@ -43,6 +44,7 @@ import type {
   VibeScene,
   VisualBuildAuditSummary,
   VisualWorldId,
+  VoiceoverScriptDraft,
 } from '../src/types/vibe.js';
 
 const THEME_PALETTES: Record<StyleThemeId, [string, string, string]> = {
@@ -1078,12 +1080,14 @@ export async function runProductionBuildPipeline(params: {
   targetDurationSec: number;
   bgmAnalysis?: BgmAnalysis | null;
   pilotMode?: boolean;
+  lockedScriptDraft?: VoiceoverScriptDraft | null;
   emit: SignalEmitter;
 }): Promise<{
   title: string;
   bpm: number;
   factsSummary: string[];
   scenes: VibeScene[];
+  scriptDraft?: VoiceoverScriptDraft;
   customScore?: CustomMusicScore;
   buildAudit: VisualBuildAuditSummary;
   nextActions: NextActionChip[];
@@ -1098,6 +1102,7 @@ export async function runProductionBuildPipeline(params: {
     targetDurationSec,
     bgmAnalysis,
     pilotMode = false,
+    lockedScriptDraft,
     emit,
   } = params;
 
@@ -1126,11 +1131,44 @@ export async function runProductionBuildPipeline(params: {
 
   const prodTier = CREATIVE_MODEL_TIERS.production_build;
 
+  // --- STAGE 2.5 (V4): Independent Pure-Text Scriptwriter + 4 Quality Gates ---
+  const scriptDraft =
+    lockedScriptDraft ??
+    (await runScriptwriterStage({
+      ai,
+      topic,
+      researchBrief,
+      selectedDirection,
+      targetDurationSec: safeDur,
+      sceneCount,
+      pilotMode,
+      emit,
+    }));
+
+  const effectiveSceneCount =
+    scriptDraft && scriptDraft.beats.length >= 3 ? scriptDraft.beats.length : sceneCount;
+
+  const lockedScriptBlock =
+    scriptDraft && scriptDraft.beats.length > 0
+      ? `【Stage 2.5 独立编剧已锁定口播台词（最高优先级，严禁篡改！）】
+你必须精确生成 ${effectiveSceneCount} 镜，第 i 镜的 \`headline\` 必须**一字不差地照搬**以下锁定台词第 i 句（严禁改成学术腔、严禁增删核心词！）。你只需专注为每一句锁定台词匹配精准的 \`visualBrief\`、\`carryOverElement\`、\`visualEvent\`、\`visualLayers\`、\`moodShift\`、\`impactEffect\` 与时长分配：
+${scriptDraft.beats
+  .map(
+    (b, i) =>
+      `${i + 1}. [${b.beatType}] 「${b.text}」${b.emphasisWord ? `（高亮词：${b.emphasisWord}）` : ''}${b.pauseAfterMs ? `（句尾停顿约 ${b.pauseAfterMs}ms）` : ''}`
+  )
+  .join('\n')}
+
+`
+      : '';
+
   // Give the user a clear signal before the main synthesis call
   emit({
     phase: 'storyboard',
     status: 'running',
-    label: `正在编写 ${sceneCount} 镜连续演化分镜与专属程序化绘图代码`,
+    label: scriptDraft
+      ? `正在以锁定口播稿为锚点，编排 ${effectiveSceneCount} 镜连续演化分镜`
+      : `正在编写 ${effectiveSceneCount} 镜连续演化分镜与专属程序化绘图代码`,
     detail: bgmAnalysis?.dropTimeSec
       ? `核心转折将自动对齐 BGM 第 ${bgmAnalysis.dropTimeSec.toFixed(1)} 秒情绪爆发点`
       : `自动匹配 ${selectedDirection.recommendedBpm} BPM 节拍与声学起伏`,
@@ -1147,7 +1185,7 @@ export async function runProductionBuildPipeline(params: {
     model: prodTier.model,
     contents: `选题：${topic}
 目标总时长：${safeDur} 秒（允许范围 ${safeDur - tolSec}s ~ ${safeDur + tolSec}s）
-规划分镜节拍数：精确生成 ${sceneCount} 个快节奏分镜（平均每镜约 ${avgSceneSec} 秒，绝不拖沓！）
+规划分镜节拍数：精确生成 ${effectiveSceneCount} 个快节奏分镜（平均每镜约 ${avgSceneSec} 秒，绝不拖沓！）
 目标画面比例：${aspectRatio}
 ${bgmContext}
 
@@ -1161,7 +1199,7 @@ ${bgmContext}
 - 视觉编排思路：${selectedDirection.visualMetaphor}
 - 开场钩子：${selectedDirection.reversalHook}
 
-${researchBrief?.narrativeBridge ? `人文科普叙事桥与视觉契约（请贯穿全片）：
+${lockedScriptBlock}${researchBrief?.narrativeBridge ? `人文科普叙事桥与视觉契约（请贯穿全片）：
 - 共情切口：${researchBrief.narrativeBridge.humanHook}
 - 通俗核心类比：${researchBrief.narrativeBridge.coreMetaphor}
 - 情绪弧线：${researchBrief.narrativeBridge.emotionalArc}${researchBrief.narrativeBridge.closingQuestion ? `\n- 结尾评论区互动提问（请自然落到最后一镜）：${researchBrief.narrativeBridge.closingQuestion}` : ''}
@@ -1270,9 +1308,15 @@ ${VISUAL_WORLDS_GUIDE}`
         )
           ? (s.impactEffect as ImpactEffect)
           : undefined;
+        const lockedBeat =
+          scriptDraft && scriptDraft.beats.length === totalRaw
+            ? scriptDraft.beats[idx]
+            : undefined;
         return {
           ...s,
           id: s.id || `scene-${idx + 1}`,
+          headline: lockedBeat ? lockedBeat.text : s.headline,
+          highlightKeyword: lockedBeat?.emphasisWord || s.highlightKeyword,
           role: normalizedRole,
           moodShift: normalizedMood,
           studioTone: normalizedTone,
@@ -1439,6 +1483,11 @@ ${VISUAL_WORLDS_GUIDE}`
     },
   ]);
 
+  const finalAudit: VisualBuildAuditSummary = {
+    ...audit,
+    scriptAudit: scriptDraft?.qualityReport,
+  };
+
   return {
     title: projectTitle,
     bpm: composedScore?.bpm || effectiveBpm,
@@ -1447,8 +1496,9 @@ ${VISUAL_WORLDS_GUIDE}`
         ? parsed.factsSummary
         : factsLines,
     scenes: verifiedScenes,
+    scriptDraft: scriptDraft ?? undefined,
     customScore: composedScore,
-    buildAudit: audit,
+    buildAudit: finalAudit,
     nextActions,
   };
 }
