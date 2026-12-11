@@ -841,6 +841,11 @@ export function validateAndDryRunDrawCode(
   }
 
   let drawCalls = 0;
+  let opaqueBackdropDetected = false;
+  const isPortrait = options?.isPortrait ?? true;
+  const w = isPortrait ? 720 : 1280;
+  const h = isPortrait ? 1280 : 720;
+  const canvasArea = w * h;
   const noopGrad = { addColorStop: () => {} };
   const mockCtx = {
     fillStyle: '#000',
@@ -874,7 +879,15 @@ export function validateAndDryRunDrawCode(
     rect: () => { drawCalls += 1; },
     stroke: () => { drawCalls += 1; },
     fill: () => { drawCalls += 1; },
-    fillRect: () => { drawCalls += 1; },
+    fillRect: (_x: number, _y: number, rw: number, rh: number) => {
+      drawCalls += 1;
+      const area = Math.abs((Number(rw) || 0) * (Number(rh) || 0));
+      const styleStr = typeof mockCtx.fillStyle === 'string' ? mockCtx.fillStyle.trim() : '';
+      const isTransparentRgba = /^rgba\([^)]*,\s*0(?:\.[0-3]\d*)?\s*\)$/i.test(styleStr);
+      if (area >= canvasArea * 0.42 && mockCtx.globalAlpha >= 0.45 && !isTransparentRgba) {
+        opaqueBackdropDetected = true;
+      }
+    },
     strokeRect: () => { drawCalls += 1; },
     clearRect: () => {},
     fillText: () => { drawCalls += 2; },
@@ -884,9 +897,6 @@ export function validateAndDryRunDrawCode(
     createRadialGradient: () => noopGrad,
   } as unknown as CanvasRenderingContext2D;
 
-  const isPortrait = options?.isPortrait ?? true;
-  const w = isPortrait ? 720 : 1280;
-  const h = isPortrait ? 1280 : 720;
   const mockTheme: StyleTheme = {
     id: options?.isLight ? 'editorial-paper' : 'obsidian-gold',
     name: 'Mock',
@@ -924,6 +934,14 @@ export function validateAndDryRunDrawCode(
         drawCalls,
       };
     }
+  }
+
+  if (opaqueBackdropDetected) {
+    return {
+      ok: false,
+      error: 'drawCode 禁止使用大面积不透明 fillRect 清屏（会遮盖底层 SVG 主画面）',
+      drawCalls,
+    };
   }
 
   if (drawCalls < 4) {

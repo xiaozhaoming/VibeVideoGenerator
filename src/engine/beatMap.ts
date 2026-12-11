@@ -114,9 +114,10 @@ export function quantizeScenesToBeatMap(
 ): VibeScene[] {
   if (!scenes.length) return scenes;
 
+  const rawTarget = options?.targetDurationSec;
   const targetSec =
-    options?.targetDurationSec !== undefined
-      ? clampTargetDurationSec(options.targetDurationSec)
+    rawTarget !== undefined && Number.isFinite(Number(rawTarget))
+      ? Math.max(6, Math.min(MAX_TARGET_DURATION_SEC, Number(rawTarget)))
       : undefined;
   const toleranceSec =
     options?.toleranceSec ??
@@ -132,7 +133,7 @@ export function quantizeScenesToBeatMap(
   });
 
   if (targetSec !== undefined) {
-    const minTotal = Math.max(15, targetSec - toleranceSec);
+    const minTotal = Math.max(4, targetSec - toleranceSec);
     const maxTotal = targetSec + toleranceSec;
 
     const currentTotal = () => sceneBars.reduce((sum, item) => sum + item.bars * item.barDur, 0);

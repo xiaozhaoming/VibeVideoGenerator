@@ -33,40 +33,7 @@ interface TopicIdea {
   prompt: string;
 }
 
-const FALLBACK_INSPIRATION_POOL: TopicIdea[] = [
-  {
-    label: '为什么电梯里都有镜子',
-    prompt: '为什么高楼电梯里几乎都装了镜子？背后藏着一个比速度更管用的心理学开关',
-  },
-  {
-    label: '一个铁箱子重塑世界',
-    prompt: '1956 年一个普通铁皮集装箱，如何让全球贸易成本暴跌 97%、彻底改写现代世界？',
-  },
-  {
-    label: '为什么时间越老过越快',
-    prompt: '为什么童年一个暑假像一辈子，长大后一年一眨眼就过去了？用记忆密度讲清大脑的时钟',
-  },
-  {
-    label: '咖啡馆的白噪音魔力',
-    prompt: '为什么完全安静的图书馆反而学不进去，70 分贝的咖啡馆却最容易爆发灵感？',
-  },
-  {
-    label: '为什么超市牛奶总放最里面',
-    prompt: '为什么几乎所有超市都把牛奶和鸡蛋藏在最深处？拆解动线设计背后的行为经济学',
-  },
-  {
-    label: '一只蝴蝶与天气极限',
-    prompt: '为什么超级计算机能算出百年后的日食，却算不准两周后会不会下雨？',
-  },
-  {
-    label: '为什么越想睡越失眠',
-    prompt: '为什么你越强迫自己“快点睡着”，大脑反而越清醒？揭秘越用力越失控的心理反弹',
-  },
-  {
-    label: '铅笔里的诺贝尔奖',
-    prompt: '用一卷透明胶带从铅笔芯上撕下来的单层碳原子，如何变成改变人类材料的石墨烯？',
-  },
-];
+const FALLBACK_INSPIRATION_POOL: TopicIdea[] = STARTER_TOPICS;
 
 const DURATION_PRESETS: Array<{ sec: number; label: string }> = [
   { sec: 30, label: '30秒' },
@@ -91,7 +58,7 @@ export function IdeaBriefView({
   onOpenExistingStudio,
 }: IdeaBriefViewProps) {
   const bgmInputRef = useRef<HTMLInputElement | null>(null);
-  const [inspirations, setInspirations] = useState<TopicIdea[]>(() => STARTER_TOPICS);
+  const [inspirations, setInspirations] = useState<TopicIdea[]>(() => STARTER_TOPICS.slice(0, 4));
   const [isRefreshingIdeas, setIsRefreshingIdeas] = useState(false);
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -163,7 +130,7 @@ export function IdeaBriefView({
                   onStartPlan();
                 }
               }}
-              placeholder="例如：为什么 0.002 克的雪花能压垮高压线？或者贴入一段你想视觉化的观点..."
+              placeholder="例如：为什么高楼电梯里几乎都装了镜子？或者贴入一段你想视觉化的观点..."
               className="w-full resize-none rounded-xl bg-[#0B0E16] border border-white/10 px-4 py-3 text-[15px] text-slate-100 placeholder:text-slate-500 leading-relaxed focus:outline-none focus:border-amber-400/70 transition-colors"
             />
 

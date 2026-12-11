@@ -127,8 +127,8 @@ export const VISUAL_LAYER_SCHEMA = {
     role: { type: Type.STRING, description: 'One of: backdrop, hero, accent' },
     intensity: { type: Type.NUMBER, description: '0.25 to 1.0' },
     colorRole: { type: Type.STRING, description: 'One of: accent, secondary, neutral, danger' },
-    label: { type: Type.STRING, description: 'Optional short visual label on canvas (<=14 chars)' },
-    secondaryLabel: { type: Type.STRING, description: 'Optional relatable comparison tag (<=18 chars)' },
+    label: { type: Type.STRING, description: 'Optional short visual label string on canvas (<=14 chars, e.g. "0.002 克")' },
+    secondaryLabel: { type: Type.STRING, description: 'Optional relatable comparison string (MUST be a JSON string, never a bare number, e.g. "≈ 5 头成年大象" or "1956 年")' },
     count: { type: Type.INTEGER, description: 'Optional particle/node density 10..100' },
     direction: { type: Type.STRING, description: 'Optional: down, up, converge, scatter, left-to-right' },
     tension: { type: Type.NUMBER, description: 'Optional 0..1 physical or emotional stress' },
@@ -559,7 +559,7 @@ ${JSON.stringify(researchBrief)}
               },
               storyboardContract: {
                 type: Type.STRING,
-                description: '全局视觉契约（类似 STORYBOARD.md）：固定克制双色深浅配色方案、必须画出的具象物体、严禁出现的无关元素与跨镜元素承接演化原则',
+                description: '全局视觉契约（类似 STORYBOARD.md）：固定克制三色方案（1 底色 + 2 主色 + 1 低饱和中性辅助色）、必须画出的具象物体、严禁出现的无关元素与跨镜元素承接演化原则',
               },
             },
             required: [
@@ -619,7 +619,7 @@ ${JSON.stringify(researchBrief)}
     phase: 'director',
     status: 'running',
     label: 'Director Agent 正在构思核心命题、主视觉隐喻与跨学科视角',
-    detail: '正在基于人文科普叙事桥设计 2 套本质不同的导演概念方案...',
+    detail: '正在基于人文科普叙事桥设计 3 套差异化导演方案（含第 3 套跳出舒适区方向）...',
   });
 
   const narrativeBridgeBlock = researchBrief.narrativeBridge
@@ -633,10 +633,9 @@ Stage 1.5 人文科普叙事桥（请严格吸收，确保脚本深入浅出、�
 `
     : '';
 
+  const EXPECTED_DIRECTION_COUNT = 3;
   const directorTier = CREATIVE_MODEL_TIERS.director_architecture;
-  const directorResponse = await generateContentWithRetry(ai, {
-    model: directorTier.model,
-    contents: `选题：${researchBrief.topic}
+  const directorContents = `选题：${researchBrief.topic}
 目标成片时长：${safeDur} 秒（画幅 ${aspectRatio}）
 ${bgmContext}
 ${refinementFeedback ? `创作者本轮调整要求：${refinementFeedback}\n` : ''}${narrativeBridgeBlock}
@@ -724,40 +723,131 @@ ${JSON.stringify(researchBrief)}
       "reversalHook": "另一个前 3 秒反转钩子（不要与 dir-1 同款句式）",
       "audioMood": "与 dir-1 不同的配乐情绪",
       "sampleBeats": "结构与 dir-1 完全相同（3 帧 hook/core/outro），但 headline 与 visualLayers 必须全部换新"
+    },
+    {
+      "id": "dir-3",
+      "name": "方案 C · 跳出舒适区的大胆实验方向名",
+      "visualWorld": "必须与 dir-1、dir-2 均不同（三套覆盖三个视觉世界）",
+      "visualMotif": "归属所选 visualWorld 且与前两套不同的母题",
+      "themeId": "与所选 visualWorld 匹配的高反差配色",
+      "recommendedAudioStyleId": "契合实验张力的配乐风格",
+      "recommendedBpm": 114,
+      "coreThesis": "跳出常规科普框架的意料之外视角或极简概念反转",
+      "observationalLens": "出人意料的生活物理隐喻或极简概念变形切口",
+      "visualMetaphor": "高辨识度的概念隐喻演变，严禁写英文原语 ID",
+      "crossDisciplinaryLens": "大胆跨学科类比（没有则留空字符串）",
+      "reversalHook": "更有记忆点的反直觉开场钩子",
+      "audioMood": "更有张力或极简反差的配乐情绪",
+      "sampleBeats": "结构与 dir-1 相同（3 帧 hook/core/outro），headline 与 visualLayers 全部换新"
     }
   ],
   "nextActions": [
     { "id": "na-1", "label": "简短微调按钮文案(<=12字)", "prompt": "点击后发给导演的完整指令", "intent": "refine_plan" }
   ]
-}`,
-    config: {
-      thinkingConfig: { thinkingLevel: directorTier.thinkingLevel },
-      systemInstruction: skillRegistry.composeSystemPrompt(
-        'generate-mocks',
-        `你是 Stage 2 Director Agent（爆款视觉故事总导演）。请围绕选题输出【恰好 2 套在视觉世界、叙事角度与原语组合上截然不同】的创作方案供创作者做 3 帧审片对比：
+}`;
+  const directorSystemInstruction = skillRegistry.composeSystemPrompt(
+    'generate-mocks',
+    `你是 Stage 2 Director Agent（爆款视觉故事总导演）。请围绕选题输出【恰好 3 套在视觉世界、叙事角度与原语组合上截然不同】的创作方案供创作者做 3 帧审片对比：
 核心铁律：
-1. 【AB 方案强制跨摄影棚与母题对比】：方案 A 与方案 B **绝对不能使用同一个 visualWorld**！例如一套用 \`physical-matter\` 或 \`cosmic-3d\`，另一套用 \`editorial-humanist\`（暖白宣纸手绘），给创作者截然不同的两种质感；同时两套方案的 \`visualMotif\` 也必须是不同母题，且各自严格归属所选 \`visualWorld\`（严禁把 world 名填进 \`visualMotif\`）。
+1. 【ABC 三套强制跨摄影棚对比 + 第 3 套必须跳出舒适区】：3 套方案必须覆盖 3 个不同的 \`visualWorld\`（\`cosmic-3d\`、\`physical-matter\`、\`editorial-humanist\` 各占 1 套，严禁重复），且各自 \`visualMotif\` 必须不同并严格归属所选 \`visualWorld\`（严禁把 world 名填进 \`visualMotif\`）。前 2 套提供高完成度主流方向，**第 3 套（dir-3）必须跳出舒适区**——用更大色调反差、意料之外的生活物理隐喻或极简概念变形给创作者惊喜，三套绝不得只是换配色！
 2. 【每套方案必须给出 3 帧各不相同的 sampleBeats（开场 / 转折 / 终局）】：3 帧必须用不同的 \`visualLayers\` 组合和 \`visualEvent\`，让创作者一眼看懂这个故事的画面是怎么演变的，绝不要 3 帧长得一样！
 3. 【讲人话，严禁学术黑话】：headline 必须像高赞短视频口播一样通俗有画面感，严禁出现“暴政”“临界相变边界”“失稳模型”“范式转移”等生硬学术词！
 4. 色彩主题与摄影棚匹配：\`editorial-humanist\` 必须配 \`editorial-paper\`；\`cosmic-3d\` 配 \`obsidian-gold\` 或 \`dark-math\`；\`physical-matter\` 配 \`cyan-blueprint\` / \`obsidian-gold\` / \`kinetic-pulse\`。
 5. \`visualMetaphor\` 字段必须用自然生动的一句中文描述视觉意象（例如“从散装码头的混乱天平，演化为覆盖全球的钢铁脉冲网络”），**严禁把英文原语 ID（如 scale-comparison）写进 visualMetaphor**。
 6. nextActions 给出 3 个适合创作者在确认方案前点击的快捷微调建议。
 ${VISUAL_WORLDS_GUIDE}`
-      ),
+  );
+
+  const directorResponse = await generateContentWithRetry(ai, {
+    model: directorTier.model,
+    contents: directorContents,
+    config: {
+      thinkingConfig: { thinkingLevel: directorTier.thinkingLevel },
+      systemInstruction: directorSystemInstruction,
       responseMimeType: 'application/json',
     },
   });
 
-  const parsedDir = parseJsonLenient<{
+  type ParsedDirectorPayload = {
     verifyQuery?: string;
     directions?: Array<Partial<CreativeDirection>>;
     nextActions?: NextActionChip[];
-  }>(directorResponse.text, {});
+  };
+
+  let parsedDir = parseJsonLenient<ParsedDirectorPayload>(directorResponse.text, {});
+
+  // P1-3: Explicit post-generation count & required-field validation (retry once if under-count)
+  const validateDirectionCandidates = (dirs: Array<Partial<CreativeDirection>> | undefined) => {
+    const list = Array.isArray(dirs) ? dirs : [];
+    const requiredKeys: Array<keyof CreativeDirection> = [
+      'visualWorld',
+      'visualMotif',
+      'themeId',
+      'coreThesis',
+      'observationalLens',
+      'reversalHook',
+    ];
+    const missingFieldIssues: string[] = [];
+    const validList = list.filter((d, i) => {
+      if (!d || typeof d !== 'object') return false;
+      const missing = requiredKeys.filter((k) => {
+        const val = d[k];
+        return typeof val !== 'string' || !val.trim();
+      });
+      if (missing.length > 0) {
+        missingFieldIssues.push(`dir[${i}] 缺少字段: ${missing.join(',')}`);
+        return false;
+      }
+      return true;
+    });
+    return { validList, missingFieldIssues };
+  };
+
+  let validation = validateDirectionCandidates(parsedDir.directions);
+  if (validation.validList.length < EXPECTED_DIRECTION_COUNT) {
+    console.warn(
+      `[DirectorAudit][WARN] 首次产出仅 ${validation.validList.length}/${EXPECTED_DIRECTION_COUNT} 套有效方案（${validation.missingFieldIssues.join('；') || '数量不足'}），正在触发补齐重试...`
+    );
+    emit({
+      phase: 'director',
+      status: 'running',
+      label: `Director 仅产出 ${validation.validList.length} 套方案，正在自动补齐至 ${EXPECTED_DIRECTION_COUNT} 套`,
+      detail: '触发方向数与必填字段校验重试...',
+    });
+    const retryResp = await generateContentWithRetry(ai, {
+      model: directorTier.model,
+      contents: `${directorContents}
+
+【严格校验失败重跑】你上一轮只返回了 ${validation.validList.length} 套有效方案（问题：${validation.missingFieldIssues.join('；') || 'directions 数组长度不足'}）。
+本次必须补齐精确 ${EXPECTED_DIRECTION_COUNT} 套完整方案，且每套都必须非空填写 visualWorld、visualMotif、themeId、coreThesis、observationalLens、reversalHook 与 3 帧 sampleBeats。`,
+      config: {
+        thinkingConfig: { thinkingLevel: directorTier.thinkingLevel },
+        systemInstruction: directorSystemInstruction,
+        responseMimeType: 'application/json',
+      },
+    });
+    const retryParsed = parseJsonLenient<ParsedDirectorPayload>(retryResp.text, {});
+    const retryVal = validateDirectionCandidates(retryParsed.directions);
+    if (retryVal.validList.length >= validation.validList.length) {
+      parsedDir = retryParsed;
+      validation = retryVal;
+    }
+  }
+
+  if (validation.validList.length < EXPECTED_DIRECTION_COUNT) {
+    console.error(
+      `[DirectorAudit][ERROR] 重试后仍仅产出 ${validation.validList.length}/${EXPECTED_DIRECTION_COUNT} 套有效方案：${validation.missingFieldIssues.join('；') || '数量不足'}`
+    );
+    throw new Error(
+      `导演方案数校验失败：期望 ${EXPECTED_DIRECTION_COUNT} 套完整方案，实际仅产出 ${validation.validList.length} 套（${validation.missingFieldIssues.join('；') || '模型未按要求补齐'}），请重试。`
+    );
+  }
+  parsedDir.directions = validation.validList;
 
   emit({
     phase: 'director',
     status: 'done',
-    label: `Director 已产出 ${Math.min(2, parsedDir.directions?.length || 2)} 套差异化概念方案`,
+    label: `Director 已产出 ${Math.min(EXPECTED_DIRECTION_COUNT, parsedDir.directions.length)} 套差异化概念方案`,
     detail: parsedDir.directions?.[0]?.visualMetaphor || '已完成核心命题与主视觉隐喻设计',
     elapsedMs: Date.now() - tDir,
   });
@@ -806,7 +896,7 @@ ${VISUAL_WORLDS_GUIDE}`
     }
   }
 
-  const rawDirs = Array.isArray(parsedDir.directions) ? parsedDir.directions.slice(0, 2) : [];
+  const rawDirs = Array.isArray(parsedDir.directions) ? parsedDir.directions.slice(0, EXPECTED_DIRECTION_COUNT) : [];
   const usedWorlds = new Set<VisualWorldId>();
 
   const directions: CreativeDirection[] = rawDirs.map((d, idx) => {
@@ -818,12 +908,12 @@ ${VISUAL_WORLDS_GUIDE}`
       d.themeId
     );
 
-    // Guarantee Plan A and Plan B genuinely use two contrasting visual worlds!
-    if (idx === 1 && usedWorlds.has(visualWorld)) {
+    // Guarantee all 3 directions genuinely use distinct contrasting visual worlds!
+    if (idx >= 1 && usedWorlds.has(visualWorld)) {
       const contrastingOrder: VisualWorldId[] =
         visualWorld === 'editorial-humanist'
-          ? ['cosmic-3d', 'physical-matter']
-          : ['editorial-humanist', 'cosmic-3d', 'physical-matter'];
+          ? ['physical-matter', 'cosmic-3d']
+          : ['editorial-humanist', 'physical-matter', 'cosmic-3d'];
       const nextWorld = contrastingOrder.find((w) => !usedWorlds.has(w)) ?? 'editorial-humanist';
       visualWorld = nextWorld;
       visualMotif = inferMotifForWorldAndTopic(nextWorld, topicHint);
@@ -884,14 +974,15 @@ ${VISUAL_WORLDS_GUIDE}`
         : undefined;
     const primarySample = sampleBeats ? sampleBeats[1] : buildBeat(sampleFallback, 1);
 
+    const planLetter = ['A', 'B', 'C'][idx] || String(idx + 1);
     return {
       id: d.id || `dir-${idx + 1}`,
-      name: d.name || `方案 ${idx === 0 ? 'A' : 'B'} · ${worldMeta.shortLabel}`,
+      name: d.name || `方案 ${planLetter} · ${worldMeta.shortLabel}`,
       themeId,
       visualWorld,
       visualMotif,
       recommendedAudioStyleId: audioId,
-      recommendedBpm: Number(d.recommendedBpm) || bgmAnalysis?.estimatedBpm || (idx === 0 ? 102 : 108),
+      recommendedBpm: Number(d.recommendedBpm) || bgmAnalysis?.estimatedBpm || (idx === 0 ? 102 : idx === 1 ? 108 : 114),
       coreThesis: d.coreThesis || researchBrief.summary,
       observationalLens: d.observationalLens || '从一个具体又反常识的小切口带入整个故事',
       visualMetaphor: d.visualMetaphor || motifMeta.subtitle,
@@ -1121,10 +1212,31 @@ ${VISUAL_WORLDS_GUIDE}`
       })
     : [];
 
-  const quantizedScenes = quantizeScenesToBeatMap(rawScenes, effectiveBpm, {
+  const quantizedRaw = quantizeScenesToBeatMap(rawScenes, effectiveBpm, {
     targetDurationSec: safeDur,
     toleranceSec: tolSec,
   });
+
+  // P0-2: Post-generation total duration enforcement with proportional redistribution
+  const minAllowedSec = Math.max(4, safeDur - tolSec);
+  const maxAllowedSec = safeDur + tolSec;
+  let quantizedScenes = quantizedRaw;
+  const sumDur = (list: VibeScene[]) => list.reduce((acc, s) => acc + (Number(s.durationSec) || 0), 0);
+  const initialTotalSec = sumDur(quantizedScenes);
+
+  if (initialTotalSec < minAllowedSec || initialTotalSec > maxAllowedSec) {
+    const scale = safeDur / Math.max(0.1, initialTotalSec);
+    quantizedScenes = quantizedScenes.map((s) => ({
+      ...s,
+      durationSec: Number(Math.max(1.8, (Number(s.durationSec) || 2.5) * scale).toFixed(2)),
+    }));
+    const redistributedTotalSec = sumDur(quantizedScenes);
+    if (redistributedTotalSec < minAllowedSec || redistributedTotalSec > maxAllowedSec) {
+      throw new Error(
+        `分镜总时长校验失败：产出 ${redistributedTotalSec.toFixed(1)}s，超出目标范围 ${minAllowedSec}s~${maxAllowedSec}s（目标 ${safeDur}s ± ${tolSec}s）。`
+      );
+    }
+  }
 
   emit({
     phase: 'world',

@@ -353,6 +353,13 @@ export interface VisualBuildAuditSummary {
   scoreTitle?: string;
   svgVerifiedCount?: number;
   svgRepairedCount?: number;
+  budgetExhausted?: boolean;
+  flaggedUnresolvedScenes?: Array<{
+    sceneIndex: number;
+    sceneId: string;
+    stage: 'sandbox' | 'critic';
+    reason: string;
+  }>;
 }
 
 export interface VibeScene {
