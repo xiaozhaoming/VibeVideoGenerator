@@ -7,10 +7,16 @@ import {
   getTotalDuration,
 } from './layout';
 import { STYLE_THEMES } from './presets';
-import { compileSceneScript, createVibeHelpers, hexToRgba } from './sandbox';
+import {
+  compileSceneScript,
+  createProtectedDrawContext,
+  createVibeHelpers,
+  hexToRgba,
+} from './sandbox';
 import {
   renderBackdropImageLayer,
   renderSvgArtworkLayer,
+  type StageRect,
 } from './svgLayer';
 import { renderCosmic3DWorld } from './worlds/threeCosmicWorld';
 import { renderPhysicalMatterWorld } from './worlds/physicalMatterWorld';
@@ -33,6 +39,7 @@ import type {
   BeatMapData,
   CreativeDirection,
   MockStyleOption,
+  SceneLayoutMode,
   VibeProject,
   VibeScene,
 } from '../types/vibe';
@@ -40,6 +47,91 @@ import type {
 export interface RenderOptions {
   showSafeZones?: boolean;
   hideCaption?: boolean;
+}
+
+export interface LayoutZones {
+  effectiveLayout: SceneLayoutMode;
+  artRect: StageRect;
+  textRect: StageRect;
+}
+
+/**
+ * Pure deterministic zero-overlap layout partitioner:
+ * Guarantees mathematically disjoint `artRect` (SVG + drawCode) and `textRect` (headline + subline)
+ * across every aspect ratio and V3 layout mode so copy and artwork NEVER collide.
+ */
+export function computeLayoutZones(
+  aspectRatio: AspectRatio,
+  layoutMode: SceneLayoutMode | undefined,
+  w: number,
+  h: number
+): LayoutZones {
+  const safe = getSafeZoneInsets(aspectRatio);
+  const safeX = w * safe.left;
+  const safeY = h * safe.top;
+  const safeW = w * (1 - safe.left - safe.right);
+  const safeH = h * (1 - safe.top - safe.bottom);
+  const isPortrait = aspectRatio === '9:16' || aspectRatio === '3:4' || h > w * 1.05;
+
+  const requested: SceneLayoutMode = layoutMode ?? 'cinema-bottom';
+
+  if (requested === 'interlude') {
+    return {
+      effectiveLayout: 'interlude',
+      artRect: { x: 0, y: 0, w: 0, h: 0 },
+      textRect: {
+        x: safeX + safeW * 0.08,
+        y: safeY + safeH * 0.25,
+        w: safeW * 0.84,
+        h: safeH * 0.50,
+      },
+    };
+  }
+
+  // `split-left` uses side-by-side non-overlapping columns on landscape/square,
+  // and cleanly falls back to `cinema-bottom` on portrait canvases so neither column gets crushed.
+  if (requested === 'split-left' && !isPortrait) {
+    return {
+      effectiveLayout: 'split-left',
+      textRect: {
+        x: safeX + safeW * 0.02,
+        y: safeY + safeH * 0.14,
+        w: safeW * 0.39,
+        h: safeH * 0.72,
+      },
+      artRect: {
+        x: safeX + safeW * 0.45,
+        y: safeY + safeH * 0.06,
+        w: safeW * 0.53,
+        h: safeH * 0.84,
+      },
+    };
+  }
+
+  const effectiveLayout: SceneLayoutMode =
+    requested === 'hero-stamp' ? 'hero-stamp' : 'cinema-bottom';
+
+  // Guaranteed vertical breathing gap between artRect bottom (61% of safe/canvas) and textRect top (68%)
+  const artTop = Math.max(safeY * 0.65, h * 0.06);
+  const artBottom = h * (isPortrait ? 0.60 : 0.61);
+  const textTop = h * (isPortrait ? 0.67 : 0.68);
+  const textBottom = Math.min(h * 0.94, safeY + safeH);
+
+  return {
+    effectiveLayout,
+    artRect: {
+      x: isPortrait ? w * 0.06 : w * 0.08,
+      y: artTop,
+      w: isPortrait ? w * 0.88 : w * 0.84,
+      h: Math.max(40, artBottom - artTop),
+    },
+    textRect: {
+      x: safeX + safeW * 0.04,
+      y: textTop,
+      w: safeW * 0.92,
+      h: Math.max(40, textBottom - textTop),
+    },
+  };
 }
 
 const beatMapCache = new WeakMap<
@@ -107,44 +199,205 @@ function renderNeutralDarkCinemaStage(
     h * 0.4,
     unit * 0.76
   );
-  spotlight.addColorStop(0, hexToRgba(state.secondaryHex, 0.12 + state.beatPulse * 0.035));
-  spotlight.addColorStop(0.45, hexToRgba(state.accentHex, 0.055));
+  spotlight.addColorStop(0, hexToRgba(state.secondaryHex, 0.11 + state.beatPulse * 0.03));
+  spotlight.addColorStop(0.45, hexToRgba(state.accentHex, 0.05));
   spotlight.addColorStop(1, 'rgba(0,0,0,0)');
   ctx.fillStyle = spotlight;
   ctx.fillRect(0, 0, w, h);
 
-  // 3. Minimal fine studio dust motes (delicate periphery only — never large competing bokeh circles)
-  for (let i = 0; i < 14; i++) {
+  // 3. Minimal fine studio dust motes (delicate periphery only)
+  for (let i = 0; i < 12; i++) {
     const seed = (state.sceneIndex + 3) * 43 + i * 29;
     const rawX = ((seed * 67) % 100) / 100;
     const mx = rawX * w;
-    const my = ((((seed * 37) % 85) / 100) * h - state.globalTime * (4 + (i % 4) * 2.5) + h * 10) % h;
+    const my =
+      ((((seed * 37) % 85) / 100) * h - state.globalTime * (4 + (i % 4) * 2.5) + h * 10) % h;
     const mr = Math.max(1.1, unit * (0.002 + (i % 3) * 0.001));
-    const twinkle = 0.14 + 0.12 * Math.sin(state.globalTime * 1.4 + i * 1.7);
+    const twinkle = 0.13 + 0.11 * Math.sin(state.globalTime * 1.4 + i * 1.7);
     ctx.fillStyle = hexToRgba(i % 2 === 0 ? state.accentHex : state.secondaryHex, twinkle);
     ctx.beginPath();
     ctx.arc(mx, my, mr, 0, Math.PI * 2);
     ctx.fill();
   }
 
-  // 4. Lower-third cinema subtitle contrast scrim
-  ctx.globalCompositeOperation = 'source-over';
-  const subScrim = ctx.createLinearGradient(0, h * 0.64, 0, h);
-  subScrim.addColorStop(0, 'rgba(4, 7, 16, 0)');
-  subScrim.addColorStop(0.5, 'rgba(4, 7, 16, 0.42)');
-  subScrim.addColorStop(1, 'rgba(3, 5, 12, 0.76)');
-  ctx.fillStyle = subScrim;
-  ctx.fillRect(0, h * 0.64, w, h * 0.36);
+  ctx.restore();
+}
+
+/**
+ * V3 Mood Shift atmospheric lighting wash (pure subtle edge/zenith color grading,
+ * NEVER washes out or occludes the SVG art subject).
+ */
+function renderMoodShiftAtmosphere(
+  ctx: CanvasRenderingContext2D,
+  state: ContinuousWorldState,
+  w: number,
+  h: number
+): void {
+  if (!state.moodShift || state.moodShift === 'neutral') return;
+  const unit = Math.min(w, h);
+  ctx.save();
+
+  if (state.moodShift === 'crimson-pressure') {
+    const grad = ctx.createRadialGradient(w * 0.5, h * 0.45, unit * 0.25, w * 0.5, h * 0.5, Math.max(w, h) * 0.72);
+    grad.addColorStop(0, 'rgba(0,0,0,0)');
+    grad.addColorStop(1, state.isLight ? 'rgba(185, 28, 28, 0.11)' : 'rgba(220, 38, 38, 0.16)');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, w, h);
+  } else if (state.moodShift === 'cold-tension') {
+    const grad = ctx.createLinearGradient(0, 0, 0, h);
+    grad.addColorStop(0, state.isLight ? 'rgba(30, 58, 138, 0.08)' : 'rgba(56, 189, 248, 0.10)');
+    grad.addColorStop(0.55, 'rgba(0,0,0,0)');
+    grad.addColorStop(1, 'rgba(15, 23, 42, 0.14)');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, w, h);
+  } else if (state.moodShift === 'warm-sunrise') {
+    const grad = ctx.createRadialGradient(w * 0.5, h * 0.15, unit * 0.05, w * 0.5, h * 0.28, Math.max(w, h) * 0.7);
+    grad.addColorStop(0, state.isLight ? 'rgba(245, 158, 11, 0.12)' : 'rgba(245, 196, 81, 0.14)');
+    grad.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, w, h);
+  } else if (state.moodShift === 'starlight-release') {
+    const grad = ctx.createRadialGradient(w * 0.5, h * 0.25, unit * 0.04, w * 0.5, h * 0.4, Math.max(w, h) * 0.68);
+    grad.addColorStop(0, state.isLight ? 'rgba(14, 165, 233, 0.09)' : 'rgba(125, 211, 252, 0.13)');
+    grad.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, w, h);
+  } else if (state.moodShift === 'whiteout-dawn') {
+    const pulse = clamp01(1 - state.localTime / 0.55) * 0.22;
+    if (pulse > 0.01) {
+      ctx.fillStyle = `rgba(255, 251, 235, ${pulse.toFixed(3)})`;
+      ctx.fillRect(0, 0, w, h);
+    }
+  }
 
   ctx.restore();
 }
 
 /**
- * Renders the unified high-craft cinema world foundation behind foreground bespoke art:
- * - Uses Three.js 3D Cosmos ONLY for genuinely cosmic/relativity/space/macro-life-curve topics!
- * - Uses Topic-Neutral Dark Cinema Stage for industrial/trade/engineering/history dark topics.
- * - Preserves Volumetric Optics (`physical-matter`) and Archival Paper (`editorial-humanist`).
- * - Supports user-uploaded per-scene 2.5D Ken Burns art backdrops (`scene.backdropImageUrl`).
+ * V3 Editorial Hero Stamp Watermark: renders ultra-low-opacity big display typography
+ * strictly BEHIND the upper SVG art stage so it frames the subject with zero clutter.
+ */
+function renderHeroStampBackdrop(
+  ctx: CanvasRenderingContext2D,
+  scene: VibeScene,
+  state: ContinuousWorldState,
+  artRect: StageRect
+): void {
+  const stampText = (scene.heroStampText || scene.metricCallout?.value || scene.highlightKeyword || '').trim();
+  if (!stampText) return;
+
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(artRect.x, artRect.y, artRect.w, artRect.h);
+  ctx.clip();
+
+  const fontSize = Math.round(Math.min(artRect.w * 0.34, artRect.h * 0.46));
+  ctx.font = `800 ${fontSize}px "Plus Jakarta Sans", "PingFang SC", sans-serif`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = state.isLight
+    ? 'rgba(28, 25, 23, 0.055)'
+    : hexToRgba(state.accentHex, 0.065);
+  ctx.fillText(stampText.slice(0, 8), artRect.x + artRect.w * 0.5, artRect.y + artRect.h * 0.48);
+  ctx.restore();
+}
+
+/**
+ * V3 Periphery-Only Impact Post-Process:
+ * - `radial-burst`: crisp editorial speedlines strictly OUTSIDE `innerR >= 0.38 * unit`
+ *   so central SVG subjects and callout numbers are NEVER obscured.
+ * - `flash-cut`: brief 130ms entrance flash at beat start.
+ */
+function renderImpactPostProcess(
+  ctx: CanvasRenderingContext2D,
+  state: ContinuousWorldState,
+  w: number,
+  h: number
+): void {
+  if (!state.impactEffect || state.impactEffect === 'none') return;
+  const unit = Math.min(w, h);
+
+  if (state.impactEffect === 'flash-cut') {
+    const flash = clamp01(1 - state.localTime / 0.14);
+    if (flash > 0.01) {
+      ctx.save();
+      ctx.fillStyle = state.isLight
+        ? `rgba(255, 255, 255, ${(flash * 0.42).toFixed(3)})`
+        : `rgba(248, 250, 252, ${(flash * 0.28).toFixed(3)})`;
+      ctx.fillRect(0, 0, w, h);
+      ctx.restore();
+    }
+    return;
+  }
+
+  if (state.impactEffect === 'radial-burst') {
+    const burstFade = clamp01(1 - state.localTime / 0.65);
+    const alpha = (0.12 + state.beatPulse * 0.14) * (0.45 + burstFade * 0.55);
+    const cx = w * 0.5;
+    const cy = h * 0.36;
+    const innerR = unit * 0.40;
+    const outerR = Math.max(w, h) * 0.74;
+
+    ctx.save();
+    ctx.strokeStyle = hexToRgba(state.accentHex, state.isLight ? alpha * 0.65 : alpha);
+    ctx.lineWidth = Math.max(1, unit * 0.0022);
+    const rayCount = 24;
+    for (let i = 0; i < rayCount; i++) {
+      const ang = (i / rayCount) * Math.PI * 2 + state.sceneIndex * 0.17;
+      const r0 = innerR + ((i % 3) * unit * 0.04);
+      const r1 = outerR;
+      ctx.beginPath();
+      ctx.moveTo(cx + Math.cos(ang) * r0, cy + Math.sin(ang) * r0);
+      ctx.lineTo(cx + Math.cos(ang) * r1, cy + Math.sin(ang) * r1);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+}
+
+/**
+ * V3 Blackout Poetic Interlude Card:
+ * Pure obsidian breath frame with delicate hairline accent and centered serif whisper.
+ * Zero SVG / Zero drawCode = maximum emotional pause & zero visual clutter.
+ */
+function renderInterludeBlackout(
+  ctx: CanvasRenderingContext2D,
+  scene: VibeScene,
+  state: ContinuousWorldState,
+  zones: LayoutZones,
+  w: number,
+  h: number,
+  hideCaption?: boolean
+): void {
+  ctx.save();
+  const bg = ctx.createRadialGradient(w * 0.5, h * 0.48, 20, w * 0.5, h * 0.5, Math.max(w, h) * 0.72);
+  bg.addColorStop(0, '#0D111A');
+  bg.addColorStop(1, '#04060B');
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, w, h);
+
+  const unit = Math.min(w, h);
+  const exitFade = state.sceneProgress > 0.86 ? clamp01((1 - state.sceneProgress) / 0.14) : 1;
+  const reveal = staggeredReveal(state.localTime, 0.06, 0.42) * exitFade;
+
+  // Delicate center breathing hairline above the poetic line
+  ctx.globalAlpha = reveal * 0.55;
+  ctx.strokeStyle = hexToRgba(state.accentHex, 0.85);
+  ctx.lineWidth = 1.5;
+  const lineHalf = unit * 0.045 * reveal;
+  ctx.beginPath();
+  ctx.moveTo(w * 0.5 - lineHalf, zones.textRect.y + zones.textRect.h * 0.32);
+  ctx.lineTo(w * 0.5 + lineHalf, zones.textRect.y + zones.textRect.h * 0.32);
+  ctx.stroke();
+  ctx.restore();
+
+  if (!hideCaption) {
+    renderCinemaTypography(ctx, scene, state, zones, w, h);
+  }
+}
+
+/**
+ * Renders the unified high-craft cinema world foundation behind foreground bespoke art.
  */
 function renderCinemaWorldFoundation(
   ctx: CanvasRenderingContext2D,
@@ -176,10 +429,10 @@ function renderCinemaWorldFoundation(
       ctx.save();
       const stageVeil = ctx.createRadialGradient(
         w * 0.5,
-        h * 0.39,
+        h * 0.36,
         unit * 0.05,
         w * 0.5,
-        h * 0.42,
+        h * 0.39,
         Math.max(w, h) * 0.58
       );
       stageVeil.addColorStop(0, 'rgba(4, 7, 16, 0.72)');
@@ -188,13 +441,6 @@ function renderCinemaWorldFoundation(
       stageVeil.addColorStop(1, 'rgba(3, 5, 12, 0.14)');
       ctx.fillStyle = stageVeil;
       ctx.fillRect(0, 0, w, h);
-
-      const subScrim = ctx.createLinearGradient(0, h * 0.64, 0, h);
-      subScrim.addColorStop(0, 'rgba(4, 7, 16, 0)');
-      subScrim.addColorStop(0.45, 'rgba(4, 7, 16, 0.48)');
-      subScrim.addColorStop(1, 'rgba(3, 5, 12, 0.78)');
-      ctx.fillStyle = subScrim;
-      ctx.fillRect(0, h * 0.64, w, h * 0.36);
       ctx.restore();
     }
     return;
@@ -210,13 +456,13 @@ function renderCinemaWorldFoundation(
 }
 
 /**
- * Unified Layered Cinema Frame Renderer:
- * - Layer 0: High-Craft Cinema World Foundation (Three.js 3D Cosmos, Volumetric Optics,
- *            Archival Paper, or per-scene 2.5D Ken Burns Custom Art Backdrop).
- * - Layer 1: Open-World Rich Layered SVG Artwork (`scene.svgCode`) with 2.5D motion.
- * - Layer 2: Bespoke Kinetic Code Overlay (`scene.drawCode`) for live animation/data motion.
- * - Fallback: Full Composable Scene Graph or Procedural World when a beat has no bespoke art.
- * - Layer 3: Clean Conversational Relay Cinema Typography.
+ * Unified Zero-Overlap Layered Cinema Frame Renderer:
+ * - Partitioned strictly into disjoint `zones.artRect` (SVG + drawCode) and `zones.textRect` (Typography).
+ * - Layer 0: Cinema World Foundation + Mood Shift Atmosphere (+ optional Hero Stamp watermark).
+ * - Layer 1: Open-World Rich Layered SVG Artwork hard-clipped inside `zones.artRect`.
+ * - Layer 2: Bespoke Kinetic Canvas 2D Code Overlay hard-clipped inside `zones.artRect` AND wrapped
+ *            in Layer 2 Runtime Anti-Occlusion Guard Proxy (`createProtectedDrawContext`).
+ * - Layer 3: Periphery-Only Impact Post-Process + Clean Conversational Cinema Typography inside `zones.textRect`.
  */
 export function renderProjectFrame(
   ctx: CanvasRenderingContext2D,
@@ -233,63 +479,97 @@ export function renderProjectFrame(
   const state = sampleContinuousWorldState(project, timeSec, beatPulse);
   const scene = match?.scene;
 
+  const zones = computeLayoutZones(project.aspectRatio, state.layoutMode, width, height);
+
   ctx.save();
 
-  const compiledCustom =
-    scene?.drawCode && scene.drawCode.trim().length > 0
-      ? compileSceneScript(scene.drawCode)
-      : { fn: null, error: null };
-  const hasSvgArt = Boolean(scene?.svgCode && scene.svgCode.trim().length > 0);
-  const hasBackdrop = Boolean(scene?.backdropImageUrl && scene.backdropImageUrl.trim().length > 0);
-  const hasBespokeForeground = Boolean(compiledCustom.fn || hasSvgArt);
-
-  if (scene && (hasBespokeForeground || hasBackdrop)) {
-    // Layer 0: High-Craft Cinema World Foundation (or 2.5D Custom Art Backdrop)
-    renderCinemaWorldFoundation(ctx, project, state, scene, width, height, hasBespokeForeground);
-
-    // Layer 1: Open-World Rich Layered SVG Artwork (with 2.5D Ken Burns + gentle float)
-    let renderedSvg = false;
-    if (hasSvgArt && scene.svgCode) {
-      renderedSvg = renderSvgArtworkLayer(ctx, scene.svgCode, state, width, height);
-    }
-
-    // Layer 2: Bespoke Kinetic Canvas 2D Code Overlay (live motion, beams, counters, rigs)
-    if (compiledCustom.fn) {
-      renderBespokeSceneCode(ctx, project, scene, compiledCustom.fn, state, width, height);
-    } else if (!renderedSvg && !hasBackdrop && hasComposableSceneGraph(scene)) {
-      // While SVG is still decoding on very first millisecond, gracefully show Scene Graph
-      renderSceneGraphFrame(ctx, state, scene, width, height);
-    }
-  } else if (scene && hasComposableSceneGraph(scene)) {
-    renderSceneGraphFrame(ctx, state, scene, width, height);
-  } else if (state.visualWorld === 'cosmic-3d') {
-    if (!scene || shouldUseCosmic3DBackdrop(project, scene)) {
-      renderCosmic3DWorld(ctx, state, width, height);
-    } else {
-      renderNeutralDarkCinemaStage(ctx, state, scene, width, height);
-    }
-  } else if (state.visualWorld === 'physical-matter') {
-    renderPhysicalMatterWorld(ctx, state, width, height);
+  // V3 Blackout Poetic Breath Card — clean standalone typography without overlapping artwork
+  if (scene && zones.effectiveLayout === 'interlude') {
+    renderInterludeBlackout(ctx, scene, state, zones, width, height, options.hideCaption);
   } else {
-    renderEditorialHumanistWorld(ctx, state, width, height);
+    const compiledCustom =
+      scene?.drawCode && scene.drawCode.trim().length > 0
+        ? compileSceneScript(scene.drawCode)
+        : { fn: null, error: null };
+    const hasSvgArt = Boolean(scene?.svgCode && scene.svgCode.trim().length > 0);
+    const hasBackdrop = Boolean(scene?.backdropImageUrl && scene.backdropImageUrl.trim().length > 0);
+    const hasBespokeForeground = Boolean(compiledCustom.fn || hasSvgArt);
+
+    if (scene && (hasBespokeForeground || hasBackdrop)) {
+      // Layer 0: High-Craft Cinema World Foundation + Mood Shift Atmosphere
+      renderCinemaWorldFoundation(ctx, project, state, scene, width, height, hasBespokeForeground);
+      renderMoodShiftAtmosphere(ctx, state, width, height);
+
+      if (zones.effectiveLayout === 'hero-stamp' && !hasSvgArt) {
+        renderHeroStampBackdrop(ctx, scene, state, zones.artRect);
+      }
+
+      // Layer 1: Open-World Rich Layered SVG Artwork strictly inside `zones.artRect`
+      let renderedSvg = false;
+      if (hasSvgArt && scene.svgCode) {
+        renderedSvg = renderSvgArtworkLayer(
+          ctx,
+          scene.svgCode,
+          state,
+          width,
+          height,
+          zones.artRect
+        );
+      }
+
+      // If SVG is still decoding or failed XML decode, keep rich scene-graph fallback visible so center is NEVER blank
+      if (!renderedSvg && !hasBackdrop && hasComposableSceneGraph(scene)) {
+        renderSceneGraphFrame(ctx, state, scene, width, height);
+      }
+
+      // Layer 2: Bespoke Kinetic Canvas 2D Code Overlay (hard-clipped + anti-occlusion proxy!)
+      if (compiledCustom.fn) {
+        renderBespokeSceneCode(
+          ctx,
+          project,
+          scene,
+          compiledCustom.fn,
+          state,
+          width,
+          height,
+          zones.artRect,
+          renderedSvg
+        );
+      }
+    } else if (scene && hasComposableSceneGraph(scene)) {
+      renderSceneGraphFrame(ctx, state, scene, width, height);
+      renderMoodShiftAtmosphere(ctx, state, width, height);
+    } else if (state.visualWorld === 'cosmic-3d' && !state.isLight) {
+      if (!scene || shouldUseCosmic3DBackdrop(project, scene)) {
+        renderCosmic3DWorld(ctx, state, width, height);
+      } else {
+        renderNeutralDarkCinemaStage(ctx, state, scene, width, height);
+      }
+      renderMoodShiftAtmosphere(ctx, state, width, height);
+    } else if (state.visualWorld === 'physical-matter' && !state.isLight) {
+      renderPhysicalMatterWorld(ctx, state, width, height);
+      renderMoodShiftAtmosphere(ctx, state, width, height);
+    } else {
+      renderEditorialHumanistWorld(ctx, state, width, height);
+      renderMoodShiftAtmosphere(ctx, state, width, height);
+    }
+
+    // Periphery-only radial burst / brief flash-cut
+    renderImpactPostProcess(ctx, state, width, height);
+
+    // Layer 3: Zero-Overlap Cinema Typography strictly inside `zones.textRect`
+    if (scene && !options.hideCaption) {
+      renderCinemaTypography(ctx, scene, state, zones, width, height);
+    }
   }
 
-  // 3. CLEAN CONVERSATIONAL RELAY CINEMA TYPOGRAPHY
-  if (scene && !options.hideCaption) {
-    renderCinemaTypography(
-      ctx,
-      scene,
-      state,
-      project.aspectRatio,
-      width,
-      height
-    );
-  }
-
-  // 4. ULTRA-SUBTLE PROGRESS HAIRLINE (2px)
+  // Layer 4: ULTRA-SUBTLE PROGRESS HAIRLINE (2px)
   const globalProg = clamp01(timeSec / totalDur);
   const barH = Math.max(2, Math.round(height * 0.0026));
-  ctx.fillStyle = state.isLight ? 'rgba(28, 25, 23, 0.08)' : 'rgba(255, 255, 255, 0.08)';
+  ctx.fillStyle =
+    zones.effectiveLayout === 'interlude' || !state.isLight
+      ? 'rgba(255, 255, 255, 0.08)'
+      : 'rgba(28, 25, 23, 0.08)';
   ctx.fillRect(0, height - barH, width, barH);
   ctx.fillStyle = hexToRgba(state.accentHex, 0.85);
   ctx.fillRect(0, height - barH, width * globalProg, barH);
@@ -301,11 +581,6 @@ export function renderProjectFrame(
   ctx.restore();
 }
 
-/**
- * Deterministic Stills Proofing renderer for Step 2 Direction Plan cards.
- * Uses `direction.sampleBeats[beatIndex]` when available so each of the 3 stills
- * showcases a genuinely distinct visual event and conversational beat!
- */
 export function renderDirectionStill(
   ctx: CanvasRenderingContext2D,
   direction: CreativeDirection,
@@ -337,6 +612,7 @@ export function renderDirectionStill(
 
   const sampleScene: VibeScene = {
     ...baseBeat,
+    svgCode: baseBeat.svgCode || direction.previewSvg || undefined,
     headline: options.captionOverride?.headline ?? baseBeat.headline,
     subline: options.captionOverride?.subline ?? baseBeat.subline,
     visualStage: baseBeat.visualStage ?? stage,
@@ -404,32 +680,53 @@ function renderBespokeSceneCode(
   compiledFn: NonNullable<ReturnType<typeof compileSceneScript>['fn']>,
   state: ContinuousWorldState,
   w: number,
-  h: number
+  h: number,
+  artRect: StageRect,
+  hasSvgArt: boolean
 ): void {
+  if (artRect.w <= 4 || artRect.h <= 4) return;
+
   const theme = STYLE_THEMES[project.themeId] ?? STYLE_THEMES['obsidian-gold'];
-  const unit = Math.min(w, h);
+  const effectiveTheme = { ...theme, isLight: state.isLight };
   const isPortrait = project.aspectRatio === '9:16' || project.aspectRatio === '3:4';
-  const helpers = createVibeHelpers(ctx, {
+
+  const stageCx = artRect.x + artRect.w * 0.5;
+  const stageCy = artRect.y + artRect.h * 0.5;
+  const stageU = Math.min(artRect.w, artRect.h) * 0.92;
+
+  ctx.save();
+  // Hard-clip bespoke drawCode strictly to `artRect` so it can NEVER bleed into subtitles or split-left copy!
+  ctx.beginPath();
+  ctx.rect(artRect.x, artRect.y, artRect.w, artRect.h);
+  ctx.clip();
+  ctx.globalAlpha = state.sceneAlpha;
+
+  const protectedCtx = createProtectedDrawContext(ctx, {
+    width: w,
+    height: h,
+    hasSvgArt,
+  });
+
+  const helpers = createVibeHelpers(protectedCtx, {
     w,
     h,
-    cx: w * 0.5,
-    cy: h * 0.43,
-    u: unit * 0.88,
+    cx: stageCx,
+    cy: stageCy,
+    u: stageU,
     t: state.localTime,
     p: state.sceneProgress,
     beat: state.beatPulse * (scene.beatIntensity ?? 0.8),
     isPortrait,
-    theme,
+    theme: effectiveTheme,
     accent: state.accentHex,
+    stageRect: artRect,
+    suppressOverlayLabels: hasSvgArt,
   });
 
-  ctx.save();
-  ctx.globalAlpha = state.sceneAlpha;
   try {
-    compiledFn(ctx, helpers);
+    compiledFn(protectedCtx, helpers);
   } catch {
-    // Graceful fallback if custom code throws at an unexpected frame
-    if (hasComposableSceneGraph(scene)) {
+    if (!hasSvgArt && hasComposableSceneGraph(scene)) {
       renderSceneGraphFrame(ctx, state, scene, w, h);
     }
   }
@@ -437,73 +734,88 @@ function renderBespokeSceneCode(
 }
 
 /**
- * Clean Conversational Relay Cinema Typography:
- * - Centered lower-third single-sentence storytelling (like top visual essays & Douyin/Bilibili hits).
- * - Zero top-left HUD counter clutter, zero stacked 4-layer academic footnote noise.
- * - Optional short `subline` only appears when explicitly written for a breather beat.
+ * Clean Conversational Relay Cinema Typography strictly anchored inside `zones.textRect`:
+ * - `cinema-bottom` / `hero-stamp`: centered in lower safe zone with guaranteed gap below `artRect`.
+ * - `split-left`: left-aligned vertically centered in left column (never touches right `artRect`).
+ * - `interlude`: centered editorial serif whisper in the middle of blackout screen.
  */
 function renderCinemaTypography(
   ctx: CanvasRenderingContext2D,
   scene: VibeScene,
   state: ContinuousWorldState,
-  aspectRatio: AspectRatio,
+  zones: LayoutZones,
   w: number,
   h: number
 ): void {
-  const safe = getSafeZoneInsets(aspectRatio);
-  const safeBox = {
-    x: w * safe.left,
-    y: h * safe.top,
-    w: w * (1 - safe.left - safe.right),
-    h: h * (1 - safe.top - safe.bottom),
-  };
   const unit = Math.min(w, h);
-  const isLight = state.isLight;
+  const isInterlude = zones.effectiveLayout === 'interlude';
+  const isSplitLeft = zones.effectiveLayout === 'split-left';
+  const isLight = isInterlude ? false : state.isLight;
 
   const textPrimary = isLight ? '#1C1917' : '#F8FAFC';
-  const textSecondary = isLight ? '#57534E' : 'rgba(226, 232, 240, 0.76)';
+  const textSecondary = isLight ? '#57534E' : 'rgba(226, 232, 240, 0.78)';
 
-  // Crisp fast entrance & smooth exit for 2.2-3.5s beats
   const exitFade = state.sceneProgress > 0.88 ? clamp01((1 - state.sceneProgress) / 0.12) : 1;
   const titleReveal = staggeredReveal(state.localTime, 0.04, 0.36) * exitFade;
   const subReveal = staggeredReveal(state.localTime, 0.14, 0.38) * exitFade;
 
-  // Soft legibility bottom scrim (dark studios only — light paper needs zero scrim)
-  if (!isLight) {
+  // Soft legibility scrim ONLY inside the typography zone on dark studios
+  if (!isLight && !isInterlude) {
     ctx.save();
-    const scrim = ctx.createLinearGradient(0, h * 0.62, 0, h);
-    scrim.addColorStop(0, 'rgba(4, 6, 13, 0)');
-    scrim.addColorStop(0.52, 'rgba(4, 6, 13, 0.52)');
-    scrim.addColorStop(1, 'rgba(4, 6, 13, 0.86)');
-    ctx.fillStyle = scrim;
-    ctx.fillRect(0, h * 0.60, w, h * 0.40);
+    if (isSplitLeft) {
+      const leftScrim = ctx.createLinearGradient(0, 0, zones.textRect.x + zones.textRect.w * 1.15, 0);
+      leftScrim.addColorStop(0, 'rgba(4, 6, 13, 0.72)');
+      leftScrim.addColorStop(0.75, 'rgba(4, 6, 13, 0.35)');
+      leftScrim.addColorStop(1, 'rgba(4, 6, 13, 0)');
+      ctx.fillStyle = leftScrim;
+      ctx.fillRect(0, 0, zones.textRect.x + zones.textRect.w * 1.15, h);
+    } else {
+      const scrimTop = Math.max(h * 0.62, zones.textRect.y - h * 0.05);
+      const scrim = ctx.createLinearGradient(0, scrimTop, 0, h);
+      scrim.addColorStop(0, 'rgba(4, 6, 13, 0)');
+      scrim.addColorStop(0.45, 'rgba(4, 6, 13, 0.56)');
+      scrim.addColorStop(1, 'rgba(4, 6, 13, 0.88)');
+      ctx.fillStyle = scrim;
+      ctx.fillRect(0, scrimTop, w, h - scrimTop);
+    }
     ctx.restore();
   }
 
-  const align: CanvasTextAlign = 'center';
-  const textX = w * 0.5;
-  const textMaxW = safeBox.w * 0.88;
-  const headlineSize = Math.round(unit * 0.052);
+  const align: CanvasTextAlign = isSplitLeft ? 'left' : 'center';
+  const textX = isSplitLeft
+    ? zones.textRect.x
+    : zones.textRect.x + zones.textRect.w * 0.5;
+  const textMaxW = zones.textRect.w * (isSplitLeft ? 0.96 : 0.92);
+
+  const headlineSize = Math.round(
+    unit * (isInterlude ? 0.058 : isSplitLeft ? 0.050 : 0.051)
+  );
   const subSize = Math.max(13, Math.round(unit * 0.025));
 
-  const headlineFont = isLight
-    ? `700 ${headlineSize}px "Noto Serif SC", "Songti SC", "Georgia", serif`
-    : `700 ${headlineSize}px "Plus Jakarta Sans", "PingFang SC", sans-serif`;
+  const headlineFont =
+    isLight || isInterlude
+      ? `700 ${headlineSize}px "Noto Serif SC", "Songti SC", "Georgia", serif`
+      : `700 ${headlineSize}px "Plus Jakarta Sans", "PingFang SC", sans-serif`;
   const subFont = `400 ${subSize}px "DM Sans", "PingFang SC", sans-serif`;
 
   ctx.font = headlineFont;
-  const headlineLines = wrapText(ctx, scene.headline, textMaxW).slice(0, 2);
+  const maxLines = isSplitLeft ? 3 : 2;
+  const headlineLines = wrapText(ctx, scene.headline, textMaxW).slice(0, maxLines);
   const cleanSub = (scene.subline || '').trim();
   ctx.font = subFont;
-  const subLines = cleanSub ? wrapText(ctx, cleanSub, textMaxW * 0.92).slice(0, 1) : [];
+  const subLines = cleanSub ? wrapText(ctx, cleanSub, textMaxW * 0.94).slice(0, isSplitLeft ? 2 : 1) : [];
 
   const totalBlockH =
-    headlineLines.length * headlineSize * 1.24 +
-    (subLines.length > 0 ? subSize * 0.5 + subLines.length * subSize * 1.38 : 0);
+    headlineLines.length * headlineSize * 1.26 +
+    (subLines.length > 0 ? subSize * 0.52 + subLines.length * subSize * 1.38 : 0);
 
-  const bottomMargin = unit * 0.055;
-  let y = safeBox.y + safeBox.h - bottomMargin - totalBlockH;
-  y = Math.max(safeBox.y + unit * 0.45, y);
+  let y: number;
+  if (isInterlude || isSplitLeft) {
+    y = zones.textRect.y + (zones.textRect.h - totalBlockH) * 0.5;
+  } else {
+    // Center vertically within lower `zones.textRect` so it never crowds artRect above or edge below
+    y = zones.textRect.y + Math.max(0, (zones.textRect.h - totalBlockH) * 0.52);
+  }
 
   // Main Conversational Relay Line
   ctx.save();
@@ -512,7 +824,7 @@ function renderCinemaTypography(
   ctx.textBaseline = 'top';
   ctx.textAlign = align;
   if (!isLight) {
-    ctx.shadowColor = 'rgba(0, 0, 0, 0.65)';
+    ctx.shadowColor = 'rgba(0, 0, 0, 0.68)';
     ctx.shadowBlur = 18;
   }
   const titleOffsetY = (1 - titleReveal) * 10;
@@ -527,7 +839,7 @@ function renderCinemaTypography(
       textPrimary,
       state.accentHex
     );
-    y += headlineSize * 1.24;
+    y += headlineSize * 1.26;
   }
   ctx.restore();
 
@@ -651,7 +963,6 @@ function wrapText(ctx: CanvasRenderingContext2D, text: string, maxWidth: number)
     const joined = lines[0] + lines[1];
     const joinedChars = Array.from(joined);
     const mid = Math.ceil(joinedChars.length / 2);
-    // Prefer splitting cleanly right after natural Chinese punctuation near the middle
     const breakPunct = new Set(['，', '、', '：', '；', '—', ' ']);
     let splitAt = -1;
     for (let offset = 0; offset <= 3; offset++) {

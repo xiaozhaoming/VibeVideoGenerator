@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import {
   X,
   SlidersHorizontal,
@@ -8,19 +8,17 @@ import {
   Loader2,
   Sparkles,
   Volume2,
-  ChevronDown,
-  ChevronRight,
   Mic,
   Image as ImageIcon,
   Trash2,
-  Wand2,
+  Music,
 } from 'lucide-react';
-import { AUDIO_STYLE_LIST } from '../engine/audioStyles';
 import {
   LEAD_INSTRUMENT_LABELS,
   PAD_INSTRUMENT_LABELS,
   PERCUSSION_LABELS,
 } from '../engine/customScore';
+import { AUDIO_STYLE_LIST } from '../engine/audioStyles';
 import type {
   AudioStyleId,
   PublishPackage,
@@ -45,25 +43,28 @@ interface StudioDrawerProps {
   sceneIndex: number;
   publishPack: PublishPackage | null;
   isGeneratingPublish: boolean;
-  isStudioBusy: boolean;
-  auditioningAudioId: AudioStyleId | null;
+  audioVolume: number;
+  isMuted: boolean;
+  auditioningStyleId: AudioStyleId | null;
   isAuditioningCustomScore: boolean;
   isComposingScore: boolean;
   isGeneratingVoiceover: boolean;
   onChangeTab: (tab: 'edit' | 'publish') => void;
   onClose: () => void;
   onUpdateScene: (sceneId: string, patch: Partial<VibeScene>) => void;
-  onAiRedrawScene: (instruction: string) => void;
   onUploadSceneBackdrop: (sceneId: string, file: File) => void;
   onClearSceneBackdrop: (sceneId: string) => void;
-  onChangeAudioStyle: (audioStyleId: AudioStyleId) => void;
-  onAuditionAudioStyle: (audioStyleId: AudioStyleId) => void;
+  onChangeAudioVolume: (v: number) => void;
+  onChangeBpm: (bpm: number) => void;
+  onChangeAudioStyle: (styleId: AudioStyleId) => void;
+  onAuditionAudioStyle: (styleId: AudioStyleId) => void;
+  onUploadBgm: (file: File) => void;
+  onClearBgm: () => void;
   onAuditionCustomScore: () => void;
   onRecomposeScore: () => void;
   onChangeVoiceoverVoice: (voice: VoiceoverVoiceId) => void;
   onToggleVoiceover: (enabled: boolean) => void;
   onGenerateVoiceover: (voice?: VoiceoverVoiceId) => void;
-  onChangeBpm: (bpm: number) => void;
   onGeneratePublish: () => void;
 }
 
@@ -75,31 +76,32 @@ export function StudioDrawer({
   sceneIndex,
   publishPack,
   isGeneratingPublish,
-  isStudioBusy,
-  auditioningAudioId,
+  audioVolume,
+  isMuted,
+  auditioningStyleId,
   isAuditioningCustomScore,
   isComposingScore,
   isGeneratingVoiceover,
   onChangeTab,
   onClose,
   onUpdateScene,
-  onAiRedrawScene,
   onUploadSceneBackdrop,
   onClearSceneBackdrop,
+  onChangeAudioVolume,
+  onChangeBpm,
   onChangeAudioStyle,
   onAuditionAudioStyle,
+  onUploadBgm,
+  onClearBgm,
   onAuditionCustomScore,
   onRecomposeScore,
   onChangeVoiceoverVoice,
   onToggleVoiceover,
   onGenerateVoiceover,
-  onChangeBpm,
   onGeneratePublish,
 }: StudioDrawerProps) {
-  const [showAdvanced, setShowAdvanced] = useState(false);
-  const [showAudioPresets, setShowAudioPresets] = useState(false);
-  const [redrawPrompt, setRedrawPrompt] = useState('');
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
+  const bgmInputRef = useRef<HTMLInputElement | null>(null);
 
   if (!open) return null;
 
@@ -113,15 +115,6 @@ export function StudioDrawer({
     }
   };
 
-  const handleSubmitRedraw = () => {
-    if (!scene || isStudioBusy) return;
-    const prompt =
-      redrawPrompt.trim() ||
-      '结合本镜文案与全片叙事，重新构思更具象、精细的画面构图与动态层次，彻底提升视觉表现力';
-    onAiRedrawScene(prompt);
-    setRedrawPrompt('');
-  };
-
   return (
     <aside
       data-testid="studio-drawer"
@@ -130,7 +123,10 @@ export function StudioDrawer({
     >
       {/* Drawer Header */}
       <div className="px-4 py-3 border-b border-white/10 flex items-center justify-between gap-2 shrink-0">
-        <div role="tablist" className="flex items-center gap-1 p-0.5 rounded-lg bg-[#0A0D14] border border-white/10">
+        <div
+          role="tablist"
+          className="flex items-center gap-1 p-0.5 rounded-lg bg-[#0A0D14] border border-white/10"
+        >
           <button
             type="button"
             role="tab"
@@ -175,71 +171,11 @@ export function StudioDrawer({
       <div className="flex-1 overflow-y-auto p-4 space-y-5">
         {activeTab === 'edit' ? (
           <>
-            {/* AI-Driven Real-Time Visual Redraw (Zero Hardcoded Templates) */}
-            {scene && (
-              <div className="rounded-xl bg-[#0B101C] border border-amber-400/25 p-3 space-y-2.5">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-xs font-semibold text-slate-100 inline-flex items-center gap-1.5">
-                    <Wand2 className="w-3.5 h-3.5 text-amber-400" aria-hidden="true" />
-                    <span>第 {sceneIndex + 1} 镜 · AI 实时绘制</span>
-                  </span>
-                  <span className="text-[10px] font-mono-tabular text-emerald-300/90">
-                    {scene.svgCode?.trim() ? '分层SVG' : ''}
-                    {scene.svgCode?.trim() && scene.drawCode?.trim() ? ' + ' : ''}
-                    {scene.drawCode?.trim() ? '实时动态层' : !scene.svgCode?.trim() ? '自动推理绘制' : ''}
-                  </span>
-                </div>
-                <p className="text-[11px] text-slate-400 leading-relaxed">
-                  画面由 AI 依据本镜文案实时推理绘制，不套固定模板。需要调整构图或视觉隐喻时，直接描述即可局部重绘（支持一键撤回）。
-                </p>
-                <div className="space-y-2">
-                  <input
-                    id="drawer-redraw-prompt"
-                    type="text"
-                    value={redrawPrompt}
-                    disabled={isStudioBusy}
-                    onChange={(e) => setRedrawPrompt(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter') {
-                        e.preventDefault();
-                        handleSubmitRedraw();
-                      }
-                    }}
-                    placeholder="如：改成港口吊机俯视视角、突出对比数据曲线..."
-                    aria-label="描述本镜重绘想法"
-                    className="w-full rounded-lg bg-[#080B12] border border-white/10 px-2.5 py-1.5 text-xs text-slate-100 placeholder:text-slate-500 focus:outline-none focus:border-amber-400/70"
-                  />
-                  <button
-                    type="button"
-                    disabled={isStudioBusy}
-                    onClick={handleSubmitRedraw}
-                    className="w-full py-2 px-3 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 border border-amber-400/40 text-xs font-medium text-amber-200 inline-flex items-center justify-center gap-1.5 transition-colors disabled:opacity-50"
-                  >
-                    {isStudioBusy ? (
-                      <>
-                        <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
-                        <span>AI 正在实时重绘本镜...</span>
-                      </>
-                    ) : (
-                      <>
-                        <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
-                        <span>
-                          {redrawPrompt.trim() ? '按描述实时重绘本镜' : 'AI 重新构图绘制本镜'}
-                        </span>
-                      </>
-                    )}
-                  </button>
-                </div>
-              </div>
-            )}
-
-            <div className="h-px bg-white/[0.08]" />
-
             {scene ? (
               <div className="space-y-4">
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-semibold text-slate-200">
-                    第 {sceneIndex + 1} 镜文案与节奏
+                    第 {sceneIndex + 1} 镜文案与时长
                   </span>
                   <span className="text-xs font-mono-tabular text-amber-300">
                     {scene.durationSec.toFixed(1)}s
@@ -248,7 +184,7 @@ export function StudioDrawer({
 
                 <div className="space-y-1.5">
                   <label htmlFor="drawer-headline" className="block text-[11px] text-slate-400">
-                    画面主标题
+                    口播主字幕
                   </label>
                   <input
                     id="drawer-headline"
@@ -277,7 +213,7 @@ export function StudioDrawer({
 
                 <div className="space-y-1.5">
                   <label htmlFor="drawer-highlight" className="block text-[11px] text-slate-400">
-                    标题高亮词
+                    高亮关键词
                   </label>
                   <input
                     id="drawer-highlight"
@@ -286,11 +222,10 @@ export function StudioDrawer({
                     onChange={(e) =>
                       onUpdateScene(scene.id, { highlightKeyword: e.target.value })
                     }
-                    placeholder="主标题中需要突出强调的词"
+                    placeholder="主字幕中需要高亮强调的词"
                     className="w-full rounded-lg bg-[#0A0D14] border border-white/10 px-3 py-2 text-xs text-slate-100 placeholder:text-slate-600 focus:outline-none focus:border-amber-400/70"
                   />
                 </div>
-
 
                 <div className="space-y-1.5">
                   <div className="flex items-center justify-between text-[11px] text-slate-400">
@@ -312,7 +247,7 @@ export function StudioDrawer({
                   />
                 </div>
 
-                {/* Per-Scene 2.5D Custom Art Backdrop Uploader (Upgrade #4B) */}
+                {/* Per-Scene 2.5D Custom Art Backdrop Uploader */}
                 <div className="space-y-2 pt-1">
                   <div className="flex items-center justify-between text-[11px]">
                     <span className="text-slate-400">本镜 2.5D 原画 / 摄影底图</span>
@@ -364,7 +299,7 @@ export function StudioDrawer({
 
             <div className="h-px bg-white/[0.08]" />
 
-            {/* AI Documentary Voiceover (Free Tier Gemini 3.8 TTS - Upgrade #4A) */}
+            {/* AI Documentary Voiceover */}
             <div className="space-y-3">
               {(() => {
                 const voReadyCount = project.scenes.filter((s) => Boolean(s.voiceoverAudioBase64)).length;
@@ -431,7 +366,9 @@ export function StudioDrawer({
                         ) : (
                           <>
                             <Mic className="w-3.5 h-3.5" aria-hidden="true" />
-                            <span>{voReadyCount > 0 ? '用当前音色重新生成全片旁白' : '一键生成全片 AI 旁白'}</span>
+                            <span>
+                              {voReadyCount > 0 ? '用当前音色重新生成全片旁白' : '一键生成全片 AI 旁白'}
+                            </span>
                           </>
                         )}
                       </button>
@@ -443,19 +380,82 @@ export function StudioDrawer({
 
             <div className="h-px bg-white/[0.08]" />
 
-            {/* Sound & Tempo Controls */}
+            {/* Sound Section: Volume, BPM, 4 Presets, AI Original Score & Custom BGM */}
             <div className="space-y-3">
               <div className="flex items-center justify-between">
-                <span className="text-xs font-semibold text-slate-200">AI 原创乐谱与配乐</span>
-                <span className="text-xs font-mono-tabular text-slate-400">
+                <span className="text-xs font-semibold text-slate-200">背景配乐与节奏</span>
+                <span className="text-[11px] font-mono-tabular text-amber-300">
                   {project.bpm} BPM
                 </span>
               </div>
 
+              {/* Master Volume & BPM */}
+              <div className="rounded-xl bg-[#0A0D14] border border-white/[0.08] p-3 space-y-2.5">
+                <div className="space-y-1">
+                  <div className="flex items-center justify-between text-[11px]">
+                    <span className="text-slate-400">配乐音量</span>
+                    <span className="font-mono-tabular text-slate-200">
+                      {isMuted ? '静音' : `${Math.round(audioVolume * 100)}%`}
+                    </span>
+                  </div>
+                  <input
+                    type="range"
+                    min={0}
+                    max={1}
+                    step={0.02}
+                    value={isMuted ? 0 : audioVolume}
+                    onChange={(e) => onChangeAudioVolume(Number(e.target.value))}
+                    className="w-full accent-amber-500 cursor-pointer h-1.5"
+                  />
+                </div>
+
+                {!project.bgmAnalysis && (
+                  <div className="space-y-1">
+                    <div className="flex items-center justify-between text-[11px]">
+                      <span className="text-slate-400">节拍速度 (BPM)</span>
+                      <span className="font-mono-tabular text-slate-200">{project.bpm} BPM</span>
+                    </div>
+                    <input
+                      type="range"
+                      min={72}
+                      max={144}
+                      step={2}
+                      value={project.bpm}
+                      onChange={(e) => onChangeBpm(Number(e.target.value))}
+                      className="w-full accent-amber-500 cursor-pointer h-1.5"
+                    />
+                  </div>
+                )}
+              </div>
+
+              <input
+                ref={bgmInputRef}
+                type="file"
+                accept="audio/*"
+                className="hidden"
+                onChange={(e) => {
+                  const file = e.target.files?.[0];
+                  if (file) onUploadBgm(file);
+                  e.target.value = '';
+                }}
+              />
+
               {project.bgmAnalysis ? (
-                <div className="rounded-lg bg-[#0A0D14] border border-amber-400/25 p-3 text-xs space-y-1">
-                  <div className="text-slate-200 font-medium truncate">
-                    自定义 BGM：{project.bgmAnalysis.name}
+                <div className="rounded-xl bg-[#0B101C] border border-amber-400/30 p-3 text-xs space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-1.5 min-w-0">
+                      <Music className="w-3.5 h-3.5 text-amber-400 shrink-0" aria-hidden="true" />
+                      <span className="text-slate-100 font-medium truncate">
+                        {project.bgmAnalysis.name}
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={onClearBgm}
+                      className="text-[11px] text-rose-300 hover:text-rose-200 shrink-0"
+                    >
+                      移除
+                    </button>
                   </div>
                   <div className="text-[11px] font-mono-tabular text-amber-300/90">
                     {project.bgmAnalysis.estimatedBpm} BPM
@@ -463,20 +463,26 @@ export function StudioDrawer({
                       ? ` · 高潮爆发点 ${project.bgmAnalysis.dropTimeSec.toFixed(1)}s`
                       : ''}
                   </div>
+                  <button
+                    type="button"
+                    onClick={() => bgmInputRef.current?.click()}
+                    className="w-full py-1.5 px-3 rounded-lg bg-white/[0.05] hover:bg-white/[0.10] border border-white/10 text-[11px] text-slate-300 transition-colors"
+                  >
+                    替换为其他 BGM 音频
+                  </button>
                 </div>
               ) : (
                 <div className="space-y-2.5">
-                  {/* Bespoke Per-Script AI Composed Score Card */}
-                  <div className="rounded-xl bg-[#0B101C] border border-amber-400/35 p-3 space-y-2.5">
+                  <div className="rounded-xl bg-[#0B101C] border border-amber-400/30 p-3 space-y-2.5">
                     <div className="flex items-start justify-between gap-2">
                       <div className="min-w-0 space-y-0.5">
                         <div className="text-[11px] font-medium text-amber-300">
-                          {project.customScore ? '当前使用 · AI 为本片原创乐谱' : '按当前脚本原创编曲'}
+                          {project.customScore ? 'AI 为本片原创多乐章乐谱' : 'AI 原创配乐'}
                         </div>
                         <div className="text-xs font-semibold text-slate-100 truncate">
                           {project.customScore
                             ? `《${project.customScore.title}》`
-                            : '尚未为当前工程生成独立乐谱'}
+                            : '尚未为当前脚本谱写专属乐谱'}
                         </div>
                       </div>
                       {project.customScore && (
@@ -545,177 +551,60 @@ export function StudioDrawer({
                     </button>
                   </div>
 
-                  {/* Optional Quick Preset Fallbacks (Collapsed by default) */}
+                  {/* 4 Cinema Style Presets */}
                   <div className="space-y-1.5">
-                    <button
-                      type="button"
-                      aria-expanded={showAudioPresets}
-                      onClick={() => setShowAudioPresets((v) => !v)}
-                      className="w-full flex items-center justify-between text-[11px] text-slate-500 hover:text-slate-300 transition-colors"
-                    >
-                      <span>备用配乐预设风格</span>
-                      {showAudioPresets ? (
-                        <ChevronDown className="w-3.5 h-3.5" aria-hidden="true" />
-                      ) : (
-                        <ChevronRight className="w-3.5 h-3.5" aria-hidden="true" />
-                      )}
-                    </button>
-                    {showAudioPresets && (
-                      <div className="space-y-1">
-                        {AUDIO_STYLE_LIST.map((preset) => {
-                          const active =
-                            !project.customScore &&
-                            (project.audioStyleId ?? 'monument-valley') === preset.id;
-                          const playing = auditioningAudioId === preset.id;
-                          return (
-                            <div
-                              key={preset.id}
-                              className={`flex items-center justify-between gap-2 px-3 py-2 rounded-lg border text-xs transition-colors ${
-                                active
-                                  ? 'bg-amber-500/10 border-amber-400/50 text-slate-100'
-                                  : 'bg-[#0A0D14] border-white/[0.08] text-slate-300'
+                    <div className="text-[11px] text-slate-400">内置电影配乐预设（点右侧试听）</div>
+                    <div className="grid grid-cols-1 gap-1.5">
+                      {AUDIO_STYLE_LIST.map((preset) => {
+                        const isActive =
+                          !project.customScore &&
+                          (project.audioStyleId ?? 'monument-valley') === preset.id;
+                        const isAud = auditioningStyleId === preset.id;
+                        return (
+                          <div
+                            key={preset.id}
+                            className={`flex items-center justify-between gap-2 rounded-lg border px-2.5 py-2 transition-colors ${
+                              isActive
+                                ? 'bg-amber-500/12 border-amber-400/50 text-amber-100'
+                                : 'bg-[#0A0D14] border-white/[0.08] text-slate-300 hover:border-white/20'
+                            }`}
+                          >
+                            <button
+                              type="button"
+                              onClick={() => onChangeAudioStyle(preset.id)}
+                              className="text-left min-w-0 flex-1 space-y-0.5"
+                            >
+                              <div className="text-xs font-medium truncate">{preset.name}</div>
+                              <div className="text-[10px] text-slate-500 truncate">
+                                {preset.subtitle}
+                              </div>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => onAuditionAudioStyle(preset.id)}
+                              aria-label={`试听${preset.name}`}
+                              className={`p-1.5 rounded-md shrink-0 transition-colors ${
+                                isAud
+                                  ? 'bg-amber-500 text-slate-950'
+                                  : 'bg-white/[0.06] hover:bg-white/[0.12] text-slate-300'
                               }`}
                             >
-                              <button
-                                type="button"
-                                onClick={() => onChangeAudioStyle(preset.id)}
-                                className="flex-1 text-left min-w-0"
-                              >
-                                <div className="font-medium truncate">{preset.name}</div>
-                                <div className="text-[11px] text-slate-500 truncate">
-                                  {preset.subtitle}
-                                </div>
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => onAuditionAudioStyle(preset.id)}
-                                aria-label={`试听 ${preset.name}`}
-                                className={`p-1.5 rounded-md shrink-0 transition-colors ${
-                                  playing
-                                    ? 'bg-amber-500 text-slate-950'
-                                    : 'bg-white/[0.06] hover:bg-white/[0.12] text-slate-300'
-                                }`}
-                              >
-                                <Volume2 className="w-3.5 h-3.5" aria-hidden="true" />
-                              </button>
-                            </div>
-                          );
-                        })}
-                      </div>
-                    )}
-                  </div>
-
-                  <div className="pt-1 space-y-1">
-                    <div className="flex items-center justify-between text-[11px] text-slate-400">
-                      <span>节拍速度 (BPM)</span>
-                      <span className="font-mono-tabular text-slate-200">{project.bpm}</span>
+                              <Volume2 className="w-3.5 h-3.5" aria-hidden="true" />
+                            </button>
+                          </div>
+                        );
+                      })}
                     </div>
-                    <input
-                      type="range"
-                      min={72}
-                      max={144}
-                      step={2}
-                      value={project.bpm}
-                      onChange={(e) => onChangeBpm(Number(e.target.value))}
-                      className="w-full accent-amber-500 cursor-pointer"
-                    />
                   </div>
-                </div>
-              )}
-            </div>
 
-            <div className="h-px bg-white/[0.08]" />
-
-            {/* Collapsed Advanced Code Inspection (SVG & Dynamic Canvas Layer) */}
-            <div className="space-y-2.5">
-              <button
-                type="button"
-                aria-expanded={showAdvanced}
-                onClick={() => setShowAdvanced((v) => !v)}
-                className="w-full flex items-center justify-between text-xs text-slate-400 hover:text-slate-200 transition-colors"
-              >
-                <span className="font-medium inline-flex items-center gap-2">
-                  <span>高级视觉代码检视</span>
-                  {(scene?.svgCode?.trim() || scene?.drawCode?.trim()) && (
-                    <span className="text-[10px] font-mono-tabular text-emerald-400">
-                      ✓ {scene?.svgCode?.trim() ? '分层SVG' : ''}
-                      {scene?.svgCode?.trim() && scene?.drawCode?.trim() ? ' + ' : ''}
-                      {scene?.drawCode?.trim() ? '动态层' : ''}
-                    </span>
-                  )}
-                </span>
-                {showAdvanced ? (
-                  <ChevronDown className="w-4 h-4" aria-hidden="true" />
-                ) : (
-                  <ChevronRight className="w-4 h-4" aria-hidden="true" />
-                )}
-              </button>
-
-              {showAdvanced && (
-                <div className="space-y-3 pt-1">
-                  {scene && (
-                    <>
-                      <div className="space-y-1.5">
-                        <label
-                          htmlFor="drawer-footnote"
-                          className="block text-[11px] text-slate-400"
-                        >
-                          事实出处脚注
-                        </label>
-                        <input
-                          id="drawer-footnote"
-                          type="text"
-                          value={scene.footnote ?? ''}
-                          onChange={(e) => onUpdateScene(scene.id, { footnote: e.target.value })}
-                          className="w-full rounded-lg bg-[#0A0D14] border border-white/10 px-3 py-1.5 text-xs text-slate-200 focus:outline-none focus:border-amber-400/70"
-                        />
-                      </div>
-
-                      <div className="space-y-1.5">
-                        <label
-                          htmlFor="drawer-svgcode"
-                          className="block text-[11px] text-slate-400"
-                        >
-                          开放世界分层 SVG 原画代码 (svgCode)
-                        </label>
-                        <textarea
-                          id="drawer-svgcode"
-                          rows={6}
-                          spellCheck={false}
-                          value={scene.svgCode ?? ''}
-                          onChange={(e) =>
-                            onUpdateScene(scene.id, {
-                              svgCode: e.target.value,
-                            })
-                          }
-                          placeholder="<svg xmlns=&quot;http://www.w3.org/2000/svg&quot; viewBox=&quot;0 0 800 640&quot;>...</svg>"
-                          className="w-full rounded-lg bg-[#07090E] border border-white/10 p-2.5 text-[11px] font-mono text-sky-200/90 leading-relaxed focus:outline-none focus:border-amber-400/70"
-                        />
-                      </div>
-
-                      <div className="space-y-1.5">
-                        <label
-                          htmlFor="drawer-drawcode"
-                          className="block text-[11px] text-slate-400"
-                        >
-                          动态叠层 Canvas 代码 (drawCode)
-                        </label>
-                        <textarea
-                          id="drawer-drawcode"
-                          rows={7}
-                          spellCheck={false}
-                          value={scene.drawCode ?? ''}
-                          onChange={(e) =>
-                            onUpdateScene(scene.id, {
-                              visualType: 'procedural',
-                              drawCode: e.target.value,
-                            })
-                          }
-                          className="w-full rounded-lg bg-[#07090E] border border-white/10 p-2.5 text-[11px] font-mono text-slate-300 leading-relaxed focus:outline-none focus:border-amber-400/70"
-                        />
-                      </div>
-                    </>
-                  )}
+                  <button
+                    type="button"
+                    onClick={() => bgmInputRef.current?.click()}
+                    className="w-full py-2 px-3 rounded-lg bg-[#0A0D14] hover:bg-white/[0.05] border border-dashed border-white/15 text-xs text-slate-300 inline-flex items-center justify-center gap-1.5 transition-colors"
+                  >
+                    <Music className="w-3.5 h-3.5 text-slate-400" aria-hidden="true" />
+                    <span>替换为自己的 BGM 音频</span>
+                  </button>
                 </div>
               )}
             </div>

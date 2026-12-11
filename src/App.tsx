@@ -8,7 +8,6 @@ import { SceneTimeline } from './components/SceneTimeline';
 import { StudioDrawer } from './components/StudioDrawer';
 import { ExportModal } from './components/ExportModal';
 import { VibeAudioEngine } from './engine/audio';
-import { AUDIO_STYLE_PRESETS } from './engine/audioStyles';
 import {
   clampTargetDurationSec,
   getDurationToleranceSec,
@@ -54,10 +53,11 @@ import type {
   VibeScene,
   VisionAuditReport,
   VisualBuildAuditSummary,
+  VoiceoverScriptDraft,
   VoiceoverVoiceId,
 } from './types/vibe';
 
-const DRAFT_STORAGE_KEY = 'vibeframe_studio_draft_v5';
+const DRAFT_STORAGE_KEY = 'vibeframe_studio_draft_v6';
 
 function loadSavedDraft(): VibeProject | null {
   try {
@@ -180,13 +180,12 @@ export default function App() {
   // 3-Step Progressive Stage
   const [stage, setStage] = useState<StudioStage>(autostartStudio ? 'studio' : 'idea');
 
-  // Step 1 Brief State
+  // Step 1 Brief State (aspect ratio deferred exclusively to Export)
   const [ideaTopic, setIdeaTopic] = useState<string>('');
   const [targetDurationSec, setTargetDurationSec] = useState<number>(60);
-  const [briefAspectRatio, setBriefAspectRatio] = useState<AspectRatio>('9:16');
   const [bgmAnalysis, setBgmAnalysis] = useState<BgmAnalysis | null>(null);
 
-  // Step 2 Research & Direction Plan State
+  // Step 2 Research, Direction Plan & Optional V4 Script Draft State
   const [researchBrief, setResearchBrief] = useState<ResearchBrief | null>(null);
   const [directions, setDirections] = useState<CreativeDirection[]>([]);
   const [selectedDirectionId, setSelectedDirectionId] = useState<string | null>(null);
@@ -194,6 +193,8 @@ export default function App() {
   const [pipelineSignals, setPipelineSignals] = useState<PipelineSignalEvent[]>([]);
   const [isPlanning, setIsPlanning] = useState(false);
   const [isBuilding, setIsBuilding] = useState(false);
+  const [scriptDraft, setScriptDraft] = useState<VoiceoverScriptDraft | null>(null);
+  const [isGeneratingScript, setIsGeneratingScript] = useState(false);
   const [planError, setPlanError] = useState<string | null>(null);
 
   // Step 3 Studio Project & Playback State
@@ -213,11 +214,11 @@ export default function App() {
   const [selectedSceneId, setSelectedSceneId] = useState<string>(
     () => initialProject.scenes[0]?.id ?? ''
   );
-  const [targetSelectedScene, setTargetSelectedScene] = useState<boolean>(true);
   const [currentTime, setCurrentTime] = useState<number>(autostartStudio ? 1.8 : 0);
   const [isPlaying, setIsPlaying] = useState<boolean>(false);
   const [showSafeZones, setShowSafeZones] = useState<boolean>(false);
   const [isMuted, setIsMuted] = useState<boolean>(false);
+  const [audioVolume, setAudioVolume] = useState<number>(0.74);
   const [drawerOpen, setDrawerOpen] = useState<boolean>(false);
   const [drawerTab, setDrawerTab] = useState<'edit' | 'publish'>('edit');
   const [exportOpen, setExportOpen] = useState<boolean>(false);
@@ -232,7 +233,7 @@ export default function App() {
       id: 'welcome-studio',
       role: 'assistant',
       content:
-        '工程已就绪。点击下方时间轴选中任意分镜，即可在左下角直接指挥我局部修改；或者点击快捷建议推进下一步。',
+        '工程已就绪。点击下方时间轴选中任意分镜，即可在左下角直接指挥我实时重绘或调整台词（支持一键撤回）。',
       timestamp: Date.now(),
       nextActions: DEFAULT_STUDIO_NEXT_ACTIONS,
     },
@@ -241,7 +242,7 @@ export default function App() {
   const [studioBusyLabel, setStudioBusyLabel] = useState('');
   const [publishPack, setPublishPack] = useState<PublishPackage | null>(null);
   const [isGeneratingPublish, setIsGeneratingPublish] = useState(false);
-  const [auditioningAudioId, setAuditioningAudioId] = useState<AudioStyleId | null>(null);
+  const [auditioningStyleId, setAuditioningStyleId] = useState<AudioStyleId | null>(null);
   const [isAuditioningCustomScore, setIsAuditioningCustomScore] = useState(false);
   const [isComposingScore, setIsComposingScore] = useState(false);
   const [isRunningVisionAudit, setIsRunningVisionAudit] = useState(false);
@@ -365,12 +366,13 @@ export default function App() {
   }, []);
 
   const handleTogglePlay = useCallback(() => {
-    if (auditioningAudioId) {
+    if (isAuditioningCustomScore || auditioningStyleId !== null) {
       audioEngineRef.current?.stopAudition();
-      setAuditioningAudioId(null);
+      setIsAuditioningCustomScore(false);
+      setAuditioningStyleId(null);
     }
     setIsPlaying((prev) => !prev);
-  }, [auditioningAudioId]);
+  }, [isAuditioningCustomScore, auditioningStyleId]);
 
   const handleSeek = useCallback(
     (sec: number) => {
@@ -387,7 +389,6 @@ export default function App() {
 
   const handleSelectScene = useCallback((sceneId: string) => {
     setSelectedSceneId(sceneId);
-    setTargetSelectedScene(true);
     const scene = projectRef.current.scenes.find((s) => s.id === sceneId);
     const startSec = getSceneStartTime(projectRef.current.scenes, sceneId);
     const seekSec = startSec + Math.min(1.6, (scene?.durationSec ?? 5) * 0.35);
@@ -493,7 +494,7 @@ export default function App() {
     showToast('已恢复系统自适应配乐', 'info');
   }, [showToast]);
 
-  // --- STAGE 1 -> STAGE 2: Research + Director SSE Pipeline ---
+  // --- STAGE 1 -> STAGE 2: Research + Director Pipeline ---
   const runPlanPipeline = useCallback(
     async (refinementFeedback = '') => {
       const cleanTopic = ideaTopic.trim() || researchBrief?.topic || project.topic;
@@ -502,6 +503,7 @@ export default function App() {
       stopPlayback();
       setStage('plan');
       setPlanError(null);
+      setScriptDraft(null);
       setIsPlanning(true);
       setPipelineSignals([]);
 
@@ -515,7 +517,7 @@ export default function App() {
           {
             topic: cleanTopic,
             targetDurationSec,
-            aspectRatio: briefAspectRatio,
+            aspectRatio: '16:9',
             bgmAnalysis,
             refinementFeedback,
             previousResearch: refinementFeedback ? researchBrief : null,
@@ -535,8 +537,42 @@ export default function App() {
         setIsPlanning(false);
       }
     },
-    [ideaTopic, targetDurationSec, briefAspectRatio, bgmAnalysis, researchBrief, project.topic, stopPlayback, showToast]
+    [ideaTopic, targetDurationSec, bgmAnalysis, researchBrief, project.topic, stopPlayback, showToast]
   );
+
+  // --- V4 Optional Stage 2.5 On-Demand Script Review ("先审口播稿再生成画面") ---
+  const handleGenerateScriptDraft = useCallback(async () => {
+    const chosen =
+      directions.find((d) => d.id === selectedDirectionId) ?? directions[0] ?? null;
+    if (!chosen || isGeneratingScript) return;
+
+    setPlanError(null);
+    setIsGeneratingScript(true);
+    try {
+      const resp = await fetch('/api/ai/generate-script', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          topic: researchBrief?.topic || ideaTopic.trim(),
+          researchBrief,
+          selectedDirection: chosen,
+          targetDurationSec,
+        }),
+      });
+      const data = (await resp.json()) as { draft?: VoiceoverScriptDraft; error?: string };
+      if (!resp.ok || !data.draft) {
+        throw new Error(data.error || '生成口播稿失败，请重试或直接制作视频');
+      }
+      setScriptDraft(data.draft);
+      showToast(`V4 口播稿已生成（${data.draft.beats.length} 句 · ${data.draft.quality.totalChars} 字）`, 'success');
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : '生成口播稿失败，请稍后重试';
+      setPlanError(msg);
+      showToast(msg, 'error');
+    } finally {
+      setIsGeneratingScript(false);
+    }
+  }, [directions, selectedDirectionId, isGeneratingScript, researchBrief, ideaTopic, targetDurationSec, showToast]);
 
   // --- UPGRADE #1: Real Multimodal Vision-in-the-Loop Screenshot Audit & Auto-Rewrite ---
   const runVisionAuditForProject = useCallback(
@@ -649,119 +685,132 @@ export default function App() {
     [isRunningVisionAudit, showToast, triggerCanvasPulse]
   );
 
-  // --- STAGE 2 -> STAGE 3: Production Build SSE Pipeline ---
-  const handleConfirmBuild = useCallback(async () => {
-    const chosen =
-      directions.find((d) => d.id === selectedDirectionId) ?? directions[0] ?? null;
-    if (!chosen) return;
+  // --- STAGE 2 -> STAGE 3: Production Build Pipeline (with optional V4 lockedScriptDraft) ---
+  const handleConfirmBuild = useCallback(
+    async (lockedScriptOverride?: VoiceoverScriptDraft | null) => {
+      const chosen =
+        directions.find((d) => d.id === selectedDirectionId) ?? directions[0] ?? null;
+      if (!chosen) return;
 
-    stopPlayback();
-    setPlanError(null);
-    setIsBuilding(true);
-    setPipelineSignals([]);
+      const lockedDraft =
+        lockedScriptOverride !== undefined ? lockedScriptOverride : scriptDraft;
 
-    try {
-      const result = await runAsyncCreativeJob<{
-        title: string;
-        bpm: number;
-        factsSummary: string[];
-        scenes: VibeScene[];
-        customScore?: CustomMusicScore;
-        buildAudit?: VisualBuildAuditSummary;
-        nextActions: NextActionChip[];
-      }>(
-        '/api/creative/jobs/build',
-        {
+      stopPlayback();
+      setPlanError(null);
+      setIsBuilding(true);
+      setPipelineSignals([]);
+
+      try {
+        const result = await runAsyncCreativeJob<{
+          title: string;
+          bpm: number;
+          factsSummary: string[];
+          scenes: VibeScene[];
+          customScore?: CustomMusicScore;
+          scriptDraft?: VoiceoverScriptDraft;
+          buildAudit?: VisualBuildAuditSummary;
+          nextActions: NextActionChip[];
+        }>(
+          '/api/creative/jobs/build',
+          {
+            topic: researchBrief?.topic || ideaTopic.trim(),
+            researchBrief,
+            selectedDirection: chosen,
+            aspectRatio: '16:9',
+            targetDurationSec,
+            bgmAnalysis,
+            lockedScriptDraft: lockedDraft,
+          },
+          (signals) => setPipelineSignals(signals)
+        );
+
+        const rawProject: VibeProject = {
+          id: `proj-${Date.now()}`,
+          title: result.title || researchBrief?.topic || ideaTopic.trim(),
           topic: researchBrief?.topic || ideaTopic.trim(),
-          researchBrief,
-          selectedDirection: chosen,
-          aspectRatio: briefAspectRatio,
+          aspectRatio: '16:9',
+          themeId: chosen.themeId,
+          visualWorld: chosen.visualWorld,
+          visualMotif: chosen.visualMotif,
+          audioStyleId: chosen.recommendedAudioStyleId,
+          customScore: result.customScore,
+          scriptDraft: result.scriptDraft ?? lockedDraft ?? undefined,
+          buildAudit: result.buildAudit,
+          bpm: result.customScore?.bpm || result.bpm || chosen.recommendedBpm,
           targetDurationSec,
-          bgmAnalysis,
-        },
-        (signals) => setPipelineSignals(signals)
-      );
+          etherealVocal: true,
+          customBeatTimesSec: bgmAnalysis?.beatTimesSec,
+          bgmAnalysis: bgmAnalysis ?? undefined,
+          researchBrief: researchBrief ?? undefined,
+          selectedDirection: chosen,
+          factsSummary: result.factsSummary ?? [],
+          scenes: result.scenes.length > 0 ? result.scenes : [chosen.sampleScene],
+          updatedAt: Date.now(),
+        };
+        const { project: newProject } = healProjectVisuals(rawProject);
 
-      const rawProject: VibeProject = {
-        id: `proj-${Date.now()}`,
-        title: result.title || researchBrief?.topic || ideaTopic.trim(),
-        topic: researchBrief?.topic || ideaTopic.trim(),
-        aspectRatio: briefAspectRatio,
-        themeId: chosen.themeId,
-        visualWorld: chosen.visualWorld,
-        visualMotif: chosen.visualMotif,
-        audioStyleId: chosen.recommendedAudioStyleId,
-        customScore: result.customScore,
-        buildAudit: result.buildAudit,
-        bpm: result.customScore?.bpm || result.bpm || chosen.recommendedBpm,
-        targetDurationSec,
-        etherealVocal: true,
-        customBeatTimesSec: bgmAnalysis?.beatTimesSec,
-        bgmAnalysis: bgmAnalysis ?? undefined,
-        researchBrief: researchBrief ?? undefined,
-        selectedDirection: chosen,
-        factsSummary: result.factsSummary ?? [],
-        scenes: result.scenes.length > 0 ? result.scenes : [chosen.sampleScene],
-        updatedAt: Date.now(),
-      };
-      const { project: newProject } = healProjectVisuals(rawProject);
+        setProject(newProject);
+        setHasProjectReady(true);
+        setSelectedSceneId(newProject.scenes[0]?.id ?? '');
+        setCurrentTime(Math.min(1.8, (newProject.scenes[0]?.durationSec ?? 5) * 0.35));
+        setPublishPack(null);
+        setDrawerOpen(false);
+        setStage('studio');
+        const unverifiedCount = result.buildAudit?.unverifiedSceneIndices?.length ?? 0;
+        const auditLine = result.buildAudit
+          ? result.buildAudit.three3dCount || result.buildAudit.remotion2dCount
+            ? `\n• Remotion × Three.js 引擎：${result.buildAudit.three3dCount ?? 0} 镜 Three.js 3D 空间 · ${result.buildAudit.remotion2dCount ?? 0} 镜 Remotion 2D 过程动画通过编译质检${
+                unverifiedCount > 0 ? `（${unverifiedCount} 镜已标黄待复核）` : ''
+              }`
+            : `\n• 零遮挡画稿：${result.buildAudit.svgVerifiedCount ?? 0}/${result.buildAudit.totalScenes} 镜具象 SVG · ${result.buildAudit.codeVerifiedCount}/${result.buildAudit.totalScenes} 镜外围卡点动效通过质检${
+                unverifiedCount > 0 ? `（${unverifiedCount} 镜已标黄待复核）` : ''
+              }`
+          : '';
+        const scoreLine = result.customScore
+          ? `\n• AI 原创配乐：《${result.customScore.title}》（${result.customScore.keyName} · ${result.customScore.bpm} BPM）`
+          : bgmAnalysis
+            ? `\n• 以乐定镜：已同步你的自定义 BGM（${bgmAnalysis.estimatedBpm} BPM）`
+            : '';
+        setMessages([
+          {
+            id: `built-${Date.now()}`,
+            role: 'assistant',
+            content: `已制作完成 ${newProject.scenes.length} 镜工程（约 ${getTotalDuration(newProject.scenes).toFixed(1)} 秒）。${auditLine}${scoreLine}\n\n正在自动启动「真·看图审片」对真实渲染成片截图进行多模态质检精修...`,
+            timestamp: Date.now(),
+            nextActions:
+              result.nextActions && result.nextActions.length > 0
+                ? result.nextActions
+                : DEFAULT_STUDIO_NEXT_ACTIONS,
+          },
+        ]);
+        triggerCanvasPulse();
+        showToast('完整分镜画稿、音画卡点与防遮挡质检已完成', 'success');
 
-      setProject(newProject);
-      setHasProjectReady(true);
-      setSelectedSceneId(newProject.scenes[0]?.id ?? '');
-      setCurrentTime(Math.min(1.8, (newProject.scenes[0]?.durationSec ?? 5) * 0.35));
-      setPublishPack(null);
-      setDrawerOpen(false);
-      setStage('studio');
-      const auditLine = result.buildAudit
-        ? `\n• 开放世界画稿：${result.buildAudit.svgVerifiedCount ?? 0}/${result.buildAudit.totalScenes} 镜分层 SVG · ${result.buildAudit.codeVerifiedCount}/${result.buildAudit.totalScenes} 镜动态叠层通过沙箱质检${
-            result.buildAudit.criticRewrittenCount > 0
-              ? `（语义打回重绘 ${result.buildAudit.criticRewrittenCount} 镜）`
-              : ''
-          }`
-        : '';
-      const scoreLine = result.customScore
-        ? `\n• AI 原创配乐：《${result.customScore.title}》（${result.customScore.keyName} · ${result.customScore.bpm} BPM）`
-        : '';
-      setMessages([
-        {
-          id: `built-${Date.now()}`,
-          role: 'assistant',
-          content: `已围绕「${chosen.visualMetaphor}」制作完成 ${newProject.scenes.length} 镜工程（约 ${getTotalDuration(newProject.scenes).toFixed(1)} 秒）。${auditLine}${scoreLine}\n\n正在自动启动「真·看图审片」对真实渲染成片截图进行多模态质检精修...`,
-          timestamp: Date.now(),
-          nextActions:
-            result.nextActions && result.nextActions.length > 0
-              ? result.nextActions
-              : DEFAULT_STUDIO_NEXT_ACTIONS,
-        },
-      ]);
-      triggerCanvasPulse();
-      showToast('完整分镜画稿、原创配乐与沙箱质检已完成', 'success');
-
-      // Auto-trigger 1 non-blocking real Vision-in-the-Loop screenshot audit pass right after landing in Studio
-      window.setTimeout(() => {
-        void runVisionAuditForProject(newProject, true);
-      }, 1200);
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : '制作视频工程失败，请稍后重试';
-      setPlanError(msg);
-      showToast(msg, 'error');
-    } finally {
-      setIsBuilding(false);
-    }
-  }, [
-    directions,
-    selectedDirectionId,
-    researchBrief,
-    ideaTopic,
-    briefAspectRatio,
-    targetDurationSec,
-    bgmAnalysis,
-    stopPlayback,
-    triggerCanvasPulse,
-    showToast,
-    runVisionAuditForProject,
-  ]);
+        window.setTimeout(() => {
+          void runVisionAuditForProject(newProject, true);
+        }, 1200);
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : '制作视频工程失败，请稍后重试';
+        setPlanError(msg);
+        showToast(msg, 'error');
+      } finally {
+        setIsBuilding(false);
+      }
+    },
+    [
+      directions,
+      selectedDirectionId,
+      scriptDraft,
+      researchBrief,
+      ideaTopic,
+      targetDurationSec,
+      bgmAnalysis,
+      stopPlayback,
+      triggerCanvasPulse,
+      showToast,
+      runVisionAuditForProject,
+    ]
+  );
 
   // --- UPGRADE #4A: Real AI Documentary TTS Voiceover Synthesis ---
   const handleGenerateVoiceover = useCallback(
@@ -880,102 +929,70 @@ export default function App() {
     [showToast, triggerCanvasPulse]
   );
 
-  // --- STAGE 3: Unified AI Command (Scene Patch or Global Chat) ---
+  // --- STAGE 3: Focused Real-Time Single-Scene AI Edit & Redraw ---
   const handleSendStudioCommand = useCallback(
-    async (text: string, targetScene: boolean) => {
+    async (text: string) => {
+      if (!selectedScene) return;
       const userMsg: ChatMessage = {
         id: `u-${Date.now()}`,
         role: 'user',
         content: text,
         timestamp: Date.now(),
-        scopeLabel:
-          targetScene && selectedScene
-            ? `针对第 ${Math.max(1, selectedSceneIndex + 1)} 镜`
-            : '针对全片',
+        scopeLabel: `针对第 ${Math.max(1, selectedSceneIndex + 1)} 镜`,
       };
       setMessages((prev) => [...prev, userMsg]);
       setIsStudioBusy(true);
 
       try {
-        if (targetScene && selectedScene) {
-          setStudioBusyLabel(`正在精修第 ${selectedSceneIndex + 1} 镜...`);
-          const previousSnapshot: VibeScene = JSON.parse(JSON.stringify(selectedScene));
-          const resp = await fetch('/api/ai/patch-scene', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              topic: project.topic,
-              themeId: project.themeId,
-              visualMetaphor: project.selectedDirection?.visualMetaphor ?? '',
-              scene: selectedScene,
-              feedback: text,
-            }),
-          });
-          const data = await resp.json();
-          if (!resp.ok) throw new Error(data.error || '单镜修改失败');
+        setStudioBusyLabel(`正在实时重绘第 ${selectedSceneIndex + 1} 镜...`);
+        const previousSnapshot: VibeScene = JSON.parse(JSON.stringify(selectedScene));
+        const resp = await fetch('/api/ai/patch-scene', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            topic: project.topic,
+            themeId: project.themeId,
+            visualMetaphor: project.selectedDirection?.visualMetaphor ?? '',
+            scene: selectedScene,
+            feedback: text,
+          }),
+        });
+        const data = await resp.json();
+        if (!resp.ok) throw new Error(data.error || '单镜修改失败');
 
-          const updatedScene: VibeScene = {
-            ...selectedScene,
-            ...data.updatedScene,
-            id: selectedScene.id,
-          };
+        const updatedScene: VibeScene = {
+          ...selectedScene,
+          ...data.updatedScene,
+          id: selectedScene.id,
+          needsVisualReview: false,
+        };
 
-          setProject((prev) => ({
-            ...prev,
-            scenes: prev.scenes.map((s) => (s.id === selectedScene.id ? updatedScene : s)),
-            updatedAt: Date.now(),
-          }));
+        setProject((prev) => ({
+          ...prev,
+          scenes: prev.scenes.map((s) => (s.id === selectedScene.id ? updatedScene : s)),
+          updatedAt: Date.now(),
+        }));
 
-          // Seek directly to the updated scene and trigger visual confirmation pulse
-          const sceneStart = getSceneStartTime(projectRef.current.scenes, selectedScene.id);
-          setCurrentTime(sceneStart + Math.min(1.2, updatedScene.durationSec * 0.35));
-          triggerCanvasPulse();
+        const sceneStart = getSceneStartTime(projectRef.current.scenes, selectedScene.id);
+        setCurrentTime(sceneStart + Math.min(1.2, updatedScene.durationSec * 0.35));
+        triggerCanvasPulse();
 
-          setMessages((prev) => [
-            ...prev,
-            {
-              id: `a-${Date.now()}`,
-              role: 'assistant',
-              content: data.assistantNote || `已更新第 ${selectedSceneIndex + 1} 镜。`,
-              timestamp: Date.now(),
-              nextActions: data.nextActions ?? DEFAULT_STUDIO_NEXT_ACTIONS,
-              undoSnapshot: {
-                sceneId: selectedScene.id,
-                sceneIndex: selectedSceneIndex,
-                previousScene: previousSnapshot,
-              },
+        setMessages((prev) => [
+          ...prev,
+          {
+            id: `a-${Date.now()}`,
+            role: 'assistant',
+            content: data.assistantNote || `已更新第 ${selectedSceneIndex + 1} 镜。`,
+            timestamp: Date.now(),
+            nextActions: data.nextActions ?? DEFAULT_STUDIO_NEXT_ACTIONS,
+            undoSnapshot: {
+              sceneId: selectedScene.id,
+              sceneIndex: selectedSceneIndex,
+              previousScene: previousSnapshot,
             },
-          ]);
-          showToast(`第 ${selectedSceneIndex + 1} 镜已更新`, 'success');
-        } else {
-          setStudioBusyLabel('AI 导演正在思考建议...');
-          const summary = project.scenes
-            .map((s, i) => `${i + 1}. [${s.durationSec}s] ${s.headline} — ${s.subline}`)
-            .join('\n');
-          const resp = await fetch('/api/ai/chat', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              message: text,
-              currentTopic: project.topic,
-              projectSummary: summary,
-              history: messages.slice(-6).map((m) => ({ role: m.role, content: m.content })),
-            }),
-          });
-          const data = await resp.json();
-          if (!resp.ok) throw new Error(data.error || 'AI 回复失败');
-
-          setMessages((prev) => [
-            ...prev,
-            {
-              id: `a-${Date.now()}`,
-              role: 'assistant',
-              content: data.reply || '已收到你的想法。',
-              timestamp: Date.now(),
-              nextActions: data.nextActions ?? DEFAULT_STUDIO_NEXT_ACTIONS,
-            },
-          ]);
-        }
+          },
+        ]);
+        showToast(`第 ${selectedSceneIndex + 1} 镜已更新`, 'success');
       } catch (err) {
         const msg = err instanceof Error ? err.message : '执行失败，请重试';
         setMessages((prev) => [
@@ -993,7 +1010,7 @@ export default function App() {
         setStudioBusyLabel('');
       }
     },
-    [project, selectedScene, selectedSceneIndex, messages, triggerCanvasPulse, showToast]
+    [project, selectedScene, selectedSceneIndex, triggerCanvasPulse, showToast]
   );
 
   // Publish Package Generation
@@ -1032,10 +1049,9 @@ export default function App() {
         }
         return;
       }
-      const shouldTargetScene = chip.intent === 'edit_scene' && Boolean(selectedScene);
-      void handleSendStudioCommand(chip.prompt, shouldTargetScene);
+      void handleSendStudioCommand(chip.prompt);
     },
-    [selectedScene, publishPack, isGeneratingPublish, handleGeneratePublish, handleSendStudioCommand]
+    [publishPack, isGeneratingPublish, handleGeneratePublish, handleSendStudioCommand]
   );
 
   const handleRevertPatchById = useCallback(
@@ -1069,30 +1085,6 @@ export default function App() {
       updatedAt: Date.now(),
     }));
   }, []);
-
-  const handleAddScene = useCallback(() => {
-    const newId = `scene-${Date.now()}`;
-    const newScene: VibeScene = {
-      id: newId,
-      role: 'core',
-      durationSec: 6,
-      eraLabel: `SHOT ${String(project.scenes.length + 1).padStart(2, '0')}`,
-      headline: '新的视觉转折镜头',
-      subline: '在左侧告诉 AI 你想在这个镜头表现什么概念',
-      visualType: 'procedural',
-      drawCode: '',
-      beatIntensity: 0.78,
-      visualProps: {},
-    };
-    setProject((prev) => ({
-      ...prev,
-      scenes: [...prev.scenes, newScene],
-      updatedAt: Date.now(),
-    }));
-    setSelectedSceneId(newId);
-    setTargetSelectedScene(true);
-    showToast('已新增 1 个空白分镜', 'info');
-  }, [project.scenes.length, showToast]);
 
   const handleDuplicateScene = useCallback(
     (sceneId: string) => {
@@ -1149,47 +1141,87 @@ export default function App() {
     showToast(`已按 ${project.bpm} BPM 自动对齐所有镜头切点`, 'success');
   }, [project.scenes, project.bpm, project.targetDurationSec, targetDurationSec, showToast]);
 
-  const handleChangeAudioStyle = useCallback((audioStyleId: AudioStyleId) => {
-    const preset = AUDIO_STYLE_PRESETS[audioStyleId];
+  const handleChangeAspectRatio = useCallback(
+    (ratio: AspectRatio) => {
+      setProject((prev) => ({
+        ...prev,
+        aspectRatio: ratio,
+        updatedAt: Date.now(),
+      }));
+      triggerCanvasPulse();
+    },
+    [triggerCanvasPulse]
+  );
+
+  const handleChangeAudioVolume = useCallback((volume: number) => {
+    const clamped = Math.max(0, Math.min(1, volume));
+    setAudioVolume(clamped);
+    if (clamped > 0) {
+      setIsMuted(false);
+      audioEngineRef.current?.setMuted(false);
+    } else {
+      setIsMuted(true);
+      audioEngineRef.current?.setMuted(true);
+    }
+    audioEngineRef.current?.setVolume(clamped);
+  }, []);
+
+  const handleChangeBpm = useCallback((bpm: number) => {
+    const clamped = Math.max(72, Math.min(144, Math.round(bpm)));
     setProject((prev) => ({
       ...prev,
-      audioStyleId,
-      customScore: undefined,
-      bpm: preset?.recommendedBpm ?? prev.bpm,
+      bpm: clamped,
+      customScore: prev.customScore ? { ...prev.customScore, bpm: clamped } : undefined,
       updatedAt: Date.now(),
     }));
   }, []);
 
-  const handleAuditionAudioStyle = useCallback(
-    (audioStyleId: AudioStyleId) => {
-      if (!audioEngineRef.current) return;
+  const handleChangeAudioStyle = useCallback(
+    (styleId: AudioStyleId) => {
+      audioEngineRef.current?.stopAudition();
       setIsAuditioningCustomScore(false);
-      if (auditioningAudioId === audioStyleId) {
+      setAuditioningStyleId(null);
+      setProject((prev) => ({
+        ...prev,
+        audioStyleId: styleId,
+        customScore: undefined,
+        updatedAt: Date.now(),
+      }));
+      showToast('已切换背景配乐风格', 'info');
+    },
+    [showToast]
+  );
+
+  const handleAuditionAudioStyle = useCallback(
+    (styleId: AudioStyleId) => {
+      if (!audioEngineRef.current) return;
+      if (auditioningStyleId === styleId) {
         audioEngineRef.current.stopAudition();
-        setAuditioningAudioId(null);
+        setAuditioningStyleId(null);
         return;
       }
       stopPlayback();
-      setAuditioningAudioId(audioStyleId);
+      setIsAuditioningCustomScore(false);
+      setAuditioningStyleId(styleId);
       audioEngineRef.current.auditionStyle(
-        audioStyleId,
-        AUDIO_STYLE_PRESETS[audioStyleId]?.recommendedBpm,
-        () => setAuditioningAudioId(null),
+        styleId,
+        project.bpm,
+        () => setAuditioningStyleId(null),
         { etherealVocal: project.etherealVocal !== false }
       );
     },
-    [auditioningAudioId, stopPlayback, project.etherealVocal]
+    [auditioningStyleId, project.bpm, project.etherealVocal, stopPlayback]
   );
 
   const handleAuditionCustomScore = useCallback(() => {
     if (!audioEngineRef.current || !project.customScore) return;
-    setAuditioningAudioId(null);
     if (isAuditioningCustomScore) {
       audioEngineRef.current.stopAudition();
       setIsAuditioningCustomScore(false);
       return;
     }
     stopPlayback();
+    setAuditioningStyleId(null);
     setIsAuditioningCustomScore(true);
     audioEngineRef.current.auditionCustomScore(
       project.customScore,
@@ -1261,14 +1293,12 @@ export default function App() {
         <IdeaBriefView
           topic={ideaTopic}
           targetDurationSec={targetDurationSec}
-          aspectRatio={briefAspectRatio}
           bgmAnalysis={bgmAnalysis}
           isBusy={isPlanning}
           hasSavedDraft={Boolean(savedDraft)}
           savedDraftTitle={savedDraft?.title}
           onChangeTopic={setIdeaTopic}
           onChangeDuration={setTargetDurationSec}
-          onChangeAspectRatio={setBriefAspectRatio}
           onUploadBgm={(file) => void handleUploadBgm(file)}
           onClearBgm={handleClearBgm}
           onStartPlan={() => void runPlanPipeline('')}
@@ -1279,7 +1309,6 @@ export default function App() {
       {stage === 'plan' && (
         <DirectionPlanView
           topic={ideaTopic}
-          aspectRatio={briefAspectRatio}
           targetDurationSec={targetDurationSec}
           researchBrief={researchBrief}
           directions={directions}
@@ -1289,10 +1318,15 @@ export default function App() {
           isPlanning={isPlanning}
           isBuilding={isBuilding}
           errorMessage={planError}
+          scriptDraft={scriptDraft}
+          isGeneratingScript={isGeneratingScript}
+          onGenerateScriptDraft={() => void handleGenerateScriptDraft()}
+          onUpdateScriptDraft={setScriptDraft}
+          onClearScriptDraft={() => setScriptDraft(null)}
           onBackToIdea={() => setStage('idea')}
           onSelectDirection={setSelectedDirectionId}
           onRefineDirections={(feedback) => void runPlanPipeline(feedback)}
-          onConfirmBuild={() => void handleConfirmBuild()}
+          onConfirmBuild={(locked) => void handleConfirmBuild(locked)}
         />
       )}
 
@@ -1303,13 +1337,11 @@ export default function App() {
             messages={messages}
             selectedScene={selectedScene}
             selectedSceneIndex={Math.max(0, selectedSceneIndex)}
-            targetSelectedScene={targetSelectedScene}
             isBusy={isStudioBusy}
             busyLabel={studioBusyLabel}
             visionAudit={project.visionAudit}
             isRunningVisionAudit={isRunningVisionAudit}
             onRunVisionAudit={() => void runVisionAuditForProject(projectRef.current, false)}
-            onToggleTargetScene={setTargetSelectedScene}
             onSendCommand={handleSendStudioCommand}
             onClickNextAction={handleClickNextAction}
             onRevertPatch={handleRevertPatchById}
@@ -1324,14 +1356,15 @@ export default function App() {
               isPlaying={isPlaying}
               showSafeZones={showSafeZones}
               isMuted={isMuted}
+              audioVolume={audioVolume}
+              auditioningStyleId={auditioningStyleId}
+              isAuditioningCustomScore={isAuditioningCustomScore}
+              isComposingScore={isComposingScore}
               drawerOpen={drawerOpen}
               highlightPulse={highlightPulse}
-              bgmAnalysis={bgmAnalysis ?? project.bgmAnalysis ?? null}
               onTogglePlay={handleTogglePlay}
               onSeek={handleSeek}
-              onChangeAspectRatio={(ratio) =>
-                setProject((prev) => ({ ...prev, aspectRatio: ratio, updatedAt: Date.now() }))
-              }
+              onChangeAspectRatio={handleChangeAspectRatio}
               onToggleSafeZones={() => setShowSafeZones((v) => !v)}
               onToggleDrawer={() => setDrawerOpen((v) => !v)}
               onToggleMute={() => {
@@ -1339,21 +1372,24 @@ export default function App() {
                 setIsMuted(next);
                 audioEngineRef.current?.setMuted(next);
               }}
-              onUploadAudio={(file) => void handleUploadBgm(file)}
-              onClearAudio={handleClearBgm}
+              onChangeAudioVolume={handleChangeAudioVolume}
+              onChangeBpm={handleChangeBpm}
+              onChangeAudioStyle={handleChangeAudioStyle}
+              onAuditionAudioStyle={handleAuditionAudioStyle}
+              onAuditionCustomScore={handleAuditionCustomScore}
+              onRecomposeScore={() => void handleRecomposeScore()}
+              onUploadBgm={(file) => void handleUploadBgm(file)}
+              onClearBgm={handleClearBgm}
             />
 
             <SceneTimeline
               scenes={project.scenes}
-              bpm={project.bpm}
               targetDurationSec={project.targetDurationSec ?? Math.round(totalDuration)}
-              customBeatTimesSec={project.customBeatTimesSec}
               bgmAnalysis={bgmAnalysis ?? project.bgmAnalysis ?? null}
               selectedSceneId={selectedScene?.id ?? ''}
               activeSceneId={activeMatch?.scene.id ?? ''}
               onSelectScene={handleSelectScene}
               onSeekToTime={handleSeek}
-              onAddScene={handleAddScene}
               onDuplicateScene={handleDuplicateScene}
               onDeleteScene={handleDeleteScene}
               onMoveScene={handleMoveScene}
@@ -1370,19 +1406,23 @@ export default function App() {
             sceneIndex={Math.max(0, selectedSceneIndex)}
             publishPack={publishPack}
             isGeneratingPublish={isGeneratingPublish}
-            isStudioBusy={isStudioBusy}
-            auditioningAudioId={auditioningAudioId}
+            audioVolume={audioVolume}
+            isMuted={isMuted}
+            auditioningStyleId={auditioningStyleId}
             isAuditioningCustomScore={isAuditioningCustomScore}
             isComposingScore={isComposingScore}
             isGeneratingVoiceover={isGeneratingVoiceover}
             onChangeTab={setDrawerTab}
             onClose={() => setDrawerOpen(false)}
             onUpdateScene={handleUpdateScene}
-            onAiRedrawScene={(instruction) => void handleSendStudioCommand(instruction, true)}
             onUploadSceneBackdrop={(sceneId, file) => void handleUploadSceneBackdrop(sceneId, file)}
             onClearSceneBackdrop={(sceneId) => handleUpdateScene(sceneId, { backdropImageUrl: undefined })}
+            onChangeAudioVolume={handleChangeAudioVolume}
+            onChangeBpm={handleChangeBpm}
             onChangeAudioStyle={handleChangeAudioStyle}
             onAuditionAudioStyle={handleAuditionAudioStyle}
+            onUploadBgm={(file) => void handleUploadBgm(file)}
+            onClearBgm={handleClearBgm}
             onAuditionCustomScore={handleAuditionCustomScore}
             onRecomposeScore={() => void handleRecomposeScore()}
             onChangeVoiceoverVoice={(voice) =>
@@ -1392,14 +1432,6 @@ export default function App() {
               setProject((prev) => ({ ...prev, voiceoverEnabled: enabled, updatedAt: Date.now() }))
             }
             onGenerateVoiceover={(voice) => void handleGenerateVoiceover(voice)}
-            onChangeBpm={(bpm) =>
-              setProject((prev) => ({
-                ...prev,
-                bpm,
-                customScore: prev.customScore ? { ...prev.customScore, bpm } : undefined,
-                updatedAt: Date.now(),
-              }))
-            }
             onGeneratePublish={() => void handleGeneratePublish()}
           />
         </div>

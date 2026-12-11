@@ -7,29 +7,25 @@ import {
   ChevronDown,
   ChevronUp,
   ExternalLink,
+  FileText,
   Loader2,
   RefreshCw,
   Send,
   Sparkles,
+  AlertTriangle,
 } from 'lucide-react';
 import { renderDirectionStill } from '../engine/renderer';
-import {
-  VISUAL_MOTIF_META,
-  VISUAL_WORLD_META,
-  normalizeVisualWorldAndMotif,
-} from '../engine/worlds/worldState';
-import { VISUAL_PRIMITIVE_CATALOG } from '../engine/worlds/sceneGraphEngine';
+import { preloadSvgArtwork, subscribeMediaReady } from '../engine/svgLayer';
 import type {
-  AspectRatio,
   CreativeDirection,
   NextActionChip,
   PipelineSignalEvent,
   ResearchBrief,
+  VoiceoverScriptDraft,
 } from '../types/vibe';
 
 interface DirectionPlanViewProps {
   topic: string;
-  aspectRatio: AspectRatio;
   targetDurationSec: number;
   researchBrief: ResearchBrief | null;
   directions: CreativeDirection[];
@@ -39,115 +35,85 @@ interface DirectionPlanViewProps {
   isPlanning: boolean;
   isBuilding: boolean;
   errorMessage: string | null;
+  // V4 Optional Script Review Flow ("默认直通 + 显式开关")
+  scriptDraft: VoiceoverScriptDraft | null;
+  isGeneratingScript: boolean;
+  onGenerateScriptDraft: () => void;
+  onUpdateScriptDraft: (draft: VoiceoverScriptDraft) => void;
+  onClearScriptDraft: () => void;
   onBackToIdea: () => void;
   onSelectDirection: (id: string) => void;
   onRefineDirections: (feedback: string) => void;
-  onConfirmBuild: () => void;
+  onConfirmBuild: (lockedScript?: VoiceoverScriptDraft | null) => void;
 }
 
-const PROOF_BEATS: Array<{ label: string; stage: number; timeSec: number }> = [
-  { label: '01 开场钩子', stage: 0.14, timeSec: 1.6 },
-  { label: '02 核心转折', stage: 0.56, timeSec: 3.4 },
-  { label: '03 终局升华', stage: 0.92, timeSec: 5.0 },
-];
+const BEAT_STAGE_LABELS = ['01 开场', '02 转折', '03 终局'];
+const BEAT_STAGE_FRACTIONS = [0.16, 0.56, 0.9];
 
-function DirectionStillsProofing({
+const BEAT_TYPE_LABELS: Record<string, string> = {
+  hook: '钩子',
+  turn: '转折',
+  proof: '实证',
+  climax: '高潮',
+  interlude: '黑屏呼吸',
+  echo: '余韵',
+};
+
+function DirectionVisualPreview({
   direction,
-  onActivateDirection,
+  activeBeatIdx,
 }: {
   direction: CreativeDirection;
-  onActivateDirection?: () => void;
+  activeBeatIdx: number;
 }) {
-  const heroRef = useRef<HTMLCanvasElement | null>(null);
-  const stillRefs = useRef<Array<HTMLCanvasElement | null>>([]);
-  const [activeBeatIdx, setActiveBeatIdx] = useState(1);
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const [mediaTick, setMediaTick] = useState(0);
 
-  // Render 3 deterministic beat stills once per direction (Stills Proofing)
   useEffect(() => {
-    PROOF_BEATS.forEach((beat, idx) => {
-      const c = stillRefs.current[idx];
-      if (!c) return;
-      const sw = 240;
-      const sh = 135;
-      c.width = sw;
-      c.height = sh;
-      const ctx = c.getContext('2d');
-      if (!ctx) return;
-      renderDirectionStill(ctx, direction, '16:9', sw, sh, {
-        stageFraction: beat.stage,
-        beatIndex: idx,
-        timeSec: beat.timeSec,
-        hideCaption: true,
-      });
-    });
-  }, [direction]);
+    return subscribeMediaReady(() => setMediaTick((n) => n + 1));
+  }, []);
 
-  // Render hero cinema frame (on-demand so software WebGL stays silky)
   useEffect(() => {
-    const canvas = heroRef.current;
-    if (!canvas) return;
-    const width = 640;
-    const height = 360;
-    canvas.width = width;
-    canvas.height = height;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return;
-
-    const beat = PROOF_BEATS[activeBeatIdx] ?? PROOF_BEATS[1];
-    renderDirectionStill(ctx, direction, '16:9', width, height, {
-      stageFraction: beat.stage,
-      beatIndex: activeBeatIdx,
-      timeSec: beat.timeSec,
-      hideCaption: false,
-    });
+    const svg =
+      direction.sampleBeats?.[activeBeatIdx]?.svgCode ||
+      direction.previewSvg ||
+      direction.sampleScene.svgCode;
+    if (svg) {
+      void preloadSvgArtwork(svg).then(() => setMediaTick((n) => n + 1));
+    }
   }, [direction, activeBeatIdx]);
 
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const w = 640;
+    const h = 360;
+    if (canvas.width !== w || canvas.height !== h) {
+      canvas.width = w;
+      canvas.height = h;
+    }
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    renderDirectionStill(ctx, direction, '16:9', w, h, {
+      stageFraction: BEAT_STAGE_FRACTIONS[activeBeatIdx] ?? 0.56,
+      beatIndex: activeBeatIdx,
+      timeSec: 1.4,
+    });
+  }, [direction, activeBeatIdx, mediaTick]);
+
   return (
-    <div className="space-y-2">
+    <div className="relative aspect-video w-full overflow-hidden rounded-xl border border-white/10 bg-[#080A0F]">
       <canvas
-        ref={heroRef}
-        data-testid={`direction-hero-${direction.id}`}
-        className="w-full aspect-video rounded-xl border border-white/10 bg-black block"
+        ref={canvasRef}
+        data-testid={`direction-preview-canvas-${direction.id}`}
+        className="w-full h-full object-cover block"
       />
-      {/* 3-Beat Stills Proofing Strip */}
-      <div className="grid grid-cols-3 gap-2">
-        {PROOF_BEATS.map((beat, idx) => {
-          const active = idx === activeBeatIdx;
-          return (
-            <button
-              key={beat.label}
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                onActivateDirection?.();
-                setActiveBeatIdx(idx);
-              }}
-              className={`group rounded-lg overflow-hidden border transition-all text-left ${
-                active
-                  ? 'border-amber-400/75 ring-1 ring-amber-400/30'
-                  : 'border-white/10 hover:border-white/25 opacity-80 hover:opacity-100'
-              }`}
-            >
-              <canvas
-                ref={(el) => {
-                  stillRefs.current[idx] = el;
-                }}
-                className="w-full aspect-video block bg-black"
-              />
-              <div className="px-2 py-1 bg-[#0C0F17] text-[10px] font-mono-tabular text-slate-300 truncate">
-                {beat.label}
-              </div>
-            </button>
-          );
-        })}
-      </div>
     </div>
   );
 }
 
 export function DirectionPlanView({
   topic,
-  aspectRatio,
   targetDurationSec,
   researchBrief,
   directions,
@@ -157,6 +123,11 @@ export function DirectionPlanView({
   isPlanning,
   isBuilding,
   errorMessage,
+  scriptDraft,
+  isGeneratingScript,
+  onGenerateScriptDraft,
+  onUpdateScriptDraft,
+  onClearScriptDraft,
   onBackToIdea,
   onSelectDirection,
   onRefineDirections,
@@ -164,24 +135,55 @@ export function DirectionPlanView({
 }: DirectionPlanViewProps) {
   const [showResearch, setShowResearch] = useState(false);
   const [refineText, setRefineText] = useState('');
+  const [reviewScriptFirst, setReviewScriptFirst] = useState(false);
+  const [activeBeatByDir, setActiveBeatByDir] = useState<Record<string, number>>({});
 
   const handleRefineSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!refineText.trim() || isPlanning || isBuilding) return;
+    if (!refineText.trim() || isPlanning || isBuilding || isGeneratingScript) return;
     const text = refineText.trim();
     setRefineText('');
+    onClearScriptDraft();
     onRefineDirections(text);
   };
 
-  const isStreaming = isPlanning || isBuilding;
+  const isStreaming = isPlanning || isBuilding || isGeneratingScript;
   const selectedDirection =
     directions.find((d) => d.id === selectedDirectionId) ?? directions[0] ?? null;
+
+  const handlePrimaryCta = () => {
+    if (!selectedDirection || isStreaming) return;
+    if (reviewScriptFirst && !scriptDraft) {
+      onGenerateScriptDraft();
+      return;
+    }
+    if (scriptDraft) {
+      onConfirmBuild({ ...scriptDraft, lockedByUser: true });
+      return;
+    }
+    onConfirmBuild(null);
+  };
+
+  const handleEditBeat = (
+    beatIdx: number,
+    patch: { text?: string; concreteVisualSubject?: string }
+  ) => {
+    if (!scriptDraft) return;
+    const nextBeats = scriptDraft.beats.map((b, idx) =>
+      idx === beatIdx ? { ...b, ...patch } : b
+    );
+    onUpdateScriptDraft({
+      ...scriptDraft,
+      beats: nextBeats,
+      lockedByUser: true,
+    });
+  };
 
   return (
     <main className="flex-1 flex flex-col min-h-0 overflow-hidden">
       <div className="flex-1 overflow-y-auto px-5 py-6 md:py-8">
         <div className="max-w-5xl mx-auto space-y-6">
-          {/* Context Header */}
+          {/* Context Header (no aspect ratio lock here) */}
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="space-y-1 min-w-0">
               <div className="flex items-center gap-2 text-xs text-slate-400">
@@ -195,9 +197,7 @@ export function DirectionPlanView({
                   <span>修改想法</span>
                 </button>
                 <span aria-hidden="true">·</span>
-                <span className="font-mono-tabular">
-                  {targetDurationSec}秒 · {aspectRatio}
-                </span>
+                <span className="font-mono-tabular">目标 {targetDurationSec} 秒</span>
               </div>
               <h1 className="font-display text-xl md:text-2xl font-bold text-slate-100 truncate">
                 {researchBrief?.topic || topic}
@@ -205,7 +205,7 @@ export function DirectionPlanView({
             </div>
           </div>
 
-          {/* Live Agent Signal Monitor (Genuine SSE heartbeats during Research / Director / Build) */}
+          {/* Live Agent Signal Monitor */}
           {(isStreaming || signals.length > 0) && (isStreaming || directions.length === 0) && (
             <section
               aria-label="多阶段 Agent 推进信号"
@@ -219,52 +219,56 @@ export function DirectionPlanView({
                 )}
                 <span>
                   {isBuilding
-                    ? '正在按选定方案制作完整分镜工程'
-                    : 'Research Agent 与 Director Agent 正在协同构思方案'}
+                    ? '正在按选定方案执行编剧、谱曲与零遮挡画面制作'
+                    : isGeneratingScript
+                      ? 'V4 独立编剧正在脱离代码打磨逐句口播稿'
+                      : 'Research Agent 与 Director Agent 正在协同构思方案'}
                 </span>
               </div>
 
-              <div className="space-y-2.5 pt-1">
-                {signals.map((sig, idx) => (
-                  <div
-                    key={`${sig.phase}-${idx}`}
-                    className="flex items-start gap-3 text-xs py-1.5 border-t border-white/[0.06] first:border-t-0"
-                  >
-                    <div className="mt-0.5 shrink-0">
-                      {sig.status === 'running' && isStreaming ? (
-                        <Loader2 className="w-3.5 h-3.5 text-amber-400 animate-spin" aria-hidden="true" />
-                      ) : sig.status === 'done' ? (
-                        <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" aria-hidden="true" />
-                      ) : (
-                        <span className="inline-block w-3.5 h-3.5 rounded-full border border-red-400/70 bg-red-500/20" />
-                      )}
-                    </div>
-                    <div className="flex-1 min-w-0 space-y-0.5">
-                      <div className="flex items-center justify-between gap-2">
-                        <span
-                          className={
-                            sig.status === 'running' && isStreaming
-                              ? 'text-slate-100 font-medium'
-                              : sig.status === 'done'
-                                ? 'text-slate-300'
-                                : 'text-red-300'
-                          }
-                        >
-                          {sig.label}
-                        </span>
-                        {typeof sig.elapsedMs === 'number' && sig.elapsedMs > 0 && (
-                          <span className="font-mono-tabular text-[11px] text-slate-500 shrink-0">
-                            {(sig.elapsedMs / 1000).toFixed(1)}s
-                          </span>
+              {signals.length > 0 && (
+                <div className="space-y-2.5 pt-1">
+                  {signals.map((sig, idx) => (
+                    <div
+                      key={`${sig.phase}-${idx}`}
+                      className="flex items-start gap-3 text-xs py-1.5 border-t border-white/[0.06] first:border-t-0"
+                    >
+                      <div className="mt-0.5 shrink-0">
+                        {sig.status === 'running' && isStreaming ? (
+                          <Loader2 className="w-3.5 h-3.5 text-amber-400 animate-spin" aria-hidden="true" />
+                        ) : sig.status === 'done' ? (
+                          <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" aria-hidden="true" />
+                        ) : (
+                          <span className="inline-block w-3.5 h-3.5 rounded-full border border-red-400/70 bg-red-500/20" />
                         )}
                       </div>
-                      {sig.detail && (
-                        <p className="text-[11px] text-slate-400 leading-relaxed">{sig.detail}</p>
-                      )}
+                      <div className="flex-1 min-w-0 space-y-0.5">
+                        <div className="flex items-center justify-between gap-2">
+                          <span
+                            className={
+                              sig.status === 'running' && isStreaming
+                                ? 'text-slate-100 font-medium'
+                                : sig.status === 'done'
+                                  ? 'text-slate-300'
+                                  : 'text-red-300'
+                            }
+                          >
+                            {sig.label}
+                          </span>
+                          {typeof sig.elapsedMs === 'number' && sig.elapsedMs > 0 && (
+                            <span className="font-mono-tabular text-[11px] text-slate-500 shrink-0">
+                              {(sig.elapsedMs / 1000).toFixed(1)}s
+                            </span>
+                          )}
+                        </div>
+                        {sig.detail && (
+                          <p className="text-[11px] text-slate-400 leading-relaxed">{sig.detail}</p>
+                        )}
+                      </div>
                     </div>
-                  </div>
-                ))}
-              </div>
+                  ))}
+                </div>
+              )}
             </section>
           )}
 
@@ -290,7 +294,7 @@ export function DirectionPlanView({
               </div>
               <button
                 type="button"
-                onClick={() => (directions.length > 0 ? onConfirmBuild() : onRefineDirections(''))}
+                onClick={() => (directions.length > 0 ? handlePrimaryCta() : onRefineDirections(''))}
                 className="inline-flex items-center justify-center gap-1 px-3 py-1.5 rounded-lg bg-red-500/20 hover:bg-red-500/30 text-red-100 shrink-0"
               >
                 <RefreshCw className="w-3 h-3" aria-hidden="true" />
@@ -310,17 +314,12 @@ export function DirectionPlanView({
               >
                 <div className="min-w-0 space-y-0.5">
                   <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs">
-                    <span className="font-semibold text-slate-200">
-                      调研证据与模型边界
-                    </span>
+                    <span className="font-semibold text-slate-200">调研证据与模型边界</span>
                     <span className="text-slate-500">·</span>
                     <span className="text-slate-400 font-mono-tabular">
                       {researchBrief.keyFacts.length} 条关键事实
                       {researchBrief.sources.length > 0
                         ? ` · ${researchBrief.sources.length} 个联网来源`
-                        : ''}
-                      {researchBrief.scientificModels.length > 0
-                        ? ` · ${researchBrief.scientificModels.length} 项适用边界`
                         : ''}
                     </span>
                   </div>
@@ -410,75 +409,78 @@ export function DirectionPlanView({
             </section>
           )}
 
-          {/* 1-2 Distinct Director Concept Proposals */}
+          {/* 4 Contrasting Visual & Narrative Style Directions with Real Open-World SVG Previews */}
           {directions.length > 0 && !isPlanning && (
-            <section aria-label="概念导演方案选择" className="space-y-3">
-              <div className="flex items-center justify-between gap-2">
-                <h2 className="text-sm font-semibold text-slate-200">
-                  选择一套你认同的视觉与叙事方向
-                </h2>
-                <span className="text-xs text-slate-500">
-                  确认后将围绕该主视觉隐喻生成全片连续分镜
-                </span>
+            <section aria-label="概念导演方案选择" className="space-y-3.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2.5">
+                  <h2 className="text-sm font-semibold text-slate-200">
+                    选择一套你认同的视觉画风与叙事方向（共 {directions.length} 套）
+                  </h2>
+                </div>
+                <button
+                  type="button"
+                  disabled={isStreaming}
+                  onClick={() => {
+                    onClearScriptDraft();
+                    onRefineDirections(
+                      '请换 4 套与当前截然不同的美术风格与叙事切入角度（例如胶片纪录片、复古报刊版画、精密工程剖面、东方水彩绘本）'
+                    );
+                  }}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white/[0.05] hover:bg-white/[0.11] border border-white/10 text-xs text-slate-300 hover:text-white transition-colors disabled:opacity-40"
+                >
+                  <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>换一批更多风格</span>
+                </button>
               </div>
 
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
                 {directions.map((dir) => {
                   const isSelected = selectedDirection?.id === dir.id;
-                  const { visualWorld, visualMotif } = normalizeVisualWorldAndMotif(
-                    dir.visualWorld,
-                    dir.visualMotif
-                  );
-                  const worldMeta = VISUAL_WORLD_META[visualWorld];
-                  const motifMeta = VISUAL_MOTIF_META[visualMotif];
-                  const primitiveLabels = Array.from(
-                    new Set(
-                      (dir.sampleBeats && dir.sampleBeats.length > 0
-                        ? dir.sampleBeats
-                        : [dir.sampleScene]
-                      )
-                        .flatMap((b) => b?.visualLayers ?? [])
-                        .map((l) => VISUAL_PRIMITIVE_CATALOG[l.primitive]?.name)
-                        .filter(Boolean)
-                    )
+                  const previewBeats = (
+                    dir.sampleBeats && dir.sampleBeats.length > 0
+                      ? dir.sampleBeats
+                      : [dir.sampleScene]
                   ).slice(0, 3);
-                  const visualSubtitle =
-                    primitiveLabels.length > 0 ? primitiveLabels.join(' × ') : motifMeta.name;
+                  const activeBeatIdx = Math.min(
+                    activeBeatByDir[dir.id] ?? 0,
+                    Math.max(0, previewBeats.length - 1)
+                  );
+
                   return (
                     <div
                       key={dir.id}
                       role="button"
                       tabIndex={0}
-                      onClick={() => onSelectDirection(dir.id)}
+                      onClick={() => {
+                        if (selectedDirection?.id !== dir.id) {
+                          onClearScriptDraft();
+                        }
+                        onSelectDirection(dir.id);
+                      }}
                       onKeyDown={(e) => {
                         if (e.key === 'Enter' || e.key === ' ') {
                           e.preventDefault();
+                          if (selectedDirection?.id !== dir.id) {
+                            onClearScriptDraft();
+                          }
                           onSelectDirection(dir.id);
                         }
                       }}
-                      className={`rounded-2xl p-4 border text-left transition-all cursor-pointer flex flex-col gap-4 ${
+                      className={`rounded-2xl p-4 border text-left transition-all cursor-pointer flex flex-col gap-3.5 ${
                         isSelected
                           ? 'bg-[#141926] border-amber-400/80 shadow-lg shadow-amber-500/10'
                           : 'bg-[#11151F] border-white/10 hover:border-white/25'
                       }`}
                     >
-                      {/* 3-Beat Cinema Stills Proofing */}
-                      <DirectionStillsProofing
-                        direction={dir}
-                        onActivateDirection={() => onSelectDirection(dir.id)}
-                      />
-
                       {/* Direction Header */}
                       <div className="flex items-start justify-between gap-3">
-                        <div className="space-y-1.5 min-w-0">
-                          <div className="text-[11px] font-mono-tabular text-amber-300/90 tracking-wide truncate">
-                            {worldMeta.engineLabel} · {visualSubtitle}
-                          </div>
-                          <h3 className="font-display text-base font-bold text-slate-100 leading-snug">
+                        <div className="space-y-1 min-w-0">
+                          <h3 className="font-display text-base font-bold text-slate-100 leading-snug truncate">
                             {dir.name}
                           </h3>
-                          <div className="flex items-center gap-2 text-[11px] text-slate-400 font-mono-tabular">
-                            <span className="inline-flex items-center gap-1">
+                          <div className="flex items-center gap-2 text-[11px] text-slate-400">
+                            <span className="inline-flex items-center gap-1 shrink-0">
                               {dir.palettePreview.map((hex, i) => (
                                 <span
                                   key={i}
@@ -487,8 +489,16 @@ export function DirectionPlanView({
                                 />
                               ))}
                             </span>
-                            <span>{dir.recommendedBpm} BPM</span>
-                            <span>·</span>
+                            {dir.styleTag && (
+                              <>
+                                <span className="text-amber-300/90 font-medium shrink-0">
+                                  {dir.styleTag}
+                                </span>
+                                <span className="text-slate-600" aria-hidden="true">
+                                  ·
+                                </span>
+                              </>
+                            )}
                             <span className="truncate">{dir.audioMood}</span>
                           </div>
                         </div>
@@ -503,8 +513,48 @@ export function DirectionPlanView({
                         </span>
                       </div>
 
-                      {/* Structured Conceptual Anatomy (No Nested Boxes) */}
-                      <dl className="space-y-2.5 text-xs border-t border-white/[0.08] pt-3">
+                      {/* Real Open-World SVG Visual Preview Frame */}
+                      <DirectionVisualPreview direction={dir} activeBeatIdx={activeBeatIdx} />
+
+                      {/* Interactive 3-Act Beat Switcher */}
+                      <div className="grid grid-cols-3 gap-1.5">
+                        {previewBeats.map((beat, bIdx) => {
+                          const isBeatActive = activeBeatIdx === bIdx;
+                          return (
+                            <button
+                              key={`${dir.id}-beat-${bIdx}`}
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setActiveBeatByDir((prev) => ({ ...prev, [dir.id]: bIdx }));
+                                if (selectedDirection?.id !== dir.id) {
+                                  onClearScriptDraft();
+                                  onSelectDirection(dir.id);
+                                }
+                              }}
+                              className={`rounded-lg border p-2 text-left transition-colors space-y-0.5 ${
+                                isBeatActive
+                                  ? 'bg-amber-500/12 border-amber-400/45'
+                                  : 'bg-[#0B0E16] border-white/[0.07] hover:border-white/20'
+                              }`}
+                            >
+                              <div
+                                className={`text-[10px] font-mono-tabular ${
+                                  isBeatActive ? 'text-amber-300' : 'text-slate-500'
+                                }`}
+                              >
+                                {BEAT_STAGE_LABELS[bIdx] ?? `0${bIdx + 1}`}
+                              </div>
+                              <div className="text-[11px] text-slate-200 leading-snug line-clamp-2">
+                                {beat.headline}
+                              </div>
+                            </button>
+                          );
+                        })}
+                      </div>
+
+                      {/* Concise Conceptual Anatomy */}
+                      <dl className="space-y-2 text-xs border-t border-white/[0.08] pt-3">
                         <div className="space-y-0.5">
                           <dt className="text-[11px] text-slate-500">核心命题</dt>
                           <dd className="text-slate-100 font-medium leading-relaxed">
@@ -512,21 +562,17 @@ export function DirectionPlanView({
                           </dd>
                         </div>
                         <div className="space-y-0.5">
-                          <dt className="text-[11px] text-slate-500">全片主视觉隐喻</dt>
+                          <dt className="text-[11px] text-slate-500">核心视觉画面</dt>
                           <dd className="text-slate-300 leading-relaxed">{dir.visualMetaphor}</dd>
                         </div>
                         {dir.crossDisciplinaryLens && (
                           <div className="space-y-0.5">
-                            <dt className="text-[11px] text-amber-400/90">跨学科升维视角</dt>
+                            <dt className="text-[11px] text-amber-400/90">跨学科视角</dt>
                             <dd className="text-amber-100/90 leading-relaxed">
                               {dir.crossDisciplinaryLens}
                             </dd>
                           </div>
                         )}
-                        <div className="space-y-0.5">
-                          <dt className="text-[11px] text-slate-500">开场钩子</dt>
-                          <dd className="text-slate-300 leading-relaxed">{dir.reversalHook}</dd>
-                        </div>
                       </dl>
                     </div>
                   );
@@ -534,10 +580,92 @@ export function DirectionPlanView({
               </div>
             </section>
           )}
+
+          {/* V4 Optional Inline Editable Script Review Panel */}
+          {scriptDraft && !isPlanning && (
+            <section
+              aria-label="V4 逐句口播稿审阅与锁定"
+              className="rounded-2xl bg-[#121724] border border-amber-400/45 p-5 space-y-4 shadow-xl shadow-black/30"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <FileText className="w-4 h-4 text-amber-400" aria-hidden="true" />
+                  <h3 className="text-sm font-semibold text-slate-100">
+                    V4 口播逐句稿审阅（可微调任意台词与具象主体，确认后将逐字锁定进入制片）
+                  </h3>
+                </div>
+                <div className="flex items-center gap-2 text-[11px] font-mono-tabular">
+                  {scriptDraft.quality.passed ? (
+                    <span className="inline-flex items-center gap-1 text-emerald-300">
+                      <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />
+                      <span>
+                        {scriptDraft.beats.length} 句 · {scriptDraft.quality.totalChars} 字 · 0 黑话 · 0 鸡汤
+                      </span>
+                    </span>
+                  ) : (
+                    <span className="inline-flex items-center gap-1 text-amber-300">
+                      <AlertTriangle className="w-3.5 h-3.5" aria-hidden="true" />
+                      <span>
+                        {scriptDraft.beats.length} 句 · {scriptDraft.quality.totalChars} 字（可手动微调）
+                      </span>
+                    </span>
+                  )}
+                  <button
+                    type="button"
+                    disabled={isStreaming}
+                    onClick={onGenerateScriptDraft}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-white/[0.06] hover:bg-white/[0.12] text-slate-200 transition-colors disabled:opacity-40"
+                  >
+                    <RefreshCw className="w-3 h-3" aria-hidden="true" />
+                    <span>重写口播稿</span>
+                  </button>
+                </div>
+              </div>
+
+              <div className="space-y-2">
+                {scriptDraft.beats.map((beat, idx) => (
+                  <div
+                    key={`script-beat-${idx}`}
+                    className="grid grid-cols-1 md:grid-cols-12 gap-2.5 items-center rounded-xl bg-[#0B0E16] border border-white/[0.08] p-2.5"
+                  >
+                    <div className="md:col-span-1 flex items-center gap-1.5 text-[11px] font-mono-tabular text-slate-400">
+                      <span className="text-amber-300 font-semibold">
+                        {String(idx + 1).padStart(2, '0')}
+                      </span>
+                      <span className="md:hidden text-slate-500">
+                        {BEAT_TYPE_LABELS[beat.beatType] ?? beat.beatType}
+                      </span>
+                    </div>
+                    <div className="md:col-span-7">
+                      <input
+                        type="text"
+                        value={beat.text}
+                        onChange={(e) => handleEditBeat(idx, { text: e.target.value })}
+                        aria-label={`第 ${idx + 1} 句口播台词`}
+                        className="w-full rounded-lg bg-[#121724] border border-white/10 px-3 py-1.5 text-xs text-slate-100 focus:outline-none focus:border-amber-400/70"
+                      />
+                    </div>
+                    <div className="md:col-span-4">
+                      <input
+                        type="text"
+                        value={beat.concreteVisualSubject}
+                        onChange={(e) =>
+                          handleEditBeat(idx, { concreteVisualSubject: e.target.value })
+                        }
+                        placeholder="本镜具象画面主体..."
+                        aria-label={`第 ${idx + 1} 镜具象画面主体`}
+                        className="w-full rounded-lg bg-[#121724] border border-white/[0.08] px-2.5 py-1.5 text-[11px] text-slate-300 placeholder:text-slate-500 focus:outline-none focus:border-sky-400/60"
+                      />
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </section>
+          )}
         </div>
       </div>
 
-      {/* Sticky Action Bar: Quick Refinement + Single Primary Confirm CTA */}
+      {/* Sticky Action Bar: Quick Refinement + V4 "默认直通 + 显式开关" CTA */}
       {directions.length > 0 && !isPlanning && (
         <div className="border-t border-white/10 bg-[#0D1017]/95 backdrop-blur-md px-5 py-3.5 shrink-0">
           <div className="max-w-5xl mx-auto space-y-2.5">
@@ -549,7 +677,10 @@ export function DirectionPlanView({
                     key={chip.id}
                     type="button"
                     disabled={isStreaming}
-                    onClick={() => onRefineDirections(chip.prompt)}
+                    onClick={() => {
+                      onClearScriptDraft();
+                      onRefineDirections(chip.prompt);
+                    }}
                     className="text-xs px-2.5 py-1 rounded-md bg-white/[0.04] hover:bg-white/[0.09] border border-white/10 text-slate-300 hover:text-white transition-colors disabled:opacity-40"
                   >
                     {chip.label}
@@ -558,14 +689,14 @@ export function DirectionPlanView({
               </div>
             )}
 
-            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
+            <div className="flex flex-col md:flex-row items-stretch md:items-center gap-3">
               <form onSubmit={handleRefineSubmit} className="flex-1 flex items-center gap-2">
                 <input
                   type="text"
                   value={refineText}
                   disabled={isStreaming}
                   onChange={(e) => setRefineText(e.target.value)}
-                  placeholder="方向不够理想？输入你的调整想法，让导演重新构思..."
+                  placeholder="方向不够理想？输入调整想法，让导演重新构思..."
                   className="flex-1 min-w-0 rounded-xl bg-[#141824] border border-white/10 px-3.5 py-2.5 text-xs text-slate-100 placeholder:text-slate-500 focus:outline-none focus:border-amber-400/70"
                 />
                 <button
@@ -578,24 +709,54 @@ export function DirectionPlanView({
                 </button>
               </form>
 
-              <button
-                type="button"
-                disabled={!selectedDirection || isStreaming}
-                onClick={onConfirmBuild}
-                className="inline-flex items-center justify-center gap-2 px-6 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 active:scale-[0.98] text-slate-950 text-sm font-bold transition-all disabled:opacity-45 shadow-lg shadow-amber-500/15 shrink-0"
-              >
-                {isBuilding ? (
-                  <>
-                    <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
-                    <span>正在制作视频...</span>
-                  </>
-                ) : (
-                  <>
-                    <span>就用这个方案，开始制作视频</span>
-                    <ArrowRight className="w-4 h-4" aria-hidden="true" />
-                  </>
+              <div className="flex flex-wrap items-center justify-end gap-3 shrink-0">
+                {!scriptDraft && (
+                  <label className="inline-flex items-center gap-1.5 text-xs text-slate-300 cursor-pointer select-none">
+                    <input
+                      type="checkbox"
+                      checked={reviewScriptFirst}
+                      disabled={isStreaming}
+                      onChange={(e) => setReviewScriptFirst(e.target.checked)}
+                      className="w-3.5 h-3.5 accent-amber-500"
+                    />
+                    <span>先审口播稿再生成画面</span>
+                  </label>
                 )}
-              </button>
+
+                <button
+                  type="button"
+                  disabled={!selectedDirection || isStreaming}
+                  onClick={handlePrimaryCta}
+                  className="inline-flex items-center justify-center gap-2 px-6 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 active:scale-[0.98] text-slate-950 text-sm font-bold transition-all disabled:opacity-45 shadow-lg shadow-amber-500/15 shrink-0"
+                >
+                  {isBuilding ? (
+                    <>
+                      <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
+                      <span>正在制作视频...</span>
+                    </>
+                  ) : isGeneratingScript ? (
+                    <>
+                      <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
+                      <span>正在撰写口播稿...</span>
+                    </>
+                  ) : scriptDraft ? (
+                    <>
+                      <span>锁定口播稿，开始制作视频</span>
+                      <ArrowRight className="w-4 h-4" aria-hidden="true" />
+                    </>
+                  ) : reviewScriptFirst ? (
+                    <>
+                      <FileText className="w-4 h-4" aria-hidden="true" />
+                      <span>先生成口播稿审阅</span>
+                    </>
+                  ) : (
+                    <>
+                      <span>就用这个方案，开始制作视频</span>
+                      <ArrowRight className="w-4 h-4" aria-hidden="true" />
+                    </>
+                  )}
+                </button>
+              </div>
             </div>
           </div>
         </div>

@@ -20,9 +20,11 @@ import {
 } from '../src/engine/worlds/sceneGraphEngine.js';
 import {
   authorBespokeDrawCodeForScenes,
+  authorDirectionPreviewSvgs,
   composeCustomMusicScore,
   runSandboxAndSemanticQaGate,
 } from './productionAgents.js';
+import { runScriptwriterAgent } from './scriptwriterAgent.js';
 import { formatScoreSummary } from '../src/engine/customScore.js';
 import type {
   AspectRatio,
@@ -35,10 +37,15 @@ import type {
   PipelineSignalEvent,
   ResearchBrief,
   ResearchSource,
+  SceneImpactEffect,
+  SceneLayoutMode,
+  SceneMoodShift,
+  SceneStudioTone,
   StyleThemeId,
   VibeScene,
   VisualBuildAuditSummary,
   VisualWorldId,
+  VoiceoverScriptDraft,
 } from '../src/types/vibe.js';
 
 const THEME_PALETTES: Record<StyleThemeId, [string, string, string]> = {
@@ -164,6 +171,30 @@ export const SCENE_SCHEMA = {
     audioMode: {
       type: Type.STRING,
       description: 'Optional acoustic mood: normal, accelerando, hush, sunrise-major',
+    },
+    moodShift: {
+      type: Type.STRING,
+      description: 'V3 lighting mood: neutral, cold-tension, crimson-pressure, warm-sunrise, starlight-release, whiteout-dawn',
+    },
+    studioTone: {
+      type: Type.STRING,
+      description: 'V3 light/dark polarity per scene: inherit, parchment, obsidian',
+    },
+    impactEffect: {
+      type: Type.STRING,
+      description: 'V3 periphery impact: none, radial-burst, flash-cut',
+    },
+    layoutMode: {
+      type: Type.STRING,
+      description: 'V3 zero-overlap layout: cinema-bottom, split-left, hero-stamp, interlude',
+    },
+    heroStampText: {
+      type: Type.STRING,
+      description: 'Optional short 2-6 char watermark word/number for hero-stamp layout',
+    },
+    concreteVisualSubject: {
+      type: Type.STRING,
+      description: 'Concrete tangible object/person/scene to draw in SVG (e.g. "红色20英尺标准集装箱与码头龙门吊")',
     },
   },
   required: [
@@ -517,14 +548,15 @@ ${JSON.stringify(researchBrief)}
     {
       "id": "dir-1",
       "name": "方案 A · 简短好懂的导演方向名（不要学术黑话）",
+      "styleTag": "暗棚鎏金 | 蓝图光学 | 宣纸手绘 | 纪实撞色",
       "visualWorld": "cosmic-3d | physical-matter | editorial-humanist",
       "visualMotif": "对应 visualWorld 的主基调 ID",
-      "themeId": "obsidian-gold | cyan-blueprint | editorial-paper | dark-math | kinetic-pulse",
+      "themeId": "obsidian-gold | cyan-blueprint | editorial-paper | kinetic-pulse",
       "recommendedAudioStyleId": "monument-valley | prometheus-epic | minimal-glass | kinetic-synth",
       "recommendedBpm": 102,
       "coreThesis": "一句通俗直击人心的故事核心观点（大白话）",
       "observationalLens": "讲故事的切入角度（具体人物/微小物件/反转细节）",
-      "visualMetaphor": "用哪些视觉原语积木组合出这个故事的画面演变",
+      "visualMetaphor": "用一句生动中文描述这个方案最核心的具象视觉画面意象（例如：巨轮缓缓驶过雾气港口，一排发光集装箱拼出世界地图）",
       "crossDisciplinaryLens": "恰如其分的跨学科类比（没有则留空字符串）",
       "reversalHook": "前 3 秒让人停下手指的大白话反转钩子",
       "audioMood": "配乐情绪起伏简述",
@@ -539,9 +571,6 @@ ${JSON.stringify(researchBrief)}
           "cameraScale": "micro",
           "tension": 0.35,
           "visualEvent": "appear",
-          "visualLayers": [
-            { "primitive": "从14种原语选最贴合开场的", "role": "hero", "colorRole": "accent" }
-          ],
           "beatIntensity": 0.72
         },
         {
@@ -554,9 +583,6 @@ ${JSON.stringify(researchBrief)}
           "cameraScale": "macro",
           "tension": 0.88,
           "visualEvent": "accumulate",
-          "visualLayers": [
-            { "primitive": "与开场不同的视觉原语，体现事件推进", "role": "hero", "colorRole": "danger", "label": "可选具象数字", "secondaryLabel": "可选通俗类比" }
-          ],
           "beatIntensity": 0.9
         },
         {
@@ -569,9 +595,6 @@ ${JSON.stringify(researchBrief)}
           "cameraScale": "reveal",
           "tension": 0.3,
           "visualEvent": "reveal",
-          "visualLayers": [
-            { "primitive": "收束升华原语", "role": "hero", "colorRole": "accent" }
-          ],
           "beatIntensity": 0.65
         }
       ]
@@ -585,14 +608,17 @@ ${JSON.stringify(researchBrief)}
       thinkingConfig: { thinkingLevel: directorTier.thinkingLevel },
       systemInstruction: skillRegistry.composeSystemPrompt(
         'generate-mocks',
-        `你是 Stage 2 Director Agent（爆款视觉故事总导演）。请围绕选题输出【恰好 2 套在视觉世界、叙事角度与原语组合上截然不同】的创作方案供创作者做 3 帧审片对比：
+        `你是 Stage 2 Director Agent（爆款视觉故事总导演）。请围绕选题输出【恰好 4 套在视觉美术风格、叙事角度与情绪节奏上截然不同】的创作方案供创作者挑选：
 核心铁律：
-1. 【AB 方案强制跨摄影棚对比】：方案 A 与方案 B **绝对不能使用同一个 visualWorld**！例如一套用 \`physical-matter\` 或 \`cosmic-3d\`，另一套用 \`editorial-humanist\`（暖白宣纸手绘），给创作者截然不同的两种质感。
-2. 【每套方案必须给出 3 帧各不相同的 sampleBeats（开场 / 转折 / 终局）】：3 帧必须用不同的 \`visualLayers\` 组合和 \`visualEvent\`，让创作者一眼看懂这个故事的画面是怎么演变的，绝不要 3 帧长得一样！
+1. 【4 套方案强制 4 种完全不同的美术质感】：
+   - 方案 A（styleTag="暗棚鎏金"）：\`themeId="obsidian-gold"\`（深邃曜黑暗棚 + 暖金电影高光，纪录片史诗感）；
+   - 方案 B（styleTag="蓝图光学"）：\`themeId="cyan-blueprint"\`（冷调精密工程剖面 + 晶莹冰青透视，硬核拆解感）；
+   - 方案 C（styleTag="宣纸手绘"）：\`themeId="editorial-paper"\` + \`visualWorld="editorial-humanist"\`（美术馆暖白宣纸 + 墨韵朱砂手绘插画，人文深度感）；
+   - 方案 D（styleTag="纪实撞色"）：\`themeId="kinetic-pulse"\`（高对比潮酷撞色 + 快节奏纪实海报风，强冲击网感）。
+2. 【每套方案必须给出 3 帧递进的 sampleBeats（开场 / 转折 / 终局）】：3 句大白话标题必须层层推进，让创作者一眼看懂故事节奏。
 3. 【讲人话，严禁学术黑话】：headline 必须像高赞短视频口播一样通俗有画面感，严禁出现“暴政”“临界相变边界”“失稳模型”“范式转移”等生硬学术词！
-4. 色彩主题与摄影棚匹配：\`editorial-humanist\` 必须配 \`editorial-paper\`；\`cosmic-3d\` 配 \`obsidian-gold\` 或 \`dark-math\`；\`physical-matter\` 配 \`cyan-blueprint\` / \`obsidian-gold\` / \`kinetic-pulse\`。
-5. \`visualMetaphor\` 字段必须用自然生动的一句中文描述视觉意象（例如“从散装码头的混乱天平，演化为覆盖全球的钢铁脉冲网络”），**严禁把英文原语 ID（如 scale-comparison）写进 visualMetaphor**。
-6. nextActions 给出 3 个适合创作者在确认方案前点击的快捷微调建议。
+4. 【开放世界具象视觉意象】：\`visualMetaphor\` 字段必须用生动具象的一句中文描述真实画面主体（如具体物件、人物、器物、城市或自然奇观），严禁出现任何英文代码 ID 或抽象空话。
+5. nextActions 给出 3 个适合创作者在确认方案前点击的快捷微调建议。
 ${VISUAL_WORLDS_GUIDE}`
       ),
       responseMimeType: 'application/json',
@@ -608,8 +634,8 @@ ${VISUAL_WORLDS_GUIDE}`
   emit({
     phase: 'director',
     status: 'done',
-    label: `Director 已产出 ${Math.min(2, parsedDir.directions?.length || 2)} 套差异化概念方案`,
-    detail: parsedDir.directions?.[0]?.visualMetaphor || '已完成核心命题与主视觉隐喻设计',
+    label: `Director 已产出 ${Math.min(4, parsedDir.directions?.length || 4)} 套不同美术风格方案`,
+    detail: parsedDir.directions?.[0]?.visualMetaphor || '已完成核心命题与 4 套差异化视觉方向设计',
     elapsedMs: Date.now() - tDir,
   });
 
@@ -657,43 +683,108 @@ ${VISUAL_WORLDS_GUIDE}`
     }
   }
 
-  const rawDirs = Array.isArray(parsedDir.directions) ? parsedDir.directions.slice(0, 2) : [];
-  const usedWorlds = new Set<VisualWorldId>();
+  const rawDirs = Array.isArray(parsedDir.directions) ? parsedDir.directions.slice(0, 4) : [];
+  const STYLE_SLOTS: Array<{
+    letter: string;
+    styleTag: string;
+    themeId: StyleThemeId;
+    preferredWorld: VisualWorldId;
+    defaultAudio: AudioStyleId;
+    defaultBpm: number;
+  }> = [
+    {
+      letter: 'A',
+      styleTag: '暗棚鎏金',
+      themeId: 'obsidian-gold',
+      preferredWorld: 'physical-matter',
+      defaultAudio: 'prometheus-epic',
+      defaultBpm: 102,
+    },
+    {
+      letter: 'B',
+      styleTag: '蓝图光学',
+      themeId: 'cyan-blueprint',
+      preferredWorld: 'physical-matter',
+      defaultAudio: 'minimal-glass',
+      defaultBpm: 108,
+    },
+    {
+      letter: 'C',
+      styleTag: '宣纸手绘',
+      themeId: 'editorial-paper',
+      preferredWorld: 'editorial-humanist',
+      defaultAudio: 'monument-valley',
+      defaultBpm: 96,
+    },
+    {
+      letter: 'D',
+      styleTag: '纪实撞色',
+      themeId: 'kinetic-pulse',
+      preferredWorld: 'physical-matter',
+      defaultAudio: 'kinetic-synth',
+      defaultBpm: 118,
+    },
+  ];
 
-  const directions: CreativeDirection[] = rawDirs.map((d, idx) => {
+  // If Flash returned fewer than 4 directions, synthesize contrasting fallback slots so user always gets 4 distinct visual directions
+  const paddedRawDirs: Array<Partial<CreativeDirection>> = [...rawDirs];
+  while (paddedRawDirs.length < 4 && rawDirs.length > 0) {
+    const base = rawDirs[paddedRawDirs.length % rawDirs.length];
+    const slot = STYLE_SLOTS[paddedRawDirs.length];
+    paddedRawDirs.push({
+      ...base,
+      id: `dir-${paddedRawDirs.length + 1}`,
+      name: `方案 ${slot.letter} · ${slot.styleTag}视角`,
+      styleTag: slot.styleTag,
+      themeId: slot.themeId,
+      visualWorld: slot.preferredWorld,
+      recommendedAudioStyleId: slot.defaultAudio,
+      recommendedBpm: slot.defaultBpm,
+    });
+  }
+
+  const usedThemes = new Set<StyleThemeId>();
+
+  const directions: CreativeDirection[] = paddedRawDirs.slice(0, 4).map((d, idx) => {
+    const slot = STYLE_SLOTS[idx % STYLE_SLOTS.length];
     const topicHint = `${researchBrief.topic} ${d.visualMetaphor || ''} ${d.coreThesis || ''}`;
-    let { visualWorld, visualMotif } = normalizeVisualWorldAndMotif(
-      d.visualWorld,
+
+    // Guarantee each of the 4 cards has a genuinely distinct visual theme & palette!
+    let themeId: StyleThemeId = normalizeThemeId(d.themeId, slot.themeId);
+    if (usedThemes.has(themeId)) {
+      themeId =
+        STYLE_SLOTS.map((s) => s.themeId).find((t) => !usedThemes.has(t)) ?? slot.themeId;
+    }
+    usedThemes.add(themeId);
+
+    const requestedWorld: VisualWorldId =
+      themeId === 'editorial-paper'
+        ? 'editorial-humanist'
+        : d.visualWorld === 'cosmic-3d'
+          ? 'cosmic-3d'
+          : slot.preferredWorld;
+
+    const { visualWorld, visualMotif } = normalizeVisualWorldAndMotif(
+      requestedWorld,
       d.visualMotif,
       topicHint,
-      d.themeId
+      themeId
     );
-
-    // Guarantee Plan A and Plan B genuinely use two contrasting visual worlds!
-    if (idx === 1 && usedWorlds.has(visualWorld)) {
-      const contrastingOrder: VisualWorldId[] =
-        visualWorld === 'editorial-humanist'
-          ? ['cosmic-3d', 'physical-matter']
-          : ['editorial-humanist', 'cosmic-3d', 'physical-matter'];
-      const nextWorld = contrastingOrder.find((w) => !usedWorlds.has(w)) ?? 'editorial-humanist';
-      visualWorld = nextWorld;
-      visualMotif = inferMotifForWorldAndTopic(nextWorld, topicHint);
-    }
-    usedWorlds.add(visualWorld);
 
     const worldMeta = VISUAL_WORLD_META[visualWorld];
     const motifMeta = VISUAL_MOTIF_META[visualMotif];
-    const themeId: StyleThemeId = worldMeta.isLight
-      ? 'editorial-paper'
-      : normalizeThemeId(d.themeId, motifMeta.defaultThemeId);
-    const audioId = normalizeAudioStyleId(
-      d.recommendedAudioStyleId,
-      visualWorld === 'editorial-humanist'
-        ? 'monument-valley'
-        : visualWorld === 'physical-matter'
-          ? 'minimal-glass'
-          : 'prometheus-epic'
-    );
+    const finalThemeId: StyleThemeId = worldMeta.isLight ? 'editorial-paper' : themeId;
+    const styleTag =
+      (d.styleTag && d.styleTag.trim().slice(0, 10)) ||
+      (finalThemeId === 'editorial-paper'
+        ? '宣纸手绘'
+        : finalThemeId === 'cyan-blueprint'
+          ? '蓝图光学'
+          : finalThemeId === 'kinetic-pulse'
+            ? '纪实撞色'
+            : '暗棚鎏金');
+
+    const audioId = normalizeAudioStyleId(d.recommendedAudioStyleId, slot.defaultAudio);
     const rawBeats = Array.isArray((d as { sampleBeats?: Partial<VibeScene>[] }).sampleBeats)
       ? ((d as { sampleBeats?: Partial<VibeScene>[] }).sampleBeats ?? []).slice(0, 3)
       : [];
@@ -737,23 +828,78 @@ ${VISUAL_WORLDS_GUIDE}`
 
     return {
       id: d.id || `dir-${idx + 1}`,
-      name: d.name || `方案 ${idx === 0 ? 'A' : 'B'} · ${worldMeta.shortLabel}`,
-      themeId,
+      name: d.name || `方案 ${slot.letter} · ${styleTag}`,
+      styleTag,
+      themeId: finalThemeId,
       visualWorld,
       visualMotif,
       recommendedAudioStyleId: audioId,
-      recommendedBpm: Number(d.recommendedBpm) || bgmAnalysis?.estimatedBpm || (idx === 0 ? 102 : 108),
+      recommendedBpm: Number(d.recommendedBpm) || bgmAnalysis?.estimatedBpm || slot.defaultBpm,
       coreThesis: d.coreThesis || researchBrief.summary,
       observationalLens: d.observationalLens || '从一个具体又反常识的小切口带入整个故事',
       visualMetaphor: d.visualMetaphor || motifMeta.subtitle,
       crossDisciplinaryLens: d.crossDisciplinaryLens?.trim() || undefined,
       reversalHook: d.reversalHook || '用一句话的反常识画面打破惯性认知',
       audioMood: d.audioMood || '轻快引入 → 层层加速 → 高潮骤停 → 温暖收尾',
-      palettePreview: motifMeta.palette ?? THEME_PALETTES[themeId],
+      palettePreview: THEME_PALETTES[finalThemeId] ?? motifMeta.palette,
       sampleScene: primarySample,
       sampleBeats,
     };
   });
+
+  // Author real open-world 3-plane bespoke SVG visual previews for all 4 style directions in parallel
+  if (directions.length > 0) {
+    const tPrev = Date.now();
+    emit({
+      phase: 'world',
+      status: 'running',
+      label: `正在为 ${directions.length} 套风格方案实时绘制开放世界定妆预览图`,
+      detail: '按每套方案的配色与核心视觉隐喻并行绘制分层矢量定妆帧',
+    });
+    try {
+      const previewMap = await authorDirectionPreviewSvgs({
+        ai,
+        topic: researchBrief.topic,
+        directions: directions.map((dir) => ({
+          id: dir.id,
+          name: dir.name,
+          visualWorld: dir.visualWorld ?? 'physical-matter',
+          themeId: dir.themeId,
+          visualMetaphor: dir.visualMetaphor,
+          isLight: dir.themeId === 'editorial-paper',
+          openingHeadline: dir.sampleBeats?.[0]?.headline || dir.sampleScene.headline,
+          openingSubject: dir.visualMetaphor || dir.coreThesis,
+        })),
+      });
+
+      for (const dir of directions) {
+        const svg = previewMap.get(dir.id);
+        if (svg) {
+          dir.previewSvg = svg;
+          dir.sampleScene = { ...dir.sampleScene, svgCode: svg };
+          if (dir.sampleBeats && dir.sampleBeats.length > 0) {
+            dir.sampleBeats = dir.sampleBeats.map((b) => ({ ...b, svgCode: svg }));
+          }
+        }
+      }
+
+      emit({
+        phase: 'world',
+        status: 'done',
+        label: `已完成 ${previewMap.size}/${directions.length} 套风格视觉定妆预览`,
+        detail: '可直接对比 4 种截然不同的画风与叙事节奏',
+        elapsedMs: Date.now() - tPrev,
+      });
+    } catch {
+      emit({
+        phase: 'world',
+        status: 'done',
+        label: '4 套风格方案就绪',
+        detail: '已载入各方案配色与 3 幕分镜预览',
+        elapsedMs: Date.now() - tPrev,
+      });
+    }
+  }
 
   const nextActions = normalizeNextActions(parsedDir.nextActions, [
     {
@@ -779,8 +925,111 @@ ${VISUAL_WORLDS_GUIDE}`
   return { researchBrief, directions, nextActions };
 }
 
+const VALID_MOOD_SHIFTS = new Set<SceneMoodShift>([
+  'neutral',
+  'cold-tension',
+  'crimson-pressure',
+  'warm-sunrise',
+  'starlight-release',
+  'whiteout-dawn',
+]);
+const VALID_STUDIO_TONES = new Set<SceneStudioTone>(['inherit', 'parchment', 'obsidian']);
+const VALID_IMPACT_EFFECTS = new Set<SceneImpactEffect>(['none', 'radial-burst', 'flash-cut']);
+const VALID_LAYOUT_MODES = new Set<SceneLayoutMode>([
+  'cinema-bottom',
+  'split-left',
+  'hero-stamp',
+  'interlude',
+]);
+
 /**
- * Stage 3 (Production Agent): Unified visual world -> quantized multi-scene procedural authoring.
+ * Pure deterministic V3 Layout Diversity Enforcer:
+ * Prevents flat "every scene is identical cinema-bottom" boredom by mixing `hero-stamp` and
+ * `split-left` (on landscape/square) when 3+ consecutive beats share `cinema-bottom`.
+ */
+export function enforceLayoutDiversity(
+  scenes: VibeScene[],
+  aspectRatio: AspectRatio
+): VibeScene[] {
+  const isPortrait = aspectRatio === '9:16' || aspectRatio === '3:4';
+  let consecutiveBottom = 0;
+
+  return scenes.map((scene, idx) => {
+    let layout: SceneLayoutMode = VALID_LAYOUT_MODES.has(scene.layoutMode as SceneLayoutMode)
+      ? (scene.layoutMode as SceneLayoutMode)
+      : scene.role === 'interlude'
+        ? 'interlude'
+        : 'cinema-bottom';
+
+    if (layout === 'split-left' && isPortrait) {
+      layout = 'cinema-bottom';
+    }
+
+    if (layout === 'cinema-bottom') {
+      consecutiveBottom += 1;
+      if (consecutiveBottom >= 3) {
+        if (scene.metricCallout?.value || scene.heroStampText) {
+          layout = 'hero-stamp';
+        } else if (!isPortrait && idx % 2 === 1) {
+          layout = 'split-left';
+        } else {
+          layout = 'hero-stamp';
+        }
+        consecutiveBottom = 0;
+      }
+    } else {
+      consecutiveBottom = 0;
+    }
+
+    return {
+      ...scene,
+      layoutMode: layout,
+      heroStampText:
+        layout === 'hero-stamp'
+          ? scene.heroStampText || scene.metricCallout?.value || scene.highlightKeyword
+          : scene.heroStampText,
+    };
+  });
+}
+
+function buildMusicalCuesForScenes(
+  scenes: VibeScene[],
+  bgmAnalysis: BgmAnalysis | null | undefined,
+  composedScore: CustomMusicScore | undefined
+): string[] {
+  if (bgmAnalysis) {
+    let cursor = 0;
+    return scenes.map((sc) => {
+      const start = cursor;
+      const end = cursor + sc.durationSec;
+      cursor = end;
+      const hitsDrop =
+        typeof bgmAnalysis.dropTimeSec === 'number' &&
+        bgmAnalysis.dropTimeSec >= start - 0.3 &&
+        bgmAnalysis.dropTimeSec <= end + 0.3;
+      return `${bgmAnalysis.estimatedBpm} BPM 自定义BGM${hitsDrop ? ' · 正中鼓点Drop爆发瞬间' : ''}`;
+    });
+  }
+
+  if (composedScore) {
+    return scenes.map((_sc, idx) => {
+      const sec =
+        composedScore.sections.find(
+          (s) => idx >= s.startSceneIndex && idx <= s.endSceneIndex
+        ) ?? composedScore.sections[0];
+      if (!sec) return `${composedScore.bpm} BPM 原创乐谱`;
+      return `${composedScore.bpm} BPM · ${sec.name}（打击乐:${sec.percussionStyle}, 能量:${Math.round(sec.energy * 100)}%${sec.hushDrop ? ', 静默呼吸' : ''}）`;
+    });
+  }
+
+  return scenes.map((sc) => `节奏模式:${sc.audioMode || 'normal'}`);
+}
+
+/**
+ * Stage 2.5 (Standalone Scriptwriter) -> Stage 3A (Storyboard) -> Dual-Track Audiovisual Sync:
+ * - Track A (Custom BGM uploaded): Music-First cut alignment -> Visuals synced to BGM BPM & drop.
+ * - Track B (AI Original Music): Script -> Original Multi-Movement Score FIRST -> Re-quantize cuts
+ *   to final score BPM -> Visuals & motion authored with musical movement energy/beat cues!
  */
 export async function runProductionBuildPipeline(params: {
   ai: GoogleGenAI;
@@ -791,6 +1040,7 @@ export async function runProductionBuildPipeline(params: {
   aspectRatio: AspectRatio;
   targetDurationSec: number;
   bgmAnalysis?: BgmAnalysis | null;
+  lockedScriptDraft?: VoiceoverScriptDraft | null;
   emit: SignalEmitter;
 }): Promise<{
   title: string;
@@ -798,6 +1048,7 @@ export async function runProductionBuildPipeline(params: {
   factsSummary: string[];
   scenes: VibeScene[];
   customScore?: CustomMusicScore;
+  scriptDraft?: VoiceoverScriptDraft;
   buildAudit: VisualBuildAuditSummary;
   nextActions: NextActionChip[];
 }> {
@@ -810,40 +1061,65 @@ export async function runProductionBuildPipeline(params: {
     aspectRatio,
     targetDurationSec,
     bgmAnalysis,
+    lockedScriptDraft,
     emit,
   } = params;
 
   const safeDur = clampTargetDurationSec(targetDurationSec);
   const tolSec = getDurationToleranceSec(safeDur);
-  const sceneCount = recommendSceneCountForDuration(safeDur, 'classic-arc');
+  const sceneCount = lockedScriptDraft?.beats?.length
+    ? lockedScriptDraft.beats.length
+    : recommendSceneCountForDuration(safeDur, 'classic-arc');
   const avgSceneSec = Number((safeDur / sceneCount).toFixed(1));
   const bgmContext = buildBgmPromptContext(bgmAnalysis);
 
   const tWorld = Date.now();
+
+  // --- STAGE 2.5: V4 Standalone Plain-Text Scriptwriter (or User-Locked Script Draft) ---
+  let activeScriptDraft: VoiceoverScriptDraft | null = lockedScriptDraft ?? null;
+  if (activeScriptDraft && activeScriptDraft.beats.length > 0) {
+    emit({
+      phase: 'scriptwriter',
+      status: 'done',
+      label: `已锁定创作者审核通过的口播稿（${activeScriptDraft.beats.length} 句）`,
+      detail: '分镜导演将逐字锁定口播台词，只专注画面隐喻、镜头节奏与情绪光色',
+    });
+  } else {
+    activeScriptDraft = await runScriptwriterAgent({
+      ai,
+      topic,
+      researchBrief,
+      selectedDirection,
+      targetDurationSec: safeDur,
+      expectedBeatCount: sceneCount,
+      emit,
+    });
+  }
+
+  const finalSceneCount = activeScriptDraft?.beats?.length || sceneCount;
+
   emit({
     phase: 'world',
     status: 'running',
-    label: 'Production Agent 正在建立全片统一的视觉世界与节奏骨架',
-    detail: `围绕「${selectedDirection.visualMetaphor}」规划 ${sceneCount} 镜 · 目标 ${safeDur} 秒...`,
+    label: 'Stage 3A 分镜导演正在编排构图、情绪光色与零遮挡镜头节奏',
+    detail: `围绕「${selectedDirection.visualMetaphor}」规划 ${finalSceneCount} 镜 · 目标 ${safeDur} 秒...`,
   });
 
   const factsLines = (researchBrief?.keyFacts ?? []).map(
     (f) => `${f.claim}（${f.detail}）`
   );
-  const boundaryLines = (researchBrief?.scientificModels ?? []).map(
-    (m) => `${m.name} 边界：${m.boundary}`
-  );
 
   const prodTier = CREATIVE_MODEL_TIERS.production_build;
 
-  // Give the user a clear signal before the main synthesis call
   emit({
     phase: 'storyboard',
     status: 'running',
-    label: `正在编写 ${sceneCount} 镜连续演化分镜与专属程序化绘图代码`,
+    label: activeScriptDraft
+      ? `正在锁定 ${finalSceneCount} 句 V4 口播词并编排画面构图与情绪起伏`
+      : `正在编写 ${finalSceneCount} 镜连续演化分镜`,
     detail: bgmAnalysis?.dropTimeSec
-      ? `核心转折将自动对齐 BGM 第 ${bgmAnalysis.dropTimeSec.toFixed(1)} 秒情绪爆发点`
-      : `自动匹配 ${selectedDirection.recommendedBpm} BPM 节拍与声学起伏`,
+      ? `以乐定镜：核心转折精准对齐 BGM 第 ${bgmAnalysis.dropTimeSec.toFixed(1)} 秒 Drop 点`
+      : `先确立剧本节奏，随后由 Composer Agent 谱曲并驱动视觉卡点`,
   });
 
   const resolvedWorld = normalizeVisualWorldAndMotif(
@@ -853,11 +1129,20 @@ export async function runProductionBuildPipeline(params: {
     selectedDirection.themeId
   );
 
+  const lockedScriptPrompt = activeScriptDraft
+    ? `\n【V4 逐字锁定口播稿（最高优先级！严禁改写任何一字，每一镜 headline 必须逐字等于对应 beat.text！）】：\n${activeScriptDraft.beats
+        .map(
+          (b, idx) =>
+            `${idx + 1}. [${b.beatType}] headline="${b.text}"${b.highlightKeyword ? ` | highlight="${b.highlightKeyword}"` : ''} | concreteVisualSubject="${b.concreteVisualSubject}"`
+        )
+        .join('\n')}\n`
+    : '';
+
   const response = await generateContentWithRetry(ai, {
     model: prodTier.model,
     contents: `选题：${topic}
 目标总时长：${safeDur} 秒（允许范围 ${safeDur - tolSec}s ~ ${safeDur + tolSec}s）
-规划分镜节拍数：精确生成 ${sceneCount} 个快节奏分镜（平均每镜约 ${avgSceneSec} 秒，绝不拖沓！）
+规划分镜节拍数：精确生成 ${finalSceneCount} 个快节奏分镜（平均每镜约 ${avgSceneSec} 秒）
 目标画面比例：${aspectRatio}
 ${bgmContext}
 
@@ -869,25 +1154,23 @@ ${bgmContext}
 - 切入视角：${selectedDirection.observationalLens}
 - 视觉编排思路：${selectedDirection.visualMetaphor}
 - 开场钩子：${selectedDirection.reversalHook}
-
-已核实事实（供你转写成生动好懂的故事和具象数字对比，严禁照抄学术句式）：
+${lockedScriptPrompt}
+已核实事实（供你转写成具象数字对比与画面细节）：
 ${factsLines.join('\n') || '无补充'}
 
 请严格仅输出一个合法 JSON 对象，确保：
-1. 生成精确 ${sceneCount} 个连续推进的故事节拍（每镜 2.0~4.0 秒，高潮骤停或结尾可放宽至 4.2 秒）；
-2. 每一镜都有明确的 \`visualEvent\` 和量身组合的 1~2 个 \`visualLayers\`（充分利用 14 种原语，相邻镜头必须有画面事件变化，绝不连续几镜原地不动！）；
-3. 全程讲人话！每镜 \`headline\` 是一句 6~18 字的口语接力故事台词，绝大多数镜头 \`subline\` 填空字符串 \`""\`，严禁学术黑话与翻译腔！`,
+1. 生成精确 ${finalSceneCount} 个连续推进的故事节拍；
+2. 若上方提供了「V4 逐字锁定口播稿」，每一镜的 \`headline\` 与 \`concreteVisualSubject\` 必须逐字保留锁定稿内容，\`beatType="interlude"\` 的镜头设为 \`role="interlude"\` + \`layoutMode="interlude"\`；
+3. 灵活搭配 V3 导演字段：\`layoutMode\`（cinema-bottom / split-left / hero-stamp / interlude）、\`moodShift\`（neutral / cold-tension / crimson-pressure / warm-sunrise / starlight-release）、\`studioTone\`（inherit / parchment / obsidian）、\`impactEffect\`（none / radial-burst / flash-cut）；
+4. 绝大多数镜头 \`subline\` 填空字符串 \`""\`，保持画面干净克制！`,
     config: {
       thinkingConfig: { thinkingLevel: prodTier.thinkingLevel },
       systemInstruction: skillRegistry.composeSystemPrompt(
         'generate-project',
-        `你是 Stage 3 Production Agent（千万播放量视觉短片编剧 + 场景图导演）。
-你的任务是写出一部节奏紧凑、普通人一眼就看懂、画面每一拍都在推进的【精确 ${sceneCount} 镜、总时长约 ${safeDur} 秒（±${tolSec}s）】视觉短片：
-1. 【高频视觉事件密度】：不要用 8～9 张静态图撑 1 分钟！平均每 **2.2～3.4 秒** 必须推进一个新节拍，让故事像电影剪辑一样有起承转合（钩子引入 → 具体事件/人物/数字递增 → 冲突加速 → 高潮瞬间断裂或反转 → 留白点题）。
-2. 【无限场景图编排（Composable Scene Graph）】：你不是在套固定模板！每一镜都要根据这一句台词正在发生的事，从 14 种原语（\`metric-counter\` / \`scale-comparison\` / \`snowflake-crystal\` / \`gravity-particles\` / \`catenary-tension\` / \`fracture-burst\` / \`fluid-plume\` / \`spline-trajectory\` / \`lightcone-cosmos\` / \`orbital-gravity\` / \`network-pulse\` / \`ripple-wave\` / \`ink-presence\` / \`connection-bridge\`）中自由组合 1～2 个 \`visualLayers\`，并配好 \`visualEvent\`、\`label\`、\`secondaryLabel\`、\`direction\` 或 \`tension\`。关键数字/年份/倍数镜务必使用 \`metricCallout\` 或 \`metric-counter\` 给出肉眼可想象的对比！
-3. 【单句接力大白话】：每镜 \`headline\` 为 6～18 字自然口语（上下句连起来能一口气流畅念完），绝大多数镜头 \`subline\` 留空 \`""\`（仅最后一镜或关键转折可留一句 <=18 字的温柔余韵）。**严禁学术论文腔、严禁出现“暴政”“临界相变边界”“屈曲失稳模型”“级联故障”等词！**
-4. 【声音与节奏呼吸】：合理交替使用 \`audioMode\`（\`hush\` 静默蓄力 / \`normal\` 叙事 / \`accelerando\` 加速叠加 / \`sunrise-major\` 豁然开朗）。
-5. 【具象人物与场景导演意图（visualBrief）】：每一镜的 \`visualBrief\` 必须明确写清画面里的【具体场景环境】（如城市天际线、暖光房间窗前、山谷远山、林荫街道、港口码头、公园长椅、书房、星空山丘）以及【人物角色、姿态、情绪与多人互动】（如“幼儿蹒跚学步、父母在一旁伸手守护”“两名角色面对面递出一本书并带对话气泡”“焦虑的青年独自站在奔走人群中”），供下游 Coding Agent 直接编写扁平精绘矢量角色与多层视差场景代码！
+        `你是 Stage 3A 分镜导演（专注视觉构图、具象物体锚点、情绪光色与镜头呼吸节奏）。
+1. 【逐字锁定】：若提供 V4 锁定口播稿，你的唯一职责是把每句口播翻译成电影分镜（构图 layoutMode、情绪光色 moodShift、景别 cameraScale、具象主体 concreteVisualSubject 与视觉事件 visualEvent），绝不擅自改动台词。
+2. 【V3 节奏层次】：合理交替 \`cinema-bottom\`、\`hero-stamp\`（关键数据/转折）与 \`interlude\`（高潮前黑屏呼吸停顿），不要让全部镜头千篇一律。
+3. 【具象主体必填】：每一镜（除 interlude）的 \`concreteVisualSubject\` 和 \`visualBrief\` 必须明确命名真实可画的具象实体/物体/人物动作，严禁写“抽象线条/粒子/光锥”。
 ${VISUAL_WORLDS_GUIDE}`
       ),
       responseMimeType: 'application/json',
@@ -917,49 +1200,74 @@ ${VISUAL_WORLDS_GUIDE}`
     throw new Error('分镜脚本解析异常（未生成有效镜头），请点击重试。');
   }
 
-  const effectiveBpm =
+  const initialBpm =
     bgmAnalysis?.estimatedBpm || Number(parsed.bpm) || selectedDirection.recommendedBpm || 108;
 
   const validScales = new Set<CameraScale>(['micro', 'meso', 'macro', 'reveal']);
   const totalRaw = Math.max(1, parsed.scenes.length);
-  const rawScenes = Array.isArray(parsed.scenes)
-    ? parsed.scenes.map((s, idx) => {
-        const frac = totalRaw <= 1 ? 0.5 : idx / Math.max(1, totalRaw - 1);
-        const defaultScale: CameraScale =
-          idx === 0 ? 'micro' : idx === totalRaw - 1 ? 'reveal' : frac < 0.55 ? 'meso' : 'macro';
-        const normalizedLayers = sanitizeVisualLayersForTopic(
-          normalizeSceneVisualLayers(s.visualLayers),
-          `${topic} ${s.headline || ''}`
-        );
-        return {
-          ...s,
-          id: s.id || `scene-${idx + 1}`,
-          subline: s.subline?.trim() || undefined,
-          visualType: 'procedural' as const,
-          visualEvent: normalizeVisualEvent(s.visualEvent),
-          visualLayers: normalizedLayers.length > 0 ? normalizedLayers : undefined,
-          visualStage:
-            typeof s.visualStage === 'number' && Number.isFinite(s.visualStage)
-              ? Math.max(0, Math.min(1, s.visualStage))
-              : Number((0.06 + frac * 0.90).toFixed(3)),
-          cameraScale: validScales.has(s.cameraScale as CameraScale)
-            ? (s.cameraScale as CameraScale)
-            : defaultScale,
-          tension:
-            typeof s.tension === 'number' && Number.isFinite(s.tension)
-              ? Math.max(0, Math.min(1, s.tension))
-              : s.role === 'core'
-                ? 0.85
-                : s.role === 'outro'
-                  ? 0.32
-                  : 0.52,
-          drawCode: '',
-          visualProps: s.visualProps ?? {},
-        };
-      })
-    : [];
+  const rawScenes = parsed.scenes.map((s, idx) => {
+    const lockedBeat = activeScriptDraft?.beats?.[idx];
+    const frac = totalRaw <= 1 ? 0.5 : idx / Math.max(1, totalRaw - 1);
+    const defaultScale: CameraScale =
+      idx === 0 ? 'micro' : idx === totalRaw - 1 ? 'reveal' : frac < 0.55 ? 'meso' : 'macro';
+    const normalizedLayers = sanitizeVisualLayersForTopic(
+      normalizeSceneVisualLayers(s.visualLayers),
+      `${topic} ${lockedBeat?.text || s.headline || ''}`
+    );
+    const isInterlude = lockedBeat?.beatType === 'interlude' || s.role === 'interlude' || s.layoutMode === 'interlude';
 
-  const quantizedScenes = quantizeScenesToBeatMap(rawScenes, effectiveBpm, {
+    return {
+      ...s,
+      id: s.id || `scene-${idx + 1}`,
+      role: isInterlude ? ('interlude' as const) : (s.role || 'core'),
+      headline: lockedBeat ? lockedBeat.text : s.headline,
+      highlightKeyword: lockedBeat?.highlightKeyword ?? s.highlightKeyword,
+      concreteVisualSubject:
+        lockedBeat?.concreteVisualSubject ||
+        s.concreteVisualSubject?.trim() ||
+        s.visualBrief?.trim() ||
+        s.headline,
+      subline: s.subline?.trim() || undefined,
+      visualType: 'procedural' as const,
+      visualEvent: normalizeVisualEvent(s.visualEvent),
+      visualLayers: normalizedLayers.length > 0 ? normalizedLayers : undefined,
+      visualStage:
+        typeof s.visualStage === 'number' && Number.isFinite(s.visualStage)
+          ? Math.max(0, Math.min(1, s.visualStage))
+          : Number((0.06 + frac * 0.9).toFixed(3)),
+      cameraScale: validScales.has(s.cameraScale as CameraScale)
+        ? (s.cameraScale as CameraScale)
+        : defaultScale,
+      tension:
+        typeof s.tension === 'number' && Number.isFinite(s.tension)
+          ? Math.max(0, Math.min(1, s.tension))
+          : s.role === 'core'
+            ? 0.85
+            : s.role === 'outro'
+              ? 0.32
+              : 0.52,
+      moodShift: VALID_MOOD_SHIFTS.has(s.moodShift as SceneMoodShift)
+        ? (s.moodShift as SceneMoodShift)
+        : undefined,
+      studioTone: VALID_STUDIO_TONES.has(s.studioTone as SceneStudioTone)
+        ? (s.studioTone as SceneStudioTone)
+        : 'inherit',
+      impactEffect: VALID_IMPACT_EFFECTS.has(s.impactEffect as SceneImpactEffect)
+        ? (s.impactEffect as SceneImpactEffect)
+        : 'none',
+      layoutMode: isInterlude
+        ? ('interlude' as const)
+        : VALID_LAYOUT_MODES.has(s.layoutMode as SceneLayoutMode)
+          ? (s.layoutMode as SceneLayoutMode)
+          : 'cinema-bottom',
+      heroStampText: s.heroStampText?.trim() || undefined,
+      drawCode: '',
+      visualProps: s.visualProps ?? {},
+    };
+  });
+
+  const diversifiedScenes = enforceLayoutDiversity(rawScenes, aspectRatio);
+  let quantizedScenes = quantizeScenesToBeatMap(diversifiedScenes, initialBpm, {
     targetDurationSec: safeDur,
     toleranceSec: tolSec,
   });
@@ -967,7 +1275,7 @@ ${VISUAL_WORLDS_GUIDE}`
   emit({
     phase: 'world',
     status: 'done',
-    label: '分镜故事脚本与节拍骨架生成完成',
+    label: '分镜故事脚本与零遮挡构图骨架生成完成',
     detail: `共 ${quantizedScenes.length} 镜 · 总时长 ${quantizedScenes.reduce((acc, s) => acc + s.durationSec, 0).toFixed(1)}s`,
     elapsedMs: Date.now() - tWorld,
   });
@@ -975,49 +1283,75 @@ ${VISUAL_WORLDS_GUIDE}`
   const projectTitle = parsed.title?.trim() || topic;
   const isLightStudio = VISUAL_WORLD_META[resolvedWorld.visualWorld].isLight;
 
-  // --- STAGE 3B (PARALLEL): Real Bespoke Per-Beat `drawCode` Authoring + Original AI Custom Music Score ---
-  const tScore = Date.now();
-  emit({
-    phase: 'score',
-    status: 'running',
-    label: 'Composer Agent 正在根据本片分镜情绪全新谱写原创多轨乐谱',
-    detail: `量身定制调式、主旋律音符、和弦走向与乐器编配（告别固定模板）...`,
-  });
+  // --- SCIENTIFIC DUAL-TRACK AUDIOVISUAL PIPELINE ---
+  // Track A (Custom BGM uploaded in Step 1): Music-First! Skip AI music composition and sync visuals directly to real BGM BPM & drop.
+  // Track B (AI Original Music): Script -> Compose Custom Score FIRST -> Re-quantize cuts to final score BPM -> Author visuals with musical cues!
+  let composedScore: CustomMusicScore | undefined;
+  let finalBpm = initialBpm;
 
-  const [codedScenes, composedScore] = await Promise.all([
-    authorBespokeDrawCodeForScenes({
-      ai,
-      topic,
-      visualWorld: resolvedWorld.visualWorld,
-      visualMetaphor: selectedDirection.visualMetaphor,
-      aspectRatio,
-      isLight: isLightStudio,
-      scenes: quantizedScenes,
-      emit,
-    }),
-    composeCustomMusicScore({
+  if (bgmAnalysis) {
+    emit({
+      phase: 'score',
+      status: 'done',
+      label: `以乐定镜：已锁定你的自定义 BGM（${bgmAnalysis.estimatedBpm} BPM）`,
+      detail: bgmAnalysis.dropTimeSec
+        ? `跳过 AI 作曲，分镜与动效直接卡点第 ${bgmAnalysis.dropTimeSec.toFixed(1)} 秒 Drop 爆发点`
+        : '跳过 AI 作曲，全片画面切点与微动效直接对齐实测节拍',
+    });
+  } else {
+    const tScore = Date.now();
+    emit({
+      phase: 'score',
+      status: 'running',
+      label: 'Composer Agent 正在根据脚本情绪先谱写原创乐谱，再驱动画面卡点',
+      detail: '先定旋律、乐章起伏与精确 BPM，再将乐谱节拍注入下游视觉动画...',
+    });
+
+    composedScore = await composeCustomMusicScore({
       ai,
       topic,
       title: projectTitle,
       audioMood: selectedDirection.audioMood,
-      targetBpm: effectiveBpm,
+      targetBpm: initialBpm,
       scenes: quantizedScenes,
-    }).catch(() => undefined),
-  ]);
+    }).catch(() => undefined);
 
-  emit({
-    phase: 'score',
-    status: 'done',
-    label: composedScore
-      ? `原创配乐谱写完成：《${composedScore.title}》`
-      : '已完成节奏配乐配置',
-    detail: composedScore
-      ? formatScoreSummary(composedScore)
-      : `使用 ${effectiveBpm} BPM 节拍引擎`,
-    elapsedMs: Date.now() - tScore,
+    if (composedScore?.bpm) {
+      finalBpm = composedScore.bpm;
+      quantizedScenes = quantizeScenesToBeatMap(quantizedScenes, finalBpm, {
+        targetDurationSec: safeDur,
+        toleranceSec: tolSec,
+      });
+    }
+
+    emit({
+      phase: 'score',
+      status: 'done',
+      label: composedScore
+        ? `原创配乐定稿：《${composedScore.title}》（${finalBpm} BPM）`
+        : `已锁定 ${finalBpm} BPM 节拍引擎`,
+      detail: composedScore
+        ? `${formatScoreSummary(composedScore)} · 分镜切点已按乐谱精确重对齐`
+        : '即将按节拍生成视觉原画与卡点动效',
+      elapsedMs: Date.now() - tScore,
+    });
+  }
+
+  // --- STAGE 3B: Visual Asset & Beat-Synced Motion Authoring (receives final musical cues!) ---
+  const musicalCues = buildMusicalCuesForScenes(quantizedScenes, bgmAnalysis, composedScore);
+  const codedScenes = await authorBespokeDrawCodeForScenes({
+    ai,
+    topic,
+    visualWorld: resolvedWorld.visualWorld,
+    visualMetaphor: selectedDirection.visualMetaphor,
+    aspectRatio,
+    isLight: isLightStudio,
+    scenes: quantizedScenes,
+    musicalCues,
+    emit,
   });
 
-  // --- STAGE 3C: Real Headless Sandbox Dry-Run Repair + Semantic Visual-Copy Critic QA Gate ---
+  // --- STAGE 3C: Honest 3-Layer Anti-Occlusion Sandbox + Semantic Critic QA Gate ---
   const { scenes: verifiedScenes, audit } = await runSandboxAndSemanticQaGate({
     ai,
     topic,
@@ -1029,11 +1363,19 @@ ${VISUAL_WORLDS_GUIDE}`
     emit,
   });
 
+  const finalAudit: VisualBuildAuditSummary = {
+    ...audit,
+    scriptQuality: activeScriptDraft?.quality,
+  };
+
   emit({
     phase: 'storyboard',
     status: 'done',
-    label: `全片 ${verifiedScenes.length} 镜工程与原创配乐全部通过质检`,
-    detail: `${audit.svgVerifiedCount ?? 0}/${audit.totalScenes} 镜开放世界分层 SVG · ${audit.codeVerifiedCount}/${audit.totalScenes} 镜动态叠层验证通过 · 总时长 ${verifiedScenes.reduce((acc, s) => acc + s.durationSec, 0).toFixed(1)}s`,
+    label:
+      finalAudit.unverifiedSceneIndices && finalAudit.unverifiedSceneIndices.length > 0
+        ? `全片 ${verifiedScenes.length} 镜制作完成（${finalAudit.unverifiedSceneIndices.length} 镜待工作台复核）`
+        : `全片 ${verifiedScenes.length} 镜零遮挡工程与音画卡点全部完成`,
+    detail: `${finalAudit.svgVerifiedCount ?? 0}/${finalAudit.totalScenes} 镜具象分层 SVG · ${finalAudit.codeVerifiedCount}/${finalAudit.totalScenes} 镜外围卡点动效 · 总时长 ${verifiedScenes.reduce((acc, s) => acc + s.durationSec, 0).toFixed(1)}s`,
     elapsedMs: Date.now() - tWorld,
   });
 
@@ -1050,14 +1392,14 @@ ${VISUAL_WORLDS_GUIDE}`
     {
       id: 'st-hook',
       label: '把第 1 镜画面改得更抓人',
-      prompt: '重写第 1 镜的专属绘图代码，让开场意象更有冲击力与辨识度',
+      prompt: '重写第 1 镜的具象分层 SVG 与外围微光动效，让开场意象更有冲击力与辨识度',
       intent: 'edit_scene',
     },
     {
       id: 'st-pace',
-      label: '压缩全片节奏更紧凑',
-      prompt: '把各镜文案再精炼一些，高潮前留出 1 处呼吸感停顿',
-      intent: 'edit_global',
+      label: '让本镜视觉更克制留白',
+      prompt: '减少装饰线条，强化唯一具象主体和光影层次，保持零遮挡留白',
+      intent: 'edit_scene',
     },
     {
       id: 'st-publish',
@@ -1069,14 +1411,15 @@ ${VISUAL_WORLDS_GUIDE}`
 
   return {
     title: projectTitle,
-    bpm: composedScore?.bpm || effectiveBpm,
+    bpm: finalBpm,
     factsSummary:
       Array.isArray(parsed.factsSummary) && parsed.factsSummary.length > 0
         ? parsed.factsSummary
         : factsLines,
     scenes: verifiedScenes,
     customScore: composedScore,
-    buildAudit: audit,
+    scriptDraft: activeScriptDraft ?? undefined,
+    buildAudit: finalAudit,
     nextActions,
   };
 }

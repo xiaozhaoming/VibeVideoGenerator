@@ -1,20 +1,17 @@
 import { useMemo } from 'react';
-import { Plus, Copy, Trash2, ArrowLeft, ArrowRight, Magnet, Zap } from 'lucide-react';
-import { buildProjectBeatMap, getDurationToleranceSec } from '../engine/beatMap';
+import { Copy, Trash2, ArrowLeft, ArrowRight, Magnet, Zap, AlertTriangle } from 'lucide-react';
+import { getDurationToleranceSec } from '../engine/beatMap';
 import { getTotalDuration } from '../engine/layout';
 import type { BgmAnalysis, VibeScene } from '../types/vibe';
 
 interface SceneTimelineProps {
   scenes: VibeScene[];
-  bpm: number;
   targetDurationSec: number;
-  customBeatTimesSec?: number[];
   bgmAnalysis?: BgmAnalysis | null;
   selectedSceneId: string;
   activeSceneId: string;
   onSelectScene: (sceneId: string) => void;
   onSeekToTime: (sec: number) => void;
-  onAddScene: () => void;
   onDuplicateScene: (sceneId: string) => void;
   onDeleteScene: (sceneId: string) => void;
   onMoveScene: (sceneId: string, direction: -1 | 1) => void;
@@ -23,15 +20,12 @@ interface SceneTimelineProps {
 
 export function SceneTimeline({
   scenes,
-  bpm,
   targetDurationSec,
-  customBeatTimesSec,
   bgmAnalysis,
   selectedSceneId,
   activeSceneId,
   onSelectScene,
   onSeekToTime,
-  onAddScene,
   onDuplicateScene,
   onDeleteScene,
   onMoveScene,
@@ -40,15 +34,10 @@ export function SceneTimeline({
   const totalDur = Math.max(1, getTotalDuration(scenes));
   const selectedIndex = scenes.findIndex((s) => s.id === selectedSceneId);
   const toleranceSec = getDurationToleranceSec(targetDurationSec);
-  const beatMap = useMemo(
-    () => buildProjectBeatMap({ scenes, bpm, customBeatTimesSec }),
-    [scenes, bpm, customBeatTimesSec]
-  );
   const withinTarget =
     totalDur >= targetDurationSec - toleranceSec &&
     totalDur <= targetDurationSec + toleranceSec;
 
-  // Compute start/end ranges to flag which scene covers the detected BGM drop
   const sceneRanges = useMemo(() => {
     let cursor = 0;
     return scenes.map((s) => {
@@ -73,7 +62,7 @@ export function SceneTimeline({
             <span className={withinTarget ? 'text-emerald-300' : 'text-amber-300'}>
               {totalDur.toFixed(1)}s
             </span>{' '}
-            / 目标 {targetDurationSec}s · {beatMap.totalBars} 小节
+            / 目标 {targetDurationSec}s
           </span>
           {bgmAnalysis?.dropTimeSec != null && (
             <button
@@ -92,7 +81,7 @@ export function SceneTimeline({
           <button
             type="button"
             onClick={onSnapScenesToBeat}
-            title="按音乐小节与目标时长自动对齐切点"
+            title="按配乐节拍与目标时长自动对齐切点"
             className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-amber-500/12 hover:bg-amber-500/22 border border-amber-400/35 text-xs font-medium text-amber-200 whitespace-nowrap transition-colors"
           >
             <Magnet className="w-3 h-3" aria-hidden="true" />
@@ -136,14 +125,6 @@ export function SceneTimeline({
             <Trash2 className="w-3 h-3" aria-hidden="true" />
             <span>删除</span>
           </button>
-          <button
-            type="button"
-            onClick={onAddScene}
-            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-white/[0.09] hover:bg-white/[0.16] text-xs font-medium text-slate-100 whitespace-nowrap"
-          >
-            <Plus className="w-3.5 h-3.5" aria-hidden="true" />
-            <span>加一镜</span>
-          </button>
         </div>
       </div>
 
@@ -158,6 +139,7 @@ export function SceneTimeline({
             bgmAnalysis?.dropTimeSec != null &&
             bgmAnalysis.dropTimeSec >= range.start &&
             bgmAnalysis.dropTimeSec < range.end;
+          const needsReview = Boolean(scene.needsVisualReview);
 
           return (
             <button
@@ -165,18 +147,39 @@ export function SceneTimeline({
               type="button"
               onClick={() => onSelectScene(scene.id)}
               style={{ flex: `${flexGrow} 0 124px` }}
+              title={
+                needsReview
+                  ? '该镜视觉质检未完全通过，建议点击选中并在左侧让 AI 重绘'
+                  : scene.headline
+              }
               className={`text-left rounded-lg px-3 py-2 border transition-all min-w-[124px] ${
                 isSelected
                   ? 'bg-amber-500/12 border-amber-400 text-slate-100'
-                  : isPlayingCurrent
-                    ? 'bg-[#181E2B] border-sky-400/50 text-slate-200'
-                    : 'bg-[#131722] border-white/10 hover:border-white/25 text-slate-300'
+                  : needsReview
+                    ? 'bg-amber-950/25 border-amber-400/50 text-amber-100'
+                    : isPlayingCurrent
+                      ? 'bg-[#181E2B] border-sky-400/50 text-slate-200'
+                      : 'bg-[#131722] border-white/10 hover:border-white/25 text-slate-300'
               }`}
             >
               <div className="flex items-center justify-between gap-1 text-[11px] font-mono-tabular mb-0.5">
-                <span className={isSelected ? 'text-amber-300 font-semibold' : 'text-slate-400'}>
-                  {String(idx + 1).padStart(2, '0')}
-                  {hasDrop ? ' · Drop' : ''}
+                <span
+                  className={`inline-flex items-center gap-1 ${
+                    isSelected
+                      ? 'text-amber-300 font-semibold'
+                      : needsReview
+                        ? 'text-amber-300'
+                        : 'text-slate-400'
+                  }`}
+                >
+                  <span>{String(idx + 1).padStart(2, '0')}</span>
+                  {hasDrop && <span>· Drop</span>}
+                  {needsReview && (
+                    <AlertTriangle
+                      className="w-3 h-3 text-amber-400 shrink-0"
+                      aria-label="待复核镜头"
+                    />
+                  )}
                 </span>
                 <span className="text-slate-500">{scene.durationSec}s</span>
               </div>

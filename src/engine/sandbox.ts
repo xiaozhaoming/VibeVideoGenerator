@@ -203,13 +203,176 @@ export function compileSceneScript(code: string): { fn: CompiledSceneFn | null; 
   }
 }
 
-export function hexToRgba(hex: string, alpha: number): string {
-  const clean = (hex || '').replace('#', '');
-  if (clean.length !== 6) return `rgba(245, 196, 81, ${alpha})`;
-  const r = parseInt(clean.slice(0, 2), 16);
-  const g = parseInt(clean.slice(2, 4), 16);
-  const b = parseInt(clean.slice(4, 6), 16);
-  return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+export function hexToRgba(hex: unknown, alpha: number): string {
+  const a = Number.isFinite(alpha) ? Math.max(0, Math.min(1, alpha)) : 1;
+  if (typeof hex !== 'string') return `rgba(245, 196, 81, ${a})`;
+  const trimmed = hex.trim();
+  if (!trimmed) return `rgba(245, 196, 81, ${a})`;
+  // Already a valid CSS rgb/rgba/hsl color — preserve it directly
+  if (/^(?:rgba?|hsla?)\(/i.test(trimmed)) {
+    return trimmed;
+  }
+  const clean = trimmed.replace('#', '');
+  if (clean.length === 3) {
+    const r = parseInt(clean[0] + clean[0], 16);
+    const g = parseInt(clean[1] + clean[1], 16);
+    const b = parseInt(clean[2] + clean[2], 16);
+    if (Number.isFinite(r) && Number.isFinite(g) && Number.isFinite(b)) {
+      return `rgba(${r}, ${g}, ${b}, ${a})`;
+    }
+  }
+  if (clean.length >= 6) {
+    const r = parseInt(clean.slice(0, 2), 16);
+    const g = parseInt(clean.slice(2, 4), 16);
+    const b = parseInt(clean.slice(4, 6), 16);
+    if (Number.isFinite(r) && Number.isFinite(g) && Number.isFinite(b)) {
+      return `rgba(${r}, ${g}, ${b}, ${a})`;
+    }
+  }
+  return `rgba(245, 196, 81, ${a})`;
+}
+
+export interface DrawStageRect {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+function isOpaqueCssColor(style: unknown): boolean {
+  if (typeof style !== 'string') return false;
+  const s = style.trim().toLowerCase();
+  if (!s || s === 'none' || s === 'transparent') return false;
+  const rgba = s.match(/^rgba?\(\s*[\d.]+\s*,\s*[\d.]+\s*,\s*[\d.]+(?:\s*,\s*([\d.]+))?\s*\)$/);
+  if (rgba) {
+    const a = rgba[1] === undefined ? 1 : Number(rgba[1]);
+    return Number.isFinite(a) && a >= 0.35;
+  }
+  const hsla = s.match(/^hsla?\([^,]+,[^,]+,[^,]+(?:,\s*([\d.]+))?\)$/);
+  if (hsla) {
+    const a = hsla[1] === undefined ? 1 : Number(hsla[1]);
+    return Number.isFinite(a) && a >= 0.35;
+  }
+  if (s.startsWith('#')) {
+    if (s.length === 9) {
+      const a = parseInt(s.slice(7, 9), 16) / 255;
+      return a >= 0.35;
+    }
+    if (s.length === 5) {
+      const a = parseInt(s[4] + s[4], 16) / 255;
+      return a >= 0.35;
+    }
+    return true;
+  }
+  return true;
+}
+
+/**
+ * Layer 2 Runtime Anti-Occlusion Guard Proxy:
+ * - Drops accidental full/large opaque `fillRect` or `rect()+fill()` slabs that would black-out SVG artwork.
+ * - Drops large `clearRect` calls that would erase the cinema backdrop/SVG.
+ * - Softly caps additive `lighter` alpha when layered on top of SVG so beams NEVER white-wash numbers/details.
+ */
+export function createProtectedDrawContext(
+  realCtx: CanvasRenderingContext2D,
+  opts: { width: number; height: number; hasSvgArt?: boolean }
+): CanvasRenderingContext2D {
+  const canvasArea = Math.max(1, opts.width * opts.height);
+  const maxOpaqueArea = canvasArea * 0.20;
+  const maxClearArea = canvasArea * 0.10;
+  let pendingLargeRect = false;
+
+  return new Proxy(realCtx, {
+    get(target, prop, receiver) {
+      if (prop === 'beginPath') {
+        return () => {
+          pendingLargeRect = false;
+          return target.beginPath();
+        };
+      }
+      if (prop === 'rect') {
+        return (x: number, y: number, rw: number, rh: number) => {
+          const area = Math.abs((Number(rw) || 0) * (Number(rh) || 0));
+          if (area >= maxOpaqueArea) {
+            pendingLargeRect = true;
+          }
+          return target.rect(x, y, rw, rh);
+        };
+      }
+      if (prop === 'clearRect') {
+        return (x: number, y: number, rw: number, rh: number) => {
+          const area = Math.abs((Number(rw) || 0) * (Number(rh) || 0));
+          if (area >= maxClearArea) {
+            return;
+          }
+          return target.clearRect(x, y, rw, rh);
+        };
+      }
+      if (prop === 'fillRect') {
+        return (x: number, y: number, rw: number, rh: number) => {
+          const area = Math.abs((Number(rw) || 0) * (Number(rh) || 0));
+          const alpha = Number(target.globalAlpha);
+          if (
+            area >= maxOpaqueArea &&
+            target.globalCompositeOperation !== 'lighter' &&
+            alpha >= 0.30 &&
+            isOpaqueCssColor(target.fillStyle)
+          ) {
+            return;
+          }
+          if (opts.hasSvgArt && target.globalCompositeOperation === 'lighter' && alpha > 0.35) {
+            const prev = target.globalAlpha;
+            target.globalAlpha = 0.35;
+            target.fillRect(x, y, rw, rh);
+            target.globalAlpha = prev;
+            return;
+          }
+          return target.fillRect(x, y, rw, rh);
+        };
+      }
+      if (prop === 'fill') {
+        return (...args: unknown[]) => {
+          const alpha = Number(target.globalAlpha);
+          if (
+            pendingLargeRect &&
+            target.globalCompositeOperation !== 'lighter' &&
+            alpha >= 0.30 &&
+            isOpaqueCssColor(target.fillStyle)
+          ) {
+            pendingLargeRect = false;
+            return;
+          }
+          pendingLargeRect = false;
+          if (opts.hasSvgArt && target.globalCompositeOperation === 'lighter' && alpha > 0.35) {
+            const prev = target.globalAlpha;
+            target.globalAlpha = 0.35;
+            (target.fill as (...a: unknown[]) => void)(...args);
+            target.globalAlpha = prev;
+            return;
+          }
+          return (target.fill as (...a: unknown[]) => void)(...args);
+        };
+      }
+      if (prop === 'stroke') {
+        return (...args: unknown[]) => {
+          const alpha = Number(target.globalAlpha);
+          if (opts.hasSvgArt && target.globalCompositeOperation === 'lighter' && alpha > 0.38) {
+            const prev = target.globalAlpha;
+            target.globalAlpha = 0.38;
+            (target.stroke as (...a: unknown[]) => void)(...args);
+            target.globalAlpha = prev;
+            return;
+          }
+          return (target.stroke as (...a: unknown[]) => void)(...args);
+        };
+      }
+      const val = Reflect.get(target, prop, target);
+      return typeof val === 'function' ? val.bind(target) : val;
+    },
+    set(target, prop, value) {
+      return Reflect.set(target, prop, value, target);
+    },
+  });
 }
 
 export function createVibeHelpers(
@@ -226,9 +389,18 @@ export function createVibeHelpers(
     isPortrait: boolean;
     theme: StyleTheme;
     accent: string;
+    stageRect?: DrawStageRect;
+    suppressOverlayLabels?: boolean;
   }
 ): VibeDrawHelpers {
-  const { w, h, cx, cy, u, t, p, beat, isPortrait, theme, accent } = params;
+  const { w, h, cx, cy, u, t, p, beat, isPortrait, theme, accent, stageRect, suppressOverlayLabels } = params;
+  const safeRect: DrawStageRect = stageRect ?? {
+    x: w * 0.06,
+    y: h * 0.06,
+    w: w * 0.88,
+    h: h * 0.58,
+  };
+  let pillCount = 0;
   const isLight = Boolean(theme.isLight);
   const ink = isLight ? '#1C1917' : '#F8FAFC';
   const muted = isLight ? '#57534E' : '#94A3B8';
@@ -415,28 +587,44 @@ export function createVibeHelpers(
   };
 
   const drawPillTag = (
-    text: string,
-    x: number,
-    y: number,
+    textOrX: string | number,
+    xOrY: number,
+    yOrText: number | string,
     color = accent,
     alpha = 0.95
   ) => {
-    const clean = String(text || '').trim();
-    if (!clean) return;
+    // When open-world SVG is the primary art owner, suppress overlapping Canvas pill tags
+    if (suppressOverlayLabels) return;
+    // Support both canonical (text, x, y, color, alpha) and swapped (x, y, text, color, alpha)
+    let rawText: unknown = textOrX;
+    let x = Number(xOrY);
+    let y = Number(yOrText);
+    if (typeof textOrX === 'number' && typeof yOrText === 'string') {
+      rawText = yOrText;
+      x = textOrX;
+      y = Number(xOrY);
+    }
+    if (!Number.isFinite(x)) x = safeRect.x + safeRect.w * 0.16;
+    if (!Number.isFinite(y)) y = safeRect.y + safeRect.h * 0.12;
+    const clean = String(rawText || '').trim();
+    if (!clean || pillCount >= 2) return;
+    pillCount += 1;
     ctx.save();
-    ctx.globalAlpha = clamp01(alpha);
-    const fontSize = Math.max(12, Math.min(20, Math.round(u * 0.029)));
+    ctx.globalAlpha = clamp01(typeof alpha === 'number' ? alpha : 0.95);
+    const fontSize = Math.max(12, Math.min(18, Math.round(u * 0.027)));
     ctx.font = `600 ${fontSize}px "DM Sans", "PingFang SC", sans-serif`;
     const metrics = ctx.measureText(clean);
     const padX = fontSize * 0.65;
     const padY = fontSize * 0.36;
-    const bw = Math.min(w * 0.44, metrics.width + padX * 2);
+    const bw = Math.min(safeRect.w * 0.48, metrics.width + padX * 2);
     const bh = fontSize + padY * 2;
-    const rx = x - bw / 2;
-    const ry = y - bh / 2;
+    const clampedX = Math.max(safeRect.x + bw / 2 + 6, Math.min(safeRect.x + safeRect.w - bw / 2 - 6, x));
+    const clampedY = Math.max(safeRect.y + bh / 2 + 6, Math.min(safeRect.y + safeRect.h - bh / 2 - 6, y));
+    const rx = clampedX - bw / 2;
+    const ry = clampedY - bh / 2;
     const radius = Math.min(8, bh / 2);
 
-    ctx.fillStyle = isLight ? 'rgba(244, 239, 228, 0.92)' : 'rgba(10, 14, 24, 0.78)';
+    ctx.fillStyle = isLight ? 'rgba(244, 239, 228, 0.92)' : 'rgba(10, 14, 24, 0.82)';
     ctx.strokeStyle = hexToRgba(color, isLight ? 0.55 : 0.65);
     ctx.lineWidth = 1.2;
     ctx.beginPath();
@@ -456,7 +644,7 @@ export function createVibeHelpers(
     ctx.fillStyle = isLight ? ink : color;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(clean, x, y + 0.5, bw - padX);
+    ctx.fillText(clean, clampedX, clampedY + 0.5, bw - padX);
     ctx.restore();
   };
 
@@ -717,18 +905,26 @@ export function createVibeHelpers(
     r: number,
     startAngle: number,
     endAngle: number,
-    prog: number,
-    color = accent,
-    lineWidth = 1.4,
+    progOrColor: number | string,
+    colorOrWidth: string | number = accent,
+    lineWidthArg = 1.4,
     alpha = 0.85
   ) => {
-    if (r <= 0 || prog <= 0.001) return;
+    let prog = typeof progOrColor === 'number' ? progOrColor : 1;
+    let color = typeof progOrColor === 'string' ? progOrColor : typeof colorOrWidth === 'string' ? colorOrWidth : accent;
+    let lineWidth =
+      typeof progOrColor === 'string' && typeof colorOrWidth === 'number'
+        ? colorOrWidth
+        : typeof lineWidthArg === 'number'
+          ? lineWidthArg
+          : 1.4;
+    if (!Number.isFinite(r) || r <= 0 || !Number.isFinite(prog) || prog <= 0.001) return;
     const span = (endAngle - startAngle) * clamp01(prog);
     ctx.save();
     ctx.beginPath();
     ctx.arc(x, y, r, startAngle, startAngle + span);
     ctx.strokeStyle = hexToRgba(color, alpha);
-    ctx.lineWidth = lineWidth;
+    ctx.lineWidth = Math.max(0.5, lineWidth);
     ctx.lineCap = 'round';
     ctx.stroke();
     ctx.restore();
@@ -768,14 +964,16 @@ export function createVibeHelpers(
     weight = 500,
     mono = false
   ) => {
-    // Protect the engine's bottom subtitle safe zone from duplicate drawCode captions
-    if (y > h * 0.69) return;
+    // Strictly protect typography zones (bottom subtitle & split-left text column)
+    if (y > safeRect.y + safeRect.h || y < safeRect.y - 4 || x < safeRect.x - 4 || x > safeRect.x + safeRect.w + 4) {
+      return;
+    }
     ctx.save();
     ctx.font = `${weight} ${Math.round(size)}px ${mono ? '"JetBrains Mono", monospace' : '"DM Sans", "PingFang SC", sans-serif'}`;
     ctx.fillStyle = color;
     ctx.textAlign = align;
     ctx.textBaseline = 'middle';
-    ctx.fillText(String(text ?? ''), x, y);
+    ctx.fillText(String(text ?? ''), x, y, safeRect.w * 0.92);
     ctx.restore();
   };
 
@@ -840,15 +1038,43 @@ export function validateAndDryRunDrawCode(
     return { ok: false, error: compiled.error || 'Compilation failed', drawCalls: 0 };
   }
 
+  const isPortrait = options?.isPortrait ?? true;
+  const w = isPortrait ? 720 : 1280;
+  const h = isPortrait ? 1280 : 720;
+  const canvasArea = w * h;
+  const maxAllowedOpaqueArea = canvasArea * 0.20;
+  let pendingLargeRect = false;
+  let opaqueBackdropError: string | null = null;
+
+  const makeMockGrad = () => {
+    const stops: string[] = [];
+    return {
+      __isMockGrad: true,
+      stops,
+      addColorStop: (_offset: number, color: string) => {
+        stops.push(String(color || ''));
+      },
+    };
+  };
+
+  const isOpaqueMockFill = (style: unknown): boolean => {
+    if (typeof style === 'string') return isOpaqueCssColor(style);
+    if (style && typeof style === 'object' && '__isMockGrad' in style) {
+      const grad = style as unknown as { stops: string[] };
+      return grad.stops.some((st) => isOpaqueCssColor(st));
+    }
+    return false;
+  };
+
   let drawCalls = 0;
-  const noopGrad = { addColorStop: () => {} };
   const mockCtx = {
-    fillStyle: '#000',
+    fillStyle: '#000' as unknown,
     strokeStyle: '#fff',
     lineWidth: 1,
     lineCap: 'round',
     lineJoin: 'round',
     globalAlpha: 1,
+    globalCompositeOperation: 'source-over',
     font: '14px sans-serif',
     textAlign: 'center',
     textBaseline: 'middle',
@@ -863,7 +1089,7 @@ export function validateAndDryRunDrawCode(
     scale: () => {},
     clip: () => {},
     setLineDash: () => {},
-    beginPath: () => {},
+    beginPath: () => { pendingLargeRect = false; },
     closePath: () => {},
     moveTo: () => {},
     lineTo: () => { drawCalls += 1; },
@@ -871,22 +1097,56 @@ export function validateAndDryRunDrawCode(
     bezierCurveTo: () => { drawCalls += 1; },
     arc: () => { drawCalls += 1; },
     ellipse: () => { drawCalls += 1; },
-    rect: () => { drawCalls += 1; },
+    rect: (_x: number, _y: number, rw: number, rh: number) => {
+      drawCalls += 1;
+      const area = Math.abs((Number(rw) || 0) * (Number(rh) || 0));
+      if (area >= maxAllowedOpaqueArea) {
+        pendingLargeRect = true;
+      }
+    },
     stroke: () => { drawCalls += 1; },
-    fill: () => { drawCalls += 1; },
-    fillRect: () => { drawCalls += 1; },
+    fill: () => {
+      drawCalls += 1;
+      if (
+        pendingLargeRect &&
+        mockCtx.globalCompositeOperation !== 'lighter' &&
+        Number(mockCtx.globalAlpha) >= 0.30 &&
+        isOpaqueMockFill(mockCtx.fillStyle)
+      ) {
+        opaqueBackdropError =
+          'drawCode 禁止绘制大面积不透明矩形（会遮盖底层 SVG 原画与摄影棚光影）';
+      }
+      pendingLargeRect = false;
+    },
+    fillRect: (_x: number, _y: number, rw: number, rh: number) => {
+      drawCalls += 1;
+      const area = Math.abs((Number(rw) || 0) * (Number(rh) || 0));
+      const alpha = Number(mockCtx.globalAlpha);
+      if (
+        area >= maxAllowedOpaqueArea &&
+        mockCtx.globalCompositeOperation !== 'lighter' &&
+        alpha >= 0.30 &&
+        isOpaqueMockFill(mockCtx.fillStyle)
+      ) {
+        opaqueBackdropError =
+          'drawCode 禁止绘制大面积不透明 fillRect（会遮盖底层 SVG 原画与摄影棚光影）';
+      }
+    },
     strokeRect: () => { drawCalls += 1; },
-    clearRect: () => {},
+    clearRect: (_x: number, _y: number, rw: number, rh: number) => {
+      const area = Math.abs((Number(rw) || 0) * (Number(rh) || 0));
+      if (area >= canvasArea * 0.10) {
+        opaqueBackdropError =
+          'drawCode 禁止调用大面积 clearRect（会擦除底层 SVG 原画与摄影棚光影）';
+      }
+    },
     fillText: () => { drawCalls += 2; },
     strokeText: () => { drawCalls += 2; },
     measureText: (txt: string) => ({ width: String(txt || '').length * 10 }),
-    createLinearGradient: () => noopGrad,
-    createRadialGradient: () => noopGrad,
+    createLinearGradient: () => makeMockGrad(),
+    createRadialGradient: () => makeMockGrad(),
   } as unknown as CanvasRenderingContext2D;
 
-  const isPortrait = options?.isPortrait ?? true;
-  const w = isPortrait ? 720 : 1280;
-  const h = isPortrait ? 1280 : 720;
   const mockTheme: StyleTheme = {
     id: options?.isLight ? 'editorial-paper' : 'obsidian-gold',
     name: 'Mock',
@@ -906,8 +1166,8 @@ export function validateAndDryRunDrawCode(
       w,
       h,
       cx: w * 0.5,
-      cy: h * 0.42,
-      u: Math.min(w, h) * 0.86,
+      cy: h * 0.35,
+      u: Math.min(w, h) * 0.80,
       t: p * 3.0,
       p,
       beat: 0.6,
@@ -921,6 +1181,13 @@ export function validateAndDryRunDrawCode(
       return {
         ok: false,
         error: err instanceof Error ? err.message : 'Runtime error in drawCode',
+        drawCalls,
+      };
+    }
+    if (opaqueBackdropError) {
+      return {
+        ok: false,
+        error: opaqueBackdropError,
         drawCalls,
       };
     }

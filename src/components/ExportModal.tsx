@@ -25,7 +25,7 @@ export function ExportModal({
   const [options, setOptions] = useState<ExportOptions>({
     aspectRatio: project.aspectRatio,
     resolution: '1080p',
-    fps: 60,
+    fps: 30,
     includeAudio: true,
     scope: 'full',
   });

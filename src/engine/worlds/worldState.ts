@@ -1,6 +1,10 @@
 import { clamp01, easeInOutCubic, easeOutExpo, getSceneAtTime, getTotalDuration } from '../layout';
 import type {
   CameraScale,
+  SceneImpactEffect,
+  SceneLayoutMode,
+  SceneMoodShift,
+  SceneStudioTone,
   StyleThemeId,
   VibeProject,
   VibeScene,
@@ -238,13 +242,13 @@ export function shouldUseCosmic3DBackdrop(
     return false;
   }
   const combinedTopic = `${project.topic || ''} ${project.title || ''}`;
+  // Real-world industrial/trade/history/economics topics take strict precedence: NEVER leak stars/lightcones!
+  if (INDUSTRIAL_REALWORLD_TOPIC_RE.test(combinedTopic) && !/宇宙|黑洞|相对论|银河|行星|光锥|天体/i.test(combinedTopic)) {
+    return false;
+  }
   // Explicit cosmic/space/relativity/life-curve topic always gets full Three.js 3D cosmos
   if (isCosmicSpaceTopic(combinedTopic)) {
     return true;
-  }
-  // If the topic is clearly real-world industrial/trade/history/economics, NEVER leak stars/lightcones!
-  if (INDUSTRIAL_REALWORLD_TOPIC_RE.test(combinedTopic)) {
-    return false;
   }
   // If this beat explicitly requested a 3D cosmic primitive (e.g. showcase presets), allow it
   if (
@@ -373,6 +377,10 @@ export interface ContinuousWorldState {
   secondaryHex: string;
   bgHex: string;
   isLight: boolean;
+  moodShift: SceneMoodShift;
+  studioTone: SceneStudioTone;
+  impactEffect: SceneImpactEffect;
+  layoutMode: SceneLayoutMode;
 }
 
 /**
@@ -458,10 +466,35 @@ export function sampleContinuousWorldState(
   const exitAlpha = sceneProgress > 0.90 ? clamp01((1 - sceneProgress) / 0.10) : 1;
   const sceneAlpha = enterAlpha * exitAlpha;
 
-  const palette = motifMeta.palette ?? worldMeta.palette;
-  const accentHex = currentScene?.accentOverride || palette[1];
+  const studioTone: SceneStudioTone = currentScene?.studioTone ?? 'auto';
+  const effectiveIsLight =
+    studioTone === 'parchment'
+      ? true
+      : studioTone === 'obsidian'
+        ? false
+        : worldMeta.isLight;
+  const moodShift: SceneMoodShift =
+    currentScene?.moodShift ??
+    (currentScene?.role === 'interlude' ? 'blackout-interlude' : 'neutral');
+  const impactEffect: SceneImpactEffect = currentScene?.impactEffect ?? 'none';
+  const layoutMode: SceneLayoutMode =
+    currentScene?.layoutMode ??
+    (currentScene?.role === 'interlude' ? 'interlude' : 'cinema-bottom');
+
+  const palette = effectiveIsLight
+    ? VISUAL_WORLD_META['editorial-humanist'].palette
+    : motifMeta.palette ?? worldMeta.palette;
+  const accentHex =
+    currentScene?.accentOverride ||
+    (moodShift === 'warm-sunrise'
+      ? '#F59E0B'
+      : moodShift === 'crimson-pressure'
+        ? '#F43F5E'
+        : moodShift === 'cold-tension'
+          ? '#60A5FA'
+          : palette[1]);
   const secondaryHex = palette[2];
-  const bgHex = palette[0];
+  const bgHex = moodShift === 'blackout-interlude' ? '#04060A' : palette[0];
 
   return {
     visualWorld,
@@ -481,6 +514,10 @@ export function sampleContinuousWorldState(
     accentHex,
     secondaryHex,
     bgHex,
-    isLight: worldMeta.isLight,
+    isLight: moodShift === 'blackout-interlude' ? false : effectiveIsLight,
+    moodShift,
+    studioTone,
+    impactEffect,
+    layoutMode,
   };
 }

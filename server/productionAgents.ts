@@ -3,11 +3,14 @@ import { generateContentWithRetry } from './geminiResilience.js';
 import { CREATIVE_MODEL_TIERS } from './creativeModels.js';
 import { validateAndDryRunDrawCode } from '../src/engine/sandbox.js';
 import { sanitizeAndValidateSvg } from '../src/engine/svgLayer.js';
+import { validateRemotionCode } from '../src/remotion/remotionSandbox.js';
 import { normalizeCustomMusicScore, formatScoreSummary } from '../src/engine/customScore.js';
 import type {
   AspectRatio,
   CustomMusicScore,
   PipelineSignalEvent,
+  SceneRenderMode,
+  SceneTransitionStyle,
   VibeScene,
   VisualBuildAuditSummary,
   VisualWorldId,
@@ -42,45 +45,61 @@ function parseJsonSafe<T>(text: string | undefined, fallback: T): T {
   }
 }
 
-export const BESPOKE_SVG_ART_GUIDE = `
-【开放世界分层精绘 SVG 插画规范（博物馆 / Kurzgesagt / Vox 顶级纪录片美术质感）】
-你需要为每一镜创作一张真正精细、层次分明、与台词具象强绑定的透明底分层 SVG（\`svgCode\`），它会直接叠加在电影级暗夜聚光影棚 / 工业蓝图光学棚 / 暖白宣纸底座之上，并自动获得 2.5D 缓慢推拉运镜与呼吸浮光！
+export const REMOTION_AND_THREE_GUIDE = `
+【V6 双引擎开源电影级视觉规范：Remotion 2D 过程动画 + Three.js 真 3D 空间】
+你可以为每一镜在两种现代可视化引擎中自由选择最贴合题材的 \`renderMode\`，并编写纯确定性 React/JSX \`remotionCode\`（系统在浏览器内毫秒级 Sucrase 编译运行，并自动提供暗棚/蓝图/宣纸摄影棚灯光、PMREM 环境反射、运镜与底部防重叠字幕）：
 
-硬性美学与技术铁律：
-1. **画布与透明底**：根节点必须为 \`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 640">\`。**严禁画铺满 800x640 的纯色不透明背景矩形！** 保持外围透明，让底层的电影光影舞台 / 宣纸纹理自然透出！
-2. **严禁跨题材串戏（最重要！）**：**除非用户选题明确在讲宇宙、天文、星系、相对论或时空光锥，否则绝对禁止在 SVG 里画星空、银河、相对论双光锥、宇宙圆环或无关科幻几何！** 讲集装箱就画真实的瓦楞钢铁集装箱/岸桥吊机/远洋巨轮/世界航线图/港口码头；讲历史人物就画时代器物与人物剪影；讲经济金融就画货物流/工厂/精准数据图景。
-3. **必须包含光学质感 \`<defs>\`**：至少定义 2 个 \`<linearGradient>\` 或 \`<radialGradient>\`，并定义一个柔和辉光滤镜 \`<filter id="glow"><feGaussianBlur stdDeviation="5" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>\`，让金属、冰雪、建筑、人物光影、器物拥有高级体积感与边缘高光！
-4. **开放世界无限题材精绘（12～32 个精致图层元素）**：
-   - 不要敷衍画几个圆圈或简笔画！用贝塞尔曲线（\`<path>\`）、多层阴影面、高光切面、细节结构（如六角分形冰晶枝杈、覆冰弯曲的高压铁塔与瓷瓶绝缘子、满载彩色瓦楞集装箱的巨轮与岸桥、古籍书页与羽毛笔、解剖切面/神经元突触、建筑天际线剪影、精致双人剪影/服饰轮廓等）把这一镜台词里的【真实物体与世界场景】画到电影概念图级别！
-   - 善用前/中/后景层次（远景低透明度剪影 + 中景渐变主体 + 前景高光细节与精致标注线）。
-5. **明暗摄影棚色板严格适配**：
-   - 暗夜电影/工业蓝图棚（\`isLight=false\`）：主结构用深琉璃蓝/玄墨灰（\`#0F172A\` / \`#1E293B\` / \`#334155\`）配透光高光边，主发光色用暖金（\`#F5C451\` / \`#FBBF24\`）、冰青（\`#38BDF8\` / \`#7DD3FC\`）、琥珀橙（\`#FB923C\`）与象牙白（\`#F8FAFC\`），高对比且克制高级。
-   - 暖白宣纸摄影棚（\`isLight=true\`）：主线条与剪影用温润炭墨（\`#1C1917\` / \`#292524\` / \`#44403C\`），辅以朱砂陶红（\`#B45309\` / \`#C2410C\`）、靛蓝（\`#1E3A5F\`）与低饱和水彩晕染（\`opacity="0.22~0.85"\`）。
-6. **构图安全与严禁重复字幕**：主体集中在 \`x: 70..730, y: 40..570\`；严禁把底部主字幕 \`headline\` 抄写进 SVG！最多可放 1～2 个极简数据/年代锚点（如 \`"0.002 g"\`、\`"1956"\`、\`"30 吨"\`），字体清晰克制。严禁任何 \`<script>\`、事件属性、\`<foreignObject>\` 或外链图片。`;
+一、\`renderMode: "three-3d"\`（适合开场钩子、空间结构、机械/交通工具/建筑/天体/物理受力/高潮奇观，建议占全片 35%~45%）：
+- 必须导出单个 React 组件：\`export default function Scene({ theme, durationInFrames }) { ... return (<group position={[0, 0.2, 0]}>...</group>); }\`
+- **绝对禁止使用 \`useFrame()\`！绝对禁止嵌套 \`<Canvas>\` 或 \`<ThreeCanvas>\`！**
+- 全部旋转、位移、缩放、部件展开必须严格由 Remotion \`useCurrentFrame()\`, \`useVideoConfig()\`, \`interpolate()\`, \`spring()\`, \`Easing\` 驱动！
+- **多部件 PBR 实体组合铁律**：必须用 5~14 个不同几何体（\`boxGeometry\` / \`cylinderGeometry\` / \`torusGeometry\` / \`coneGeometry\` / \`sphereGeometry\` / \`octahedronGeometry\` / \`icosahedronGeometry\`）组合成一眼认出的具体 3D 模型（如集装箱货轮+堆叠箱体+龙门吊、分子/晶格、桥梁/高压塔、行星轨道、立体柱状对比塔等），严禁只放 1 个孤零零的方块或圆球！
+- 每个 \`<meshStandardMaterial>\` 合理搭配 \`color\`（使用 \`theme.accent\`、\`theme.secondaryAccent\`、深板岩金属色等）、\`roughness\` (0.18~0.75)、\`metalness\` (0.15~0.9) 与适度 \`emissive\`；整体尺寸控制在半径 2.4 以内，位于 \`y: -1.3 ~ +1.8\` 空间内，避免出画。
+
+二、\`renderMode: "remotion-2d"\`（适合过程演变、动态折线/柱图、剖面机制、人物故事、因果流向与数据对比，建议占全片 55%~65%）：
+- 必须导出单个 React 组件：\`export default function Scene({ theme, durationInFrames }) { ... return (<svg viewBox="0 0 800 460" style={{ width: '100%', height: '100%', overflow: 'visible' }}>...</svg>); }\`
+- **真正的过程级动态表达（严禁画静态死图！）**：
+  - 使用内置 \`<AnimatedPath d="..." stroke={theme.accent} strokeWidth={5} length={900} startFrame={2} endFrame={Math.max(20, durationInFrames - 12)} />\` 让曲线、航线、结构轮廓随帧真实一笔笔画出！
+  - 使用 \`spring({ frame, fps, config: { damping: 16, stiffness: 90 } })\` 和 \`interpolate(frame, [0, durationInFrames], [...])\` 驱动部件位移、柱体生长、齿轮旋转、节点点亮、进度推进！
+- **零遮挡构图铁律**：严禁铺满画布的背景 \`<rect>\`；严禁英文技术代号；严禁在 SVG 内重复抄写完整字幕句子（只允许 1~2 个简短中文标注或关键数字）。
+
+三、注入到 \`remotionCode\` 作用域的可用变量（无需写 import 语句）：
+\`React\`, \`Fragment\`, \`useMemo\`, \`useRef\`, \`AbsoluteFill\`, \`Sequence\`, \`useCurrentFrame\`, \`useVideoConfig\`, \`interpolate\`, \`spring\`, \`Easing\`, \`random\`, \`THREE\`, \`AnimatedPath\`, \`SpringCounter\`。
+严禁访问 \`window\` / \`document\` / \`fetch\` / \`setTimeout\` / \`useFrame\`！`;
+
+export const BESPOKE_SVG_ART_GUIDE = `
+【开放世界三层景深精绘 SVG 插画规范 · 图文 100% 强绑定铁律】
+你需要为每一镜创作一张真正精细、具有电影插画/博物馆图解质感、且与本镜口播台词（headline）和具象主体（concreteVisualSubject）100% 强绑定的透明底三层 SVG（\`svgCode\`）。**系统会自动解析你的 3 个图层并施加独立 2.5D 视差运镜与错峰入场动画！**
+
+硬性美学与三层结构铁律：
+1. **统一坐标系 + 必须拆分为 3 个景深图层 \`<g>\`**：
+   根节点必须为 \`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 640">\`，包含 \`<defs>\`（至少 2 个 \`<linearGradient>\` / \`<radialGradient>\` + 1 个克制 \`<filter id="glow">\`），并把全部画面元素按景深放进这 3 个独立分组：
+   - \`<g id="layer-bg">\`（远景环境层，低透明度 0.25~0.55）：交代场景空间（如港口天际线、海面波纹、实验室网格台、城市建筑剪影、书桌平面等），**严禁画铺满画布的大面积不透明背景矩形（任何 <rect> 宽高均不允许同时 >= 65% 画布）！**
+   - \`<g id="layer-hero">\`（中景具象主体层，画面主角）：用细腻的贝塞尔 \`<path>\`、透视切面、结构纹理、阴影与高光边，把 \`headline\` 和 \`concreteVisualSubject\` 指定的真实物体/人物/机械/生物/地图画得**一眼秒懂**（16~32 个精致图元，**严禁只画 3 个粗陋平矩形或抽象圆圈敷衍！**）。
+   - \`<g id="layer-fg">\`（前景细节与点睛层）：与主体严丝合缝对齐的前景动势箭头、局部放大细节、或最多 1 个与台词直接呼应的清晰大数字/中文标注（如 \`"0.16 美元"\`、\`"1956年"\`）。
+2. **大画幅电影构图（严禁缩成小图标！）**：
+   - 在 \`viewBox="0 0 800 640"\` 内，核心主体必须大气铺满画布 **68%–82% 面积**（横向跨度 \`x: 90..710\`，纵向跨度 \`y: 70..560\`），绝不要把主体画成一个缩在正中间的小图标！
+3. **严禁图文不符 & 严禁跨题材串戏**：
+   - 画前先默念本镜 \`headline\`：观众**闭着眼睛不看字幕、只看你的图，也能猜出这句在讲什么**！
+   - **除非选题明确讲宇宙/天文/相对论，否则严禁出现星空、银河、光锥或无关科幻圆环！**
+4. **明暗摄影棚色板严格适配**：
+   - 暗夜摄影棚（\`isLight=false\`）：结构用深海蓝灰/金属板岩色（\`#1E293B\` / \`#334155\` / \`#475569\`）配清晰亮边，主视觉色用暖金（\`#F5C451\`）、冰青（\`#38BDF8\`）、陶橙（\`#FB923C\`）、翡翠绿（\`#34D399\`）与象牙白（\`#F8FAFC\`）。
+   - 暖白宣纸摄影棚（\`isLight=true\`）：结构线条用温润炭墨（\`#1C1917\` / \`#292524\`），辅以朱砂红（\`#C2410C\`）、靛蓝（\`#1E3A5F\`）、琥珀褐（\`#B45309\`）与低饱和水彩平涂。
+5. **严禁英文机械代号 & 严禁抄写整句字幕**：**严禁出现任何英文单词/机械代号（如 \`PORT_SYNC\`、\`STANDARD MATRIX\`、\`SYS_01\`）**；默认不写 \`<text>\`，仅在需要强调核心数字时可附 1 个极简数字标注（如 \`90%\`、\`20ft\`）；严禁 \`<script>\` / \`<foreignObject>\` / 事件属性 / 外链图片。`;
 
 export const BESPOKE_DRAW_CODE_GUIDE = `
-【Canvas 2D 动态叠层代码规范（与分层 SVG 协同演出，专注“活起来的电影动效”！）】
-你编写的是叠加在「电影摄影棚底座 + 分层 SVG 主画稿」之上的 JavaScript 动态层（直接接收 \`ctx\` 和 \`v\`，不要写 function 外壳）：
-可用工具 \`v\`：
-- 画布坐标：\`v.w\`, \`v.h\`, \`v.cx\` (=w*0.5), \`v.cy\` (=h*0.43), \`v.u\` (短边参考尺), \`v.t\` (秒), \`v.p\` (0..1进场进度), \`v.beat\` (0..1节拍脉冲), \`v.isPortrait\`, \`v.isLight\`
-- 自适应高对比色：\`v.ink\`, \`v.muted\`, \`v.accent\`, \`v.secondary\`, \`v.hexAlpha(hex, a)\`
-- 数学：\`v.ease(x)\`, \`v.easeInOut(x)\`, \`v.clamp(x)\`, \`v.lerp(a,b,f)\`, \`v.rng(seed)\`
-- 动效与信息标注工具：
-  - \`v.drawPillTag(text, x, y, color, alpha)\`：高可读数据/阶段/年代标注胶囊（如 \`"0.002 克 · 1 片雪花"\`、\`"1956 · 理想X号"\`）
-  - \`v.drawGlowDot(x, y, r, color, alpha)\`：随节拍呼吸的电影光点、火花、雪粒、信号脉冲
-  - \`v.drawGlowCurve(points, prog, color, lineWidth)\`：沿曲线奔跑的流光轨迹/电流/航线
-  - \`v.drawLine(x1, y1, x2, y2, prog, color, lineWidth, alpha)\`：精密引线/测量标尺
-  - \`v.drawProgressBar(x, y, width, height, frac, color, label)\`：动态增长对比条
-  - \`v.drawCircleArc(x, y, r, startAngle, endAngle, prog, color, lineWidth, alpha)\`：脉冲光环/扫描弧
-  - \`v.drawTicks(x, y, r, count, tickLen, angleOffset, color, alpha)\`：精密仪表刻度
-  - \`v.drawText(text, x, y, size, color, align, weight, mono)\`：简洁数字/指标文字（注意：\`y\` 严禁超过 \`v.h * 0.66\`）
-  - 当镜头核心是「动态行走/递物品/对话互动的人物剧情」且 SVG 负责环境/建筑背景时，也可调用 \`v.drawCharacter({ role, pose, mood, prop, x, y, scale, facing, coatColor, alpha })\`、\`v.drawCrowd(...)\`、\`v.drawSpeechBubble(...)\` 让人物在场景中生动演出！
+【Canvas 2D 纯氛围微动效层规范 · 零碰撞铁律】
+主体插画与所有标注已经全部由三层 SVG（\`layer-bg\` / \`layer-hero\` / \`layer-fg\`）在统一坐标系下完美完成！你编写的 \`drawCode\` 只负责**极克制的外围环境微动效**（如随 \`v.beat\` 呼吸的微尘/雨丝/浪花微粒/漂浮光点），绝不和 SVG 抢任何视觉重心！
 
-【协同铁律】
-1. **克制协同，不遮挡 SVG 主视觉**：因为这一镜已经有精美的 \`svgCode\` 主画稿居中展示，\`drawCode\` 应该专注做好【动态粒子/飘雪/光斑、流动的轨迹脉冲、边缘精密数据标签 \`drawPillTag\`、随 \`v.beat\` 脉动的光学辉光】——绝不要在画布正中央糊上一堆杂乱粗线把 SVG 盖死！
-2. **构图安全区**：所有绘制严格控制在 \`y: v.h * 0.08\` 到 \`v.h * 0.66\` 之间，\`v.h * 0.69\` 以下绝对留空给底部字幕；**严禁用 \`v.drawText\` 重复绘制底部主标题 \`headline\`**。
-3. **明暗自适应**：严禁写死 \`#FFFFFF\` 或 \`#000000\`，一律使用 \`v.ink\` / \`v.accent\` / \`v.secondary\` / \`v.muted\`。
-4. **轻量丝滑**：控制在 12~26 行干净纯 JS，禁止访问 window/document/fetch/eval。`;
+可用工具 \`v\`：
+- 坐标与时间：\`v.cx\`, \`v.cy\`, \`v.u\`, \`v.t\`, \`v.p\`, \`v.beat\`, \`v.isLight\`, \`v.accent\`, \`v.secondary\`, \`v.muted\`, \`v.hexAlpha(hex, a)\`, \`v.rng(seed)\`
+- 推荐动效函数（严格按参数顺序）：
+  - \`v.drawGlowDot(x, y, r, color, alpha)\`
+
+【绝对红线（违反即遮挡）】：
+1. **绝对禁止清屏或铺底**：严禁大面积 \`ctx.fillRect\` 或 \`ctx.clearRect\`！
+2. **严禁绘制任何文字、标签胶囊、粗圆弧或贯穿中心的线条**：**不要调用 \`v.drawPillTag\` 或 \`v.drawText\`**，不要在中心半径 \`< 0.36 * v.u\` 区域画线或强光束！
+3. **只做轻量环境氛围微粒**：8~14 行干净 JS，用 6~14 颗低透明度外围漂浮微光点（\`alpha <= 0.45\`）随 \`v.t\` 与 \`v.beat\` 轻柔律动即可。`;
 
 const CUSTOM_SCORE_SCHEMA = {
   type: Type.OBJECT,
@@ -166,7 +185,7 @@ const CUSTOM_SCORE_SCHEMA = {
 };
 
 /**
- * Composes an original, script-specific multi-movement CustomMusicScore via Gemini (Free Tier).
+ * Composes an original, script-specific multi-movement CustomMusicScore via Gemini.
  */
 export async function composeCustomMusicScore(params: {
   ai: GoogleGenAI;
@@ -196,7 +215,7 @@ ${variationHint ? `本次重新作曲特别要求：${variationHint}` : ''}
 完整分镜节拍（共 ${scenes.length} 镜，索引 0 到 ${scenes.length - 1}）：
 ${beatList}
 
-请输出 3～4 个覆盖 0 到 ${scenes.length - 1} 镜的独立乐章（sections），每个乐章要有截然不同的主旋律音符序列（melodyPattern 包含合理的休止符 -1 让旋律有呼吸感）、专属和弦进行（chords）、低音走向（bassPattern）与打击乐质感（percussionStyle），并在高潮前可留出轻柔或停顿呼吸。`,
+请输出 3～4 个覆盖 0 到 ${scenes.length - 1} 镜的独立乐章（sections），每个乐章要有截然不同的主旋律音符序列（melodyPattern 包含合理的休止符 -1 让旋律有呼吸感）、专属和弦进行（chords）、低音走向（bassPattern）与打击乐质感（percussionStyle），并在高潮前或 interlude 镜留出轻柔停顿呼吸。`,
     config: {
       thinkingConfig: { thinkingLevel: tier.thinkingLevel },
       systemInstruction:
@@ -219,28 +238,141 @@ export const VISUAL_BATCH_SCHEMA = {
         type: Type.OBJECT,
         properties: {
           index: { type: Type.INTEGER },
+          renderMode: {
+            type: Type.STRING,
+            description:
+              'Choose "three-3d" for spatial/mechanical/architectural/physics/hook/climax 3D models (35-45% of scenes), or "remotion-2d" for animated SVG path-draw/chart/cutaway process motion (55-65% of scenes).',
+          },
+          transitionStyle: {
+            type: Type.STRING,
+            description: 'One of: fade, slide, wipe',
+          },
+          remotionCode: {
+            type: Type.STRING,
+            description:
+              'Deterministic React/TSX component (`export default function Scene({ theme, durationInFrames }) { ... }`) using useCurrentFrame(), useVideoConfig(), interpolate(), spring(), Easing, AnimatedPath (for remotion-2d) or composite 5-14 mesh PBR <group> (for three-3d). NEVER useFrame(), NEVER <Canvas>, NEVER fetch/window/document.',
+          },
           svgCode: {
             type: Type.STRING,
             description:
-              'Rich multi-layer transparent-background SVG (<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 640">...</svg>) with <defs> gradients, glow filter, and 12-30 detailed vector layers strictly illustrating this beat headline & visualBrief.',
+              'Optional lightweight open-world fallback SVG (<svg viewBox="0 0 800 640">...</svg>). May be empty string when remotionCode is complete.',
           },
           drawCode: {
             type: Type.STRING,
             description:
-              'Focused Canvas2D kinetic overlay JS body (12-26 lines using ctx and v helpers) adding live motion, particles, glowing trails, or crisp pill tags harmoniously around the SVG without obscuring it.',
+              'Optional fallback Canvas2D JS snippet. May be empty string when remotionCode is complete.',
           },
         },
-        required: ['index', 'svgCode', 'drawCode'],
+        required: ['index', 'renderMode', 'transitionStyle', 'remotionCode'],
       },
     },
   },
   required: ['items'],
 };
 
+const PREVIEW_SVG_SCHEMA = {
+  type: Type.OBJECT,
+  properties: {
+    svgCode: {
+      type: Type.STRING,
+      description:
+        'Open-world transparent-background 3-plane SVG (<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 640"><defs>...</defs><g id="layer-bg">...</g><g id="layer-hero">...</g><g id="layer-fg">...</g></svg>) illustrating this direction visual metaphor and opening beat in its distinctive palette & art style.',
+    },
+  },
+  required: ['svgCode'],
+};
+
 /**
- * Generates bespoke, open-world rich layered `svgCode` illustrations AND harmonious kinetic `drawCode`
- * overlays in parallel batches (3-5 scenes per batch) so every single beat achieves museum-grade craft
- * on top of the restored Three.js 3D / Optical / Paper cinema foundation.
+ * Generates real open-world bespoke hero preview SVGs in parallel for Step 2 direction cards
+ * so users see genuine topic-accurate visual styles before committing to full video production.
+ */
+export async function authorDirectionPreviewSvgs(params: {
+  ai: GoogleGenAI;
+  topic: string;
+  directions: Array<{
+    id: string;
+    name: string;
+    visualWorld: VisualWorldId;
+    themeId: string;
+    visualMetaphor: string;
+    isLight: boolean;
+    openingHeadline: string;
+    openingSubject: string;
+  }>;
+}): Promise<Map<string, string>> {
+  const { ai, topic, directions } = params;
+  const result = new Map<string, string>();
+  if (!directions.length) return result;
+
+  const tier = CREATIVE_MODEL_TIERS.fast_chat;
+  const settled = await Promise.allSettled(
+    directions.map(async (dir) => {
+      const paletteHint = dir.isLight
+        ? '暖白宣纸插画风格（炭墨 #1C1917 线稿 + 朱砂红 #C2410C + 靛蓝 #1E3A5F + 琥珀水彩层次）'
+        : dir.themeId === 'cyan-blueprint'
+          ? '深蓝精密工程蓝图风格（冰青 #38BDF8 透光剖面 + 精密标尺线 + 暖白高光 #F8FAFC）'
+          : dir.themeId === 'kinetic-pulse'
+            ? '高对比纪实海报波普撞色风格（亮珊瑚红 #FB7185 + 琥珀金 #FBBF24 + 靛青 #38BDF8 锐利切面）'
+            : dir.themeId === 'dark-math'
+              ? '深邃几何光学美学风格（翡翠青 #34D399 + 冰蓝 #60A5FA + 暖金 #F5C451 精密光路）'
+              : '电影暗棚鎏金纪录片质感（深板岩结构 #1E293B/#334155 + 鎏金高光 #F5C451 + 琥珀橙 #FB923C）';
+
+      const requestOnce = async (extraHint = ''): Promise<string | null> => {
+        const resp = await generateContentWithRetry(ai, {
+          model: tier.model,
+          contents: `选题：${topic}
+方案风格名称：${dir.name}
+视觉调性与色板：${paletteHint}
+视觉主意象：${dir.visualMetaphor}
+开场画面主体：${dir.openingSubject}
+开场台词（仅供理解画面，严禁抄写整句进图）：${dir.openingHeadline}
+
+请创作 1 张代表本方案美术风格的高辨识度、大画幅透明底三层 SVG 概念定妆图（<g id="layer-bg"> + <g id="layer-hero"> + <g id="layer-fg">，主体占满 viewBox="0 0 800 640" 中 x:90..710, y:70..560 的 70%+ 空间，14~24 个精致图元，严禁全屏纯色背景 <rect>，严禁任何英文文字）。${extraHint}`,
+          config: {
+            maxOutputTokens: 4096,
+            thinkingConfig: { thinkingLevel: tier.thinkingLevel },
+            systemInstruction: `你是资深电影美术概念师，擅长用开放世界三层 SVG 快速画出大气饱满、构图占满画幅的风格定妆视觉图。
+${BESPOKE_SVG_ART_GUIDE}
+只输出合法 JSON 对象。`,
+            responseMimeType: 'application/json',
+            responseSchema: PREVIEW_SVG_SCHEMA,
+          },
+        });
+
+        const parsed = parseJsonSafe<{ svgCode?: string }>(resp.text, {});
+        if (typeof parsed.svgCode === 'string' && parsed.svgCode.trim()) {
+          const check = sanitizeAndValidateSvg(parsed.svgCode);
+          if (check.valid) {
+            return check.sanitizedSvg;
+          }
+        }
+        return null;
+      };
+
+      const first = await requestOnce();
+      if (first) return { id: dir.id, svgCode: first };
+      const retry = await requestOnce('\n注意：请输出结构完整闭合的合法 <svg viewBox="0 0 800 640">，切勿截断。');
+      if (retry) return { id: dir.id, svgCode: retry };
+      return null;
+    })
+  );
+
+  for (const s of settled) {
+    if (s.status === 'fulfilled' && s.value) {
+      result.set(s.value.id, s.value.svgCode);
+    }
+  }
+  return result;
+}
+
+function isInterludeScene(scene: VibeScene): boolean {
+  return scene.role === 'interlude' || scene.layoutMode === 'interlude';
+}
+
+/**
+ * Generates bespoke, open-world rich layered `svgCode` illustrations AND zero-overlap beat-synced
+ * periphery `drawCode` overlays in parallel batches.
+ * Skips blackout `interlude` scenes cleanly and feeds per-scene musical rhythm cues into motion timing!
  */
 export async function authorBespokeDrawCodeForScenes(params: {
   ai: GoogleGenAI;
@@ -250,55 +382,77 @@ export async function authorBespokeDrawCodeForScenes(params: {
   aspectRatio: AspectRatio;
   isLight: boolean;
   scenes: VibeScene[];
+  musicalCues?: string[];
   emit: SignalEmitter;
 }): Promise<VibeScene[]> {
-  const { ai, topic, visualWorld, visualMetaphor, aspectRatio, isLight, scenes, emit } = params;
+  const {
+    ai,
+    topic,
+    visualWorld,
+    visualMetaphor,
+    aspectRatio,
+    isLight,
+    scenes,
+    musicalCues,
+    emit,
+  } = params;
   const tStart = Date.now();
   const tier = CREATIVE_MODEL_TIERS.production_build;
+
+  const drawableTargets = scenes
+    .map((scene, index) => ({ index, scene }))
+    .filter(({ scene }) => !isInterludeScene(scene));
 
   emit({
     phase: 'code',
     status: 'running',
-    label: `Art & Coding Agent 正在为全部 ${scenes.length} 镜并行精绘开放世界分层 SVG 与动态层`,
-    detail: '结合 3D/光学摄影棚底座，逐镜构建高精细度渐变光影 SVG 原画与实时动画层...',
+    label: `Remotion × Three.js 引擎正在编排 ${drawableTargets.length} 镜 3D 模型与过程级动画代码`,
+    detail: '按镜智能分配 Three.js PBR 3D 空间与 Remotion SVG 路径绘制动画，毫秒级确定性编译...',
   });
 
-  // Split into clean 4-5 scene batches and execute with bounded concurrency (2) to avoid Free Tier 503 spikes
-  const batchSize = scenes.length <= 8 ? Math.ceil(scenes.length / 2) : 4;
+  // Keep each batch small (2 scenes) so Flash NEVER truncates rich TSX payloads; run 3 in parallel for speed!
+  const batchSize = 2;
   const batches: Array<Array<{ index: number; scene: VibeScene }>> = [];
-  for (let i = 0; i < scenes.length; i += batchSize) {
-    batches.push(
-      scenes.slice(i, i + batchSize).map((scene, offset) => ({ index: i + offset, scene }))
-    );
+  for (let i = 0; i < drawableTargets.length; i += batchSize) {
+    batches.push(drawableTargets.slice(i, i + batchSize));
   }
 
   const runBatch = async (batch: Array<{ index: number; scene: VibeScene }>) => {
     const specLines = batch
-      .map(
-        ({ index, scene }) =>
-          `- index ${index} | 角色:${scene.role} | 事件:${scene.visualEvent || 'appear'} | 台词:「${scene.headline}」 | 画面意图: ${scene.visualBrief || scene.headline}${scene.metricCallout?.value ? ` | 核心数字:${scene.metricCallout.value}${scene.metricCallout.unit || ''}${scene.metricCallout.note ? `(${scene.metricCallout.note})` : ''}` : ''}`
-      )
+      .map(({ index, scene }) => {
+        const sceneLight =
+          scene.studioTone === 'parchment'
+            ? true
+            : scene.studioTone === 'obsidian'
+              ? false
+              : isLight;
+        const musicHint = musicalCues?.[index] ? ` | 音乐卡点:${musicalCues[index]}` : '';
+        const subject = scene.concreteVisualSubject || scene.visualBrief || scene.headline;
+        const suggestedMode =
+          index === 0 || scene.role === 'hook' || scene.tension && scene.tension >= 0.8 || index % 3 === 0
+            ? 'three-3d（推荐优先用 3D PBR 复合模型）'
+            : 'remotion-2d（推荐用 SVG 动态路径绘制/过程演进）';
+        return `- index ${index} | 建议引擎:${suggestedMode} | 底色:${sceneLight ? '浅色宣纸' : '暗夜影棚'} | 情绪光色:${scene.moodShift || 'neutral'} | 必须展现的具象主体:「${subject}」 | 台词:「${scene.headline}」${scene.metricCallout?.value ? ` | 核心数字:${scene.metricCallout.value}${scene.metricCallout.unit || ''}` : ''}${musicHint}`;
+      })
       .join('\n');
 
     const resp = await generateContentWithRetry(ai, {
       model: tier.model,
       contents: `选题：${topic}
-摄影棚美学底座：${visualWorld}（${isLight ? '暖白宣纸浅色背景 isLight=true，请用炭墨/朱砂/靛蓝水彩风' : '深邃 3D/光学暗夜摄影棚 isLight=false，请用透光玻璃蓝/暖金/冰青辉光风'}，画幅 ${aspectRatio}）
+摄影棚美学底座：${visualWorld}（默认${isLight ? '暖白宣纸 isLight=true' : '暗夜电影棚 isLight=false'}，画幅 ${aspectRatio}）
 全片视觉主意象：${visualMetaphor}
 
-请为以下 ${batch.length} 个分镜逐一创作：
-1. \`svgCode\`：开放世界高精细度透明底分层 SVG 主画稿（带 <defs> 渐变与 glow 滤镜、12~26 个结构图层，把这一镜台词里的具体世界、物体、建筑、自然现象或人物瞬间精细画出来！）
-2. \`drawCode\`：叠加在 SVG 上的克制动态层 JS（负责飘雪/流光/信号脉冲/精致数据胶囊标签 \`v.drawPillTag\` 或必要时的角色互动，绝不糊满中央遮挡 SVG！）
+请为以下 ${batch.length} 个分镜逐一创作高水准、纯确定性的 Remotion 2D 过程动画或 Three.js 3D 场景组件（\`renderMode\` + \`transitionStyle\` + \`remotionCode\`）：
+- 切记：严禁使用 \`useFrame()\`，严禁嵌套 \`<Canvas>\` / \`<ThreeCanvas>\`，所有动效 100% 由 \`useCurrentFrame()\` + \`interpolate()\` + \`spring()\` 驱动！
+- 必须紧紧贴合每镜指定的「具象主体」和台词，绝不偷懒画单个简单方块或空洞抽象圆圈！
 
 分镜清单：
-${specLines}
-
-要求：确保相邻镜头的构图景别（微观特写 / 中景对峙 / 宏观全景）和主体造型有明显电影剪辑层次！`,
+${specLines}`,
       config: {
+        maxOutputTokens: 8192,
         thinkingConfig: { thinkingLevel: tier.thinkingLevel },
-        systemInstruction: `你是顶级概念美术插画师 + 视觉动画工程师（兼具 Kurzgesagt、3Blue1Brown 与博物馆精密图解审美）。
-${BESPOKE_SVG_ART_GUIDE}
-${BESPOKE_DRAW_CODE_GUIDE}
+        systemInstruction: `你是顶级 Remotion 视觉动效工程师 + Three.js 3D 创意技术美术（3Blue1Brown × Kurzgesagt × Apple Keynote 级别质感）。
+${REMOTION_AND_THREE_GUIDE}
 只输出合法 JSON 对象。`,
         responseMimeType: 'application/json',
         responseSchema: VISUAL_BATCH_SCHEMA,
@@ -306,15 +460,31 @@ ${BESPOKE_DRAW_CODE_GUIDE}
     });
 
     const parsed = parseJsonSafe<{
-      items?: Array<{ index: number; svgCode?: string; drawCode?: string }>;
+      items?: Array<{
+        index: number;
+        renderMode?: SceneRenderMode;
+        transitionStyle?: SceneTransitionStyle;
+        remotionCode?: string;
+        svgCode?: string;
+        drawCode?: string;
+      }>;
     }>(resp.text, {});
     return Array.isArray(parsed.items) ? parsed.items : [];
   };
 
-  const batchResults: Array<Array<{ index: number; svgCode?: string; drawCode?: string }>> = [];
-  for (let b = 0; b < batches.length; b += 2) {
-    const pair = batches.slice(b, b + 2);
-    const settled = await Promise.allSettled(pair.map((chunk) => runBatch(chunk)));
+  const batchResults: Array<
+    Array<{
+      index: number;
+      renderMode?: SceneRenderMode;
+      transitionStyle?: SceneTransitionStyle;
+      remotionCode?: string;
+      svgCode?: string;
+      drawCode?: string;
+    }>
+  > = [];
+  for (let b = 0; b < batches.length; b += 3) {
+    const group = batches.slice(b, b + 3);
+    const settled = await Promise.allSettled(group.map((chunk) => runBatch(chunk)));
     for (const s of settled) {
       if (s.status === 'fulfilled') {
         batchResults.push(s.value);
@@ -323,12 +493,39 @@ ${BESPOKE_DRAW_CODE_GUIDE}
       }
     }
   }
+
+  const validTransitions = new Set<SceneTransitionStyle>(['fade', 'slide', 'wipe', 'none']);
+  const remotionMap = new Map<
+    number,
+    { renderMode: SceneRenderMode; remotionCode: string; transitionStyle: SceneTransitionStyle }
+  >();
   const svgMap = new Map<number, string>();
   const codeMap = new Map<number, string>();
 
   for (const list of batchResults) {
     for (const item of list) {
       if (typeof item?.index !== 'number') continue;
+      const mode: SceneRenderMode =
+        item.renderMode === 'three-3d' || item.renderMode === 'remotion-2d'
+          ? item.renderMode
+          : 'remotion-2d';
+      const trans: SceneTransitionStyle = validTransitions.has(
+        item.transitionStyle as SceneTransitionStyle
+      )
+        ? (item.transitionStyle as SceneTransitionStyle)
+        : item.index % 3 === 0
+          ? 'fade'
+          : item.index % 3 === 1
+            ? 'slide'
+            : 'wipe';
+
+      if (typeof item.remotionCode === 'string' && item.remotionCode.trim()) {
+        remotionMap.set(item.index, {
+          renderMode: mode,
+          remotionCode: item.remotionCode.trim(),
+          transitionStyle: trans,
+        });
+      }
       if (typeof item.svgCode === 'string' && item.svgCode.trim()) {
         const checked = sanitizeAndValidateSvg(item.svgCode);
         if (checked.valid) {
@@ -341,17 +538,35 @@ ${BESPOKE_DRAW_CODE_GUIDE}
     }
   }
 
-  const updated = scenes.map((scene, idx) => ({
-    ...scene,
-    svgCode: svgMap.get(idx) ?? scene.svgCode ?? '',
-    drawCode: codeMap.get(idx) ?? scene.drawCode ?? '',
-  }));
+  let three3dCount = 0;
+  let remotion2dCount = 0;
+
+  const updated = scenes.map((scene, idx) => {
+    if (isInterludeScene(scene)) {
+      return { ...scene, renderMode: 'svg-canvas' as const, remotionCode: '', svgCode: '', drawCode: '' };
+    }
+    const rEntry = remotionMap.get(idx);
+    if (rEntry?.renderMode === 'three-3d') three3dCount += 1;
+    else if (rEntry?.renderMode === 'remotion-2d') remotion2dCount += 1;
+
+    return {
+      ...scene,
+      renderMode: rEntry?.renderMode ?? scene.renderMode ?? 'svg-canvas',
+      remotionCode: rEntry?.remotionCode ?? scene.remotionCode ?? '',
+      transitionStyle:
+        rEntry?.transitionStyle ??
+        scene.transitionStyle ??
+        (idx % 3 === 0 ? 'fade' : idx % 3 === 1 ? 'slide' : 'wipe'),
+      svgCode: svgMap.get(idx) ?? scene.svgCode ?? '',
+      drawCode: codeMap.get(idx) ?? scene.drawCode ?? '',
+    };
+  });
 
   emit({
     phase: 'code',
     status: 'done',
-    label: `已精绘 ${svgMap.size}/${scenes.length} 镜开放世界分层 SVG + ${codeMap.size}/${scenes.length} 镜动态叠层`,
-    detail: '即将送入无头沙箱试跑、SVG 结构清洗与语义审片质检',
+    label: `已生成 ${three3dCount} 镜 Three.js 3D 场景 + ${remotion2dCount} 镜 Remotion 2D 过程动画`,
+    detail: '即将进入 Sucrase 无头编译校验与语义审片闭环',
     elapsedMs: Date.now() - tStart,
   });
 
@@ -368,8 +583,8 @@ const CRITIC_SCHEMA = {
         type: Type.OBJECT,
         properties: {
           index: { type: Type.INTEGER },
-          reason: { type: Type.STRING, description: 'Short Chinese diagnosis of why visuals do not match headline' },
-          fixInstruction: { type: Type.STRING, description: 'Concrete Chinese visual instruction telling Art/Coder exactly what layered SVG subject and motion accents to draw instead' },
+          reason: { type: Type.STRING, description: 'Short Chinese diagnosis of why visuals do not match headline or concreteVisualSubject' },
+          fixInstruction: { type: Type.STRING, description: 'Concrete Chinese visual instruction telling Art/Coder exactly what layered SVG subject and periphery-only motion accents to draw instead' },
         },
         required: ['index', 'reason', 'fixInstruction'],
       },
@@ -378,12 +593,29 @@ const CRITIC_SCHEMA = {
   required: ['summary', 'flagged'],
 };
 
+function withQaTimeout<T>(promise: Promise<T>, ms: number, label: string): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error(`${label} exceeded QA budget (${ms}ms)`)), ms);
+    promise.then(
+      (v) => {
+        clearTimeout(timer);
+        resolve(v);
+      },
+      (err) => {
+        clearTimeout(timer);
+        reject(err);
+      }
+    );
+  });
+}
+
 /**
- * Real Two-Layer Automated Quality Gate (Pre-Render Code & SVG Gate):
- * Layer 1: Server-Side SVG Structural Sanitization + Headless Sandbox Dry-Run with Auto-Repair.
- * Layer 2: Semantic Visual-Copy Critic Agent auditing whether every beat's svgCode + drawCode
- *          concretely matches its headline, automatically rewriting weak/generic beats!
- * (Followed in Studio by Upgrade #1: Real Multimodal Vision-in-the-Loop Screenshot Audit!)
+ * Honest Two-Layer Automated Quality Gate with Hard Budget Guard:
+ * Layer 1 (0ms deterministic): SVG structural + anti-backdrop sanitization AND Layer-1 sandbox dry-run
+ *          catching opaque fillRect / clearRect / syntax errors.
+ * Layer 2 (bounded semantic critic): audits concreteVisualSubject alignment & zero-occlusion, with a hard
+ *          75s budget; if any scene remains unverified or budget exhausts, honestly flags `needsVisualReview`
+ *          and `unverifiedSceneIndices` instead of silently passing!
  */
 export async function runSandboxAndSemanticQaGate(params: {
   ai: GoogleGenAI;
@@ -402,24 +634,44 @@ export async function runSandboxAndSemanticQaGate(params: {
   const isPortrait = aspectRatio === '9:16' || aspectRatio === '3:4';
   let workingScenes = [...params.scenes];
   const tQa = Date.now();
+  const QA_BUDGET_MS = 75_000;
+  let budgetExhausted = false;
+
+  const remainingMs = () => Math.max(0, QA_BUDGET_MS - (Date.now() - tQa));
 
   emit({
     phase: 'qa',
     status: 'running',
-    label: 'QA 质检 Agent 正在校验分层 SVG、沙箱试跑动态代码并审核图文语义匹配',
-    detail: '第 1 层：SVG 安全/丰富度清洗 + JS 无头试跑 · 第 2 层：逐镜图文相关性审片',
+    label: 'QA 质检 Agent 正在执行三层防遮挡沙箱校验与具象语义审片',
+    detail: '第 1 层：SVG 透底清洗 + 拦截不透明矩形/清屏 · 第 2 层：具象主体与图文一致性审片',
   });
 
-  // --- LAYER 1: SVG Structural Validation + Headless Sandbox Dry-Run Verification ---
+  // --- LAYER 1: Deterministic Remotion/Three.js Sucrase + SVG Sandbox Dry-Run ---
   const failedForSandbox: Array<{ index: number; error: string }> = [];
   for (let i = 0; i < workingScenes.length; i++) {
-    const svgRes = sanitizeAndValidateSvg(workingScenes[i].svgCode);
-    const jsRes = validateAndDryRunDrawCode(workingScenes[i].drawCode || '', {
-      isLight,
+    const sc = workingScenes[i];
+    if (isInterludeScene(sc)) continue;
+
+    if (sc.renderMode === 'three-3d' || sc.renderMode === 'remotion-2d') {
+      const rCheck = validateRemotionCode(sc.remotionCode || '', sc.renderMode);
+      if (!rCheck.valid) {
+        failedForSandbox.push({
+          index: i,
+          error: `Remotion(${sc.renderMode}): ${rCheck.issues.join('; ')}`,
+        });
+      }
+      continue;
+    }
+
+    const sceneLight =
+      sc.studioTone === 'parchment' ? true : sc.studioTone === 'obsidian' ? false : isLight;
+    const svgRes = sanitizeAndValidateSvg(sc.svgCode);
+    const jsRes = validateAndDryRunDrawCode(sc.drawCode || '', {
+      isLight: sceneLight,
       isPortrait,
     });
     if (svgRes.valid) {
-      workingScenes[i] = { ...workingScenes[i], svgCode: svgRes.sanitizedSvg };
+      workingScenes[i] = { ...sc, svgCode: svgRes.sanitizedSvg };
     }
     if (!svgRes.valid || !jsRes.ok) {
       const reasons = [
@@ -432,200 +684,311 @@ export async function runSandboxAndSemanticQaGate(params: {
 
   let sandboxRepairedCount = 0;
   let svgRepairedCount = 0;
-  if (failedForSandbox.length > 0) {
+  if (failedForSandbox.length > 0 && remainingMs() > 12_000) {
     emit({
       phase: 'qa',
       status: 'running',
-      label: `沙箱与 SVG 校验拦下 ${failedForSandbox.length} 镜异常，正在自动打回 AI 修复`,
+      label: `Sucrase 沙箱拦下 ${failedForSandbox.length} 镜语法/安全异常，正在自动打回 AI 修复`,
       detail: failedForSandbox
         .slice(0, 3)
         .map((f) => `第${f.index + 1}镜(${f.error})`)
         .join(' · '),
     });
 
-    const repairSpec = failedForSandbox
-      .slice(0, 8)
-      .map(
-        (f) =>
-          `- index ${f.index} | 报错: ${f.error} | 台词:「${workingScenes[f.index].headline}」 | 画面意图: ${workingScenes[f.index].visualBrief || workingScenes[f.index].headline}`
-      )
-      .join('\n');
+    const repairTargets = failedForSandbox.slice(0, 6);
+    const repairChunks: Array<Array<{ index: number; error: string }>> = [];
+    for (let r = 0; r < repairTargets.length; r += 2) {
+      repairChunks.push(repairTargets.slice(r, r + 2));
+    }
 
     try {
-      const repairResp = await generateContentWithRetry(ai, {
-        model: CREATIVE_MODEL_TIERS.production_build.model,
-        contents: `摄影棚模式：${isLight ? '暖白宣纸浅色 isLight=true' : '深邃3D/光学暗色 isLight=false'}
-以下分镜的 svgCode 或 drawCode 校验失败/缺失，请立刻重写干净、精良、无报错、图文强匹配的 svgCode 和 drawCode：
+      const repairSettled = await withQaTimeout(
+        Promise.allSettled(
+          repairChunks.map(async (chunk) => {
+            const repairSpec = chunk
+              .map(
+                (f) =>
+                  `- index ${f.index} | 模式:${workingScenes[f.index].renderMode || 'remotion-2d'} | 报错: ${f.error} | 具象主体:「${workingScenes[f.index].concreteVisualSubject || workingScenes[f.index].visualBrief || workingScenes[f.index].headline}」 | 台词:「${workingScenes[f.index].headline}」`
+              )
+              .join('\n');
+
+            const repairResp = await generateContentWithRetry(ai, {
+              model: CREATIVE_MODEL_TIERS.production_build.model,
+              contents: `摄影棚模式：${isLight ? '暖白宣纸浅色 isLight=true' : '深邃电影棚暗色 isLight=false'}
+以下分镜的 Remotion/Three.js 代码未通过编译或安全校验，请严格按照报错立刻重写干净可编译的 \`remotionCode\`（禁止 useFrame、禁止 fetch/window/document、禁止嵌套 Canvas）：
 ${repairSpec}`,
-        config: {
-          thinkingConfig: { thinkingLevel: CREATIVE_MODEL_TIERS.research_grounded.thinkingLevel },
-          systemInstruction: `你是 SVG 矢量美术与 Canvas 2D 修复工程师。
-${BESPOKE_SVG_ART_GUIDE}
-${BESPOKE_DRAW_CODE_GUIDE}
+              config: {
+                maxOutputTokens: 8192,
+                thinkingConfig: { thinkingLevel: CREATIVE_MODEL_TIERS.research_grounded.thinkingLevel },
+                systemInstruction: `你是 Remotion 4 + Three.js 场景编译修复工程师。
+${REMOTION_AND_THREE_GUIDE}
 只输出合法 JSON。`,
-          responseMimeType: 'application/json',
-          responseSchema: VISUAL_BATCH_SCHEMA,
-        },
-      });
-      const parsedRepair = parseJsonSafe<{
-        items?: Array<{ index: number; svgCode?: string; drawCode?: string }>;
-      }>(repairResp.text, {});
+                responseMimeType: 'application/json',
+                responseSchema: VISUAL_BATCH_SCHEMA,
+              },
+            });
 
-      for (const item of parsedRepair.items ?? []) {
-        if (typeof item?.index !== 'number' || !workingScenes[item.index]) continue;
-        const nextScene = { ...workingScenes[item.index] };
-        let repairedAny = false;
+            const parsedRepair = parseJsonSafe<{
+              items?: Array<{
+                index: number;
+                renderMode?: SceneRenderMode;
+                transitionStyle?: SceneTransitionStyle;
+                remotionCode?: string;
+                svgCode?: string;
+                drawCode?: string;
+              }>;
+            }>(repairResp.text, {});
+            return Array.isArray(parsedRepair.items) ? parsedRepair.items : [];
+          })
+        ),
+        Math.min(35_000, remainingMs()),
+        'Sandbox repair'
+      );
 
-        if (typeof item.svgCode === 'string' && item.svgCode.trim()) {
-          const svgRecheck = sanitizeAndValidateSvg(item.svgCode);
-          if (svgRecheck.valid) {
-            nextScene.svgCode = svgRecheck.sanitizedSvg;
-            svgRepairedCount += 1;
-            repairedAny = true;
+      for (const settled of repairSettled) {
+        if (settled.status !== 'fulfilled') continue;
+        for (const item of settled.value) {
+          if (typeof item?.index !== 'number' || !workingScenes[item.index]) continue;
+          const nextScene = { ...workingScenes[item.index] };
+          const mode: 'three-3d' | 'remotion-2d' =
+            item.renderMode === 'three-3d' || nextScene.renderMode === 'three-3d'
+              ? 'three-3d'
+              : 'remotion-2d';
+          let repairedAny = false;
+
+          if (typeof item.remotionCode === 'string' && item.remotionCode.trim()) {
+            const recheck = validateRemotionCode(item.remotionCode, mode);
+            if (recheck.valid) {
+              nextScene.renderMode = mode;
+              nextScene.remotionCode = item.remotionCode.trim();
+              repairedAny = true;
+            }
           }
-        }
-        if (typeof item.drawCode === 'string' && item.drawCode.trim()) {
-          const jsRecheck = validateAndDryRunDrawCode(item.drawCode, { isLight, isPortrait });
-          if (jsRecheck.ok) {
-            nextScene.drawCode = item.drawCode.trim();
-            repairedAny = true;
+          if (typeof item.svgCode === 'string' && item.svgCode.trim()) {
+            const svgRecheck = sanitizeAndValidateSvg(item.svgCode);
+            if (svgRecheck.valid) {
+              nextScene.svgCode = svgRecheck.sanitizedSvg;
+              svgRepairedCount += 1;
+              repairedAny = true;
+            }
           }
-        }
-        if (repairedAny) {
-          workingScenes[item.index] = nextScene;
-          sandboxRepairedCount += 1;
+          if (repairedAny) {
+            workingScenes[item.index] = nextScene;
+            sandboxRepairedCount += 1;
+          }
         }
       }
     } catch {
-      // Keep fallback Scene Graph layers safe if repair fails
+      if (remainingMs() <= 2000) budgetExhausted = true;
     }
   }
 
-  // --- LAYER 2: Real Semantic Visual-Copy Critic Agent ---
+  // --- LAYER 2: Bounded Semantic Visual-Copy Critic Agent ---
   let criticRewrittenCount = 0;
-  let criticSummary = '全部镜头的分层 SVG 原画与动态层均与台词语义强匹配';
+  let criticSummary = '全部镜头的 Remotion 2D 过程动画与 Three.js 3D 场景均通过编译与语义核验';
+  const unverifiedCriticSet = new Set<number>();
 
-  try {
-    const auditDigest = workingScenes
-      .map((s, idx) => {
-        const svgCheck = sanitizeAndValidateSvg(s.svgCode);
-        const svgPreview = (s.svgCode || '').replace(/\s+/g, ' ').slice(0, 220);
-        const codeSnippet = (s.drawCode || '').replace(/\s+/g, ' ').slice(0, 140);
-        return `#${idx} 台词:「${s.headline}」 | 意图:${s.visualBrief || '无'} | SVG图元数:${svgCheck.shapeCount}(渐变:${svgCheck.hasDefsOrGradients}) | SVG摘要:${svgPreview || '(空)'} | 动态层:${codeSnippet || '(空)'}`;
-      })
-      .join('\n');
-
-    const criticResp = await generateContentWithRetry(ai, {
-      model: CREATIVE_MODEL_TIERS.research_grounded.model,
-      contents: `选题：${topic}（摄影棚：${visualWorld}）
-请作为严苛的视觉审片导演，逐镜检查以下 ${workingScenes.length} 个镜头的「台词」与「SVG 原画 + 动态叠层」是否精细、具象、语义匹配：
-${auditDigest}
-
-重点揪出以下问题（只挑出真正存在问题的镜头，最多列出最需要重画的 4 镜；若整体都已具象丰富，flagged 可为空数组）：
-1. SVG 缺失、图元过少（<8个）或缺少渐变层次，看起来像简笔画；
-2. 画面内容与该镜台词脱节，没有画出文案提到的具体场景/物体/对比关系；
-3. 缺少关键数据/阶段锚点标注导致观众看不懂。`,
-      config: {
-        thinkingConfig: { thinkingLevel: CREATIVE_MODEL_TIERS.research_grounded.thinkingLevel },
-        systemInstruction:
-          '你是严格把关图文一致性与视觉美术精致度的审片质检官。绝不糊弄放行图文脱节或敷衍简笔画的镜头。只输出合法 JSON。',
-        responseMimeType: 'application/json',
-        responseSchema: CRITIC_SCHEMA,
-      },
-    });
-
-    const critic = parseJsonSafe<{
-      summary?: string;
-      flagged?: Array<{ index: number; reason: string; fixInstruction: string }>;
-    }>(criticResp.text, {});
-
-    if (critic.summary?.trim()) {
-      criticSummary = critic.summary.trim();
-    }
-
-    const flagged = (critic.flagged ?? [])
-      .filter((f) => typeof f?.index === 'number' && workingScenes[f.index])
-      .slice(0, 4);
-
-    if (flagged.length > 0) {
-      emit({
-        phase: 'qa',
-        status: 'running',
-        label: `审片质检发现 ${flagged.length} 镜画面精致度/匹配度偏弱，正在自动打回重绘`,
-        detail: flagged
-          .slice(0, 3)
-          .map((f) => `第${f.index + 1}镜：${f.reason}`)
-          .join(' · '),
-      });
-
-      const rewriteSpec = flagged
-        .map(
-          (f) =>
-            `- index ${f.index} | 台词:「${workingScenes[f.index].headline}」 | 质检意见: ${f.reason} | 必须按此重绘: ${f.fixInstruction}`
-        )
+  if (remainingMs() < 15_000) {
+    budgetExhausted = true;
+    criticSummary = 'Sucrase 编译与安全校验已完成，语义精审因耗时预算限制提前收口';
+  } else {
+    try {
+      const auditDigest = workingScenes
+        .map((s, idx) => {
+          if (isInterludeScene(s)) return `#${idx} [黑屏呼吸转场 interlude] 台词:「${s.headline}」`;
+          const preview = (s.remotionCode || s.svgCode || '').replace(/\s+/g, ' ').slice(0, 240);
+          return `#${idx} [${s.renderMode || 'svg-canvas'}] 台词:「${s.headline}」 | 应画具象主体:${s.concreteVisualSubject || s.visualBrief || '无'} | 代码摘要:${preview || '(空)'}`;
+        })
         .join('\n');
 
-      const rewriteResp = await generateContentWithRetry(ai, {
-        model: CREATIVE_MODEL_TIERS.production_build.model,
-        contents: `摄影棚模式：${isLight ? '暖白宣纸浅色 isLight=true' : '深邃3D/光学暗色 isLight=false'}
-审片质检官已打回以下 ${flagged.length} 个镜头，请严格按照「必须按此重绘」指令重写博物馆级分层 SVG (\`svgCode\`) 与和谐动态叠层 (\`drawCode\`)：
-${rewriteSpec}`,
-        config: {
-          thinkingConfig: { thinkingLevel: CREATIVE_MODEL_TIERS.production_build.thinkingLevel },
-          systemInstruction: `你是视觉精修插画师与动画工程师。
-${BESPOKE_SVG_ART_GUIDE}
-${BESPOKE_DRAW_CODE_GUIDE}
-只输出合法 JSON。`,
-          responseMimeType: 'application/json',
-          responseSchema: VISUAL_BATCH_SCHEMA,
-        },
-      });
+      const criticResp = await withQaTimeout(
+        generateContentWithRetry(ai, {
+          model: CREATIVE_MODEL_TIERS.research_grounded.model,
+          contents: `选题：${topic}（摄影棚：${visualWorld}）
+请作为严苛的视觉审片导演，逐镜检查以下 ${workingScenes.length} 个镜头的「应画具象主体」与 Remotion/Three.js 场景代码是否具象、有动态过程、不遮挡、语义匹配（跳过 interlude 黑屏转场镜）：
+${auditDigest}
 
-      const parsedRewrite = parseJsonSafe<{
-        items?: Array<{ index: number; svgCode?: string; drawCode?: string }>;
-      }>(rewriteResp.text, {});
+重点揪出以下硬伤（最多挑出最需重绘的 2 镜；若都合格，flagged 返回空数组）：
+1. 代码为空、3D 模型只有单个单调方块/球体，或 2D 场景缺少过程动画；
+2. 画面内容与该镜台词明显串戏或脱节。`,
+          config: {
+            thinkingConfig: { thinkingLevel: CREATIVE_MODEL_TIERS.research_grounded.thinkingLevel },
+            systemInstruction:
+              '你是严格把关具象实体还原度与动态电影质感的审片质检官。只输出合法 JSON。',
+            responseMimeType: 'application/json',
+            responseSchema: CRITIC_SCHEMA,
+          },
+        }),
+        Math.min(25_000, remainingMs()),
+        'Semantic critic'
+      );
 
-      for (const item of parsedRewrite.items ?? []) {
-        if (typeof item?.index !== 'number' || !workingScenes[item.index]) continue;
-        const nextScene = { ...workingScenes[item.index] };
-        let updatedAny = false;
+      const critic = parseJsonSafe<{
+        summary?: string;
+        flagged?: Array<{ index: number; reason: string; fixInstruction: string }>;
+      }>(criticResp.text, {});
 
-        if (typeof item.svgCode === 'string' && item.svgCode.trim()) {
-          const svgCheck = sanitizeAndValidateSvg(item.svgCode);
-          if (svgCheck.valid) {
-            nextScene.svgCode = svgCheck.sanitizedSvg;
-            updatedAny = true;
-          }
-        }
-        if (typeof item.drawCode === 'string' && item.drawCode.trim()) {
-          const jsCheck = validateAndDryRunDrawCode(item.drawCode, { isLight, isPortrait });
-          if (jsCheck.ok) {
-            nextScene.drawCode = item.drawCode.trim();
-            updatedAny = true;
-          }
-        }
-        if (updatedAny) {
-          workingScenes[item.index] = nextScene;
-          criticRewrittenCount += 1;
-        }
+      if (critic.summary?.trim()) {
+        criticSummary = critic.summary.trim();
       }
+
+      const flagged = (critic.flagged ?? [])
+        .filter(
+          (f) =>
+            typeof f?.index === 'number' &&
+            workingScenes[f.index] &&
+            !isInterludeScene(workingScenes[f.index])
+        )
+        .slice(0, 2);
+
+      if (flagged.length > 0 && remainingMs() > 12_000) {
+        emit({
+          phase: 'qa',
+          status: 'running',
+          label: `审片质检发现 ${flagged.length} 镜具象度/动感偏弱，正在自动打回重绘`,
+          detail: flagged
+            .slice(0, 2)
+            .map((f) => `第${f.index + 1}镜：${f.reason}`)
+            .join(' · '),
+        });
+
+        const rewriteSpec = flagged
+          .map(
+            (f) =>
+              `- index ${f.index} | 模式:${workingScenes[f.index].renderMode || 'remotion-2d'} | 台词:「${workingScenes[f.index].headline}」 | 应画具象主体:「${workingScenes[f.index].concreteVisualSubject || workingScenes[f.index].visualBrief || workingScenes[f.index].headline}」 | 质检意见: ${f.reason} | 必须按此重绘: ${f.fixInstruction}`
+          )
+          .join('\n');
+
+        const rewriteResp = await withQaTimeout(
+          generateContentWithRetry(ai, {
+            model: CREATIVE_MODEL_TIERS.production_build.model,
+            contents: `摄影棚模式：${isLight ? '暖白宣纸浅色 isLight=true' : '深邃电影棚暗色 isLight=false'}
+审片质检官已打回以下 ${flagged.length} 个镜头，请严格按指令重写高质量、纯确定性的 \`remotionCode\`：
+${rewriteSpec}`,
+            config: {
+              thinkingConfig: { thinkingLevel: CREATIVE_MODEL_TIERS.production_build.thinkingLevel },
+              systemInstruction: `你是视觉精修 Remotion + Three.js 场景工程师。
+${REMOTION_AND_THREE_GUIDE}
+只输出合法 JSON。`,
+              responseMimeType: 'application/json',
+              responseSchema: VISUAL_BATCH_SCHEMA,
+            },
+          }),
+          Math.min(30_000, remainingMs()),
+          'Semantic rewrite'
+        );
+
+        const parsedRewrite = parseJsonSafe<{
+          items?: Array<{
+            index: number;
+            renderMode?: SceneRenderMode;
+            transitionStyle?: SceneTransitionStyle;
+            remotionCode?: string;
+            svgCode?: string;
+          }>;
+        }>(rewriteResp.text, {});
+
+        const rewrittenIndices = new Set<number>();
+        for (const item of parsedRewrite.items ?? []) {
+          if (typeof item?.index !== 'number' || !workingScenes[item.index]) continue;
+          const nextScene = { ...workingScenes[item.index] };
+          const mode: 'three-3d' | 'remotion-2d' =
+            item.renderMode === 'three-3d' || nextScene.renderMode === 'three-3d'
+              ? 'three-3d'
+              : 'remotion-2d';
+          let updatedAny = false;
+
+          if (typeof item.remotionCode === 'string' && item.remotionCode.trim()) {
+            const check = validateRemotionCode(item.remotionCode, mode);
+            if (check.valid) {
+              nextScene.renderMode = mode;
+              nextScene.remotionCode = item.remotionCode.trim();
+              updatedAny = true;
+            }
+          }
+          if (typeof item.svgCode === 'string' && item.svgCode.trim()) {
+            const svgCheck = sanitizeAndValidateSvg(item.svgCode);
+            if (svgCheck.valid) {
+              nextScene.svgCode = svgCheck.sanitizedSvg;
+              updatedAny = true;
+            }
+          }
+          if (updatedAny) {
+            workingScenes[item.index] = nextScene;
+            criticRewrittenCount += 1;
+            rewrittenIndices.add(item.index);
+          }
+        }
+        for (const f of flagged) {
+          if (!rewrittenIndices.has(f.index)) {
+            unverifiedCriticSet.add(f.index);
+          }
+        }
+      } else if (flagged.length > 0) {
+        budgetExhausted = true;
+        for (const f of flagged) unverifiedCriticSet.add(f.index);
+      }
+    } catch {
+      budgetExhausted = true;
     }
-  } catch {
-    // Do not block build if critic request hiccups; Layer 1 already protected runtime safety
   }
 
-  // Final strict pass: ensure every scene's svgCode & drawCode are clean and verified
+  // Final honest verification pass: compute verified counts & explicitly flag `needsVisualReview`
   let codeVerifiedCount = 0;
   let svgVerifiedCount = 0;
-  workingScenes = workingScenes.map((scene) => {
+  let three3dCount = 0;
+  let remotion2dCount = 0;
+  const unverifiedSceneIndices: number[] = [];
+
+  workingScenes = workingScenes.map((scene, idx) => {
+    if (isInterludeScene(scene)) {
+      svgVerifiedCount += 1;
+      codeVerifiedCount += 1;
+      return {
+        ...scene,
+        renderMode: 'svg-canvas' as const,
+        remotionCode: '',
+        svgCode: '',
+        drawCode: '',
+        needsVisualReview: false,
+      };
+    }
+
+    const mode = scene.renderMode;
+    const remotionOk =
+      (mode === 'three-3d' || mode === 'remotion-2d') &&
+      validateRemotionCode(scene.remotionCode || '', mode).valid;
+
+    const sceneLight =
+      scene.studioTone === 'parchment' ? true : scene.studioTone === 'obsidian' ? false : isLight;
     const svgCheck = sanitizeAndValidateSvg(scene.svgCode);
-    const jsCheck = validateAndDryRunDrawCode(scene.drawCode || '', { isLight, isPortrait });
-    if (svgCheck.valid) svgVerifiedCount += 1;
-    if (jsCheck.ok) codeVerifiedCount += 1;
+    const jsCheck = validateAndDryRunDrawCode(scene.drawCode || '', {
+      isLight: sceneLight,
+      isPortrait,
+    });
+
+    if (remotionOk) {
+      codeVerifiedCount += 1;
+      svgVerifiedCount += 1;
+      if (mode === 'three-3d') three3dCount += 1;
+      else remotion2dCount += 1;
+    } else {
+      if (svgCheck.valid) svgVerifiedCount += 1;
+      if (jsCheck.ok) codeVerifiedCount += 1;
+    }
+
+    const needsVisualReview = (!remotionOk && !svgCheck.valid) || unverifiedCriticSet.has(idx);
+    if (needsVisualReview) {
+      unverifiedSceneIndices.push(idx);
+    }
+
     return {
       ...scene,
+      renderMode: remotionOk ? mode : 'svg-canvas',
+      remotionCode: remotionOk ? (scene.remotionCode || '').trim() : '',
       svgCode: svgCheck.valid ? svgCheck.sanitizedSvg : '',
       drawCode: jsCheck.ok ? (scene.drawCode || '').trim() : '',
+      needsVisualReview,
     };
   });
 
@@ -633,23 +996,33 @@ ${BESPOKE_DRAW_CODE_GUIDE}
     totalScenes: workingScenes.length,
     codeVerifiedCount,
     svgVerifiedCount,
+    three3dCount,
+    remotion2dCount,
     sandboxRepairedCount,
     svgRepairedCount,
     criticRewrittenCount,
     criticSummary,
     scoreTitle: score ? formatScoreSummary(score) : undefined,
+    budgetExhausted,
+    unverifiedSceneIndices,
   };
 
   emit({
     phase: 'qa',
     status: 'done',
-    label: `质检闭环完成：${svgVerifiedCount}/${workingScenes.length} 镜分层 SVG + ${codeVerifiedCount}/${workingScenes.length} 镜动态层验证通过`,
+    label:
+      unverifiedSceneIndices.length > 0
+        ? `质检完成（${unverifiedSceneIndices.length} 镜待复核）：${three3dCount} 镜 3D + ${remotion2dCount} 镜 Remotion 2D`
+        : `质检闭环通过：${three3dCount} 镜 Three.js 3D + ${remotion2dCount} 镜 Remotion 2D 全部编译零报错`,
     detail:
-      criticRewrittenCount > 0 || sandboxRepairedCount > 0
-        ? `自动修复 ${sandboxRepairedCount} 镜异常 · 审片打回重绘 ${criticRewrittenCount} 镜`
-        : criticSummary,
+      unverifiedSceneIndices.length > 0
+        ? `待复核镜头：${unverifiedSceneIndices.map((i) => `第${i + 1}镜`).join('、')} · 可在工作台一键重绘`
+        : criticRewrittenCount > 0 || sandboxRepairedCount > 0
+          ? `自动拦截修复 ${sandboxRepairedCount} 镜 · 审片打回重绘 ${criticRewrittenCount} 镜`
+          : criticSummary,
     elapsedMs: Date.now() - tQa,
   });
 
   return { scenes: workingScenes, audit };
 }
+

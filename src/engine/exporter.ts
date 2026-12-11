@@ -1,8 +1,13 @@
 import { Muxer, ArrayBufferTarget } from 'mp4-muxer';
+import { canRenderMediaOnWeb, renderMediaOnWeb } from '@remotion/web-renderer';
 import { renderOfflineAudioTrack } from './audio';
 import { getResolutionDimensions, getTotalDuration } from './layout';
 import { renderProjectFrame } from './renderer';
 import { preloadProjectMedia } from './svgLayer';
+import {
+  VibeRemotionComposition,
+  calculateProjectDurationInFrames,
+} from '../remotion/VibeRemotionComposition';
 import type { ExportOptions, VibeProject } from '../types/vibe';
 
 export interface ExportProgress {
@@ -19,6 +24,167 @@ export interface ExportResult {
   durationSec: number;
   width: number;
   height: number;
+  engine?: 'remotion-web-renderer' | 'webcodecs-canvas' | 'mediarecorder-webm';
+}
+
+/**
+ * Encodes an AudioBuffer into a standard 16-bit PCM WAV Blob so @remotion/web-renderer
+ * can mux our offline-synthesized cinema score, BGM, and AI voiceover cleanly via <Audio>.
+ */
+function audioBufferToWavBlob(buffer: AudioBuffer): Blob {
+  const numChannels = Math.min(2, buffer.numberOfChannels);
+  const sampleRate = buffer.sampleRate;
+  const numFrames = buffer.length;
+  const bytesPerSample = 2;
+  const blockAlign = numChannels * bytesPerSample;
+  const dataSize = numFrames * blockAlign;
+  const arrayBuffer = new ArrayBuffer(44 + dataSize);
+  const view = new DataView(arrayBuffer);
+
+  const writeStr = (offset: number, str: string) => {
+    for (let i = 0; i < str.length; i++) {
+      view.setUint8(offset + i, str.charCodeAt(i));
+    }
+  };
+
+  writeStr(0, 'RIFF');
+  view.setUint32(4, 36 + dataSize, true);
+  writeStr(8, 'WAVE');
+  writeStr(12, 'fmt ');
+  view.setUint32(16, 16, true);
+  view.setUint16(20, 1, true); // PCM
+  view.setUint16(22, numChannels, true);
+  view.setUint32(24, sampleRate, true);
+  view.setUint32(28, sampleRate * blockAlign, true);
+  view.setUint16(32, blockAlign, true);
+  view.setUint16(34, 16, true);
+  writeStr(36, 'data');
+  view.setUint32(40, dataSize, true);
+
+  const channels: Float32Array[] = [];
+  for (let c = 0; c < numChannels; c++) {
+    channels.push(buffer.getChannelData(c));
+  }
+
+  let offset = 44;
+  for (let i = 0; i < numFrames; i++) {
+    for (let c = 0; c < numChannels; c++) {
+      const sample = Math.max(-1, Math.min(1, channels[c][i]));
+      view.setInt16(offset, sample < 0 ? sample * 0x8000 : sample * 0x7fff, true);
+      offset += 2;
+    }
+  }
+
+  return new Blob([arrayBuffer], { type: 'audio/wav' });
+}
+
+async function exportViaRemotionWebRenderer(
+  project: VibeProject,
+  options: ExportOptions,
+  bitrate: number,
+  width: number,
+  height: number,
+  totalDuration: number,
+  customAudioBuffer: AudioBuffer | null,
+  onProgress: (p: ExportProgress) => void,
+  signal?: AbortSignal
+): Promise<ExportResult> {
+  onProgress({
+    phase: 'preparing',
+    percent: 4,
+    message: '等待字体加载并初始化 Remotion WebCodecs 直出引擎...',
+  });
+
+  if (typeof document !== 'undefined' && 'fonts' in document) {
+    try {
+      await document.fonts.ready;
+    } catch {
+      // continue
+    }
+  }
+
+  await preloadProjectMedia(project);
+
+  const support = await canRenderMediaOnWeb({
+    width,
+    height,
+    container: 'mp4',
+    muted: !options.includeAudio,
+  });
+
+  if (!support.canRender) {
+    const issueMsg = support.issues.map((i) => i.message).join('; ');
+    throw new Error(`Remotion Web Renderer 不可用: ${issueMsg}`);
+  }
+
+  let audioUrl: string | null = null;
+  if (options.includeAudio) {
+    onProgress({ phase: 'audio', percent: 10, message: '正在离线合成配乐与旁白 WAV 音轨...' });
+    const renderedAudio = await renderOfflineAudioTrack(project, totalDuration, customAudioBuffer, 48000);
+    const wavBlob = audioBufferToWavBlob(renderedAudio);
+    audioUrl = URL.createObjectURL(wavBlob);
+  }
+
+  const durationInFrames = calculateProjectDurationInFrames(project, options.fps);
+  const inputProps = {
+    project,
+    showSafeZones: false,
+    audioUrl,
+    audioVolume: 1,
+  };
+
+  try {
+    onProgress({
+      phase: 'encoding',
+      percent: 16,
+      message: `Remotion Web Renderer 正在逐帧渲染 3D/2D 合成 (${durationInFrames} 帧)...`,
+    });
+
+    const renderResult = await renderMediaOnWeb({
+      composition: {
+        id: 'vibeframe-video',
+        component: VibeRemotionComposition,
+        durationInFrames,
+        fps: options.fps,
+        width,
+        height,
+        defaultProps: inputProps,
+      },
+      inputProps,
+      container: 'mp4',
+      muted: !options.includeAudio,
+      videoBitrate: bitrate,
+      signal: signal ?? null,
+      onProgress: (prog) => {
+        const pct = Math.min(96, 16 + Math.round(prog.progress * 80));
+        onProgress({
+          phase: prog.progress > 0.96 ? 'muxing' : 'encoding',
+          percent: pct,
+          message: `Remotion 浏览器直出编码 (${prog.encodedFrames} / ${durationInFrames} 帧)...`,
+        });
+      },
+    });
+
+    onProgress({ phase: 'muxing', percent: 97, message: '正在封装 MP4 视频文件...' });
+    const blob = await renderResult.getBlob();
+    const safeName = (project.title || 'vibe-knowledge').replace(/[^\w\u4e00-\u9fa5-]+/g, '_');
+
+    onProgress({ phase: 'done', percent: 100, message: '导出完成' });
+    return {
+      blob,
+      filename: `${safeName}_${options.aspectRatio.replace(':', 'x')}.mp4`,
+      mimeType: 'video/mp4',
+      format: 'mp4',
+      durationSec: totalDuration,
+      width,
+      height,
+      engine: 'remotion-web-renderer',
+    };
+  } finally {
+    if (audioUrl) {
+      URL.revokeObjectURL(audioUrl);
+    }
+  }
 }
 
 async function findSupportedAvcCodec(
@@ -68,6 +234,26 @@ export async function exportProjectVideo(
     scenes: effectiveScenes,
   };
   const bitrate = options.resolution === '1080p' ? 6_000_000 : 3_500_000;
+
+  // Primary Path: @remotion/web-renderer (native zero-server MP4 export capturing Three.js 3D + Remotion 2D + Transitions!)
+  try {
+    return await exportViaRemotionWebRenderer(
+      exportProject,
+      options,
+      bitrate,
+      width,
+      height,
+      totalDuration,
+      customAudioBuffer,
+      onProgress,
+      signal
+    );
+  } catch (err) {
+    if (signal?.aborted) {
+      throw new Error('导出已取消');
+    }
+    console.warn('[Remotion Web Renderer fallback to WebCodecs Canvas]', err);
+  }
 
   const canUseWebCodecs =
     typeof window !== 'undefined' &&

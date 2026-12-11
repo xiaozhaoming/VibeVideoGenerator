@@ -11,10 +11,12 @@ import { CreativeJobStore } from './server/creativeJobs.js';
 import {
   BESPOKE_DRAW_CODE_GUIDE,
   BESPOKE_SVG_ART_GUIDE,
+  REMOTION_AND_THREE_GUIDE,
   composeCustomMusicScore,
 } from './server/productionAgents.js';
 import { validateAndDryRunDrawCode } from './src/engine/sandbox.js';
 import { sanitizeAndValidateSvg } from './src/engine/svgLayer.js';
+import { validateRemotionCode } from './src/remotion/remotionSandbox.js';
 import { runVisionInTheLoopAudit, type VisionAuditFrameInput } from './server/visionAuditAgent.js';
 import {
   generateProjectVoiceoverClips,
@@ -30,6 +32,11 @@ import {
   runResearchAndDirectionPipeline,
   SCENE_SCHEMA,
 } from './server/creativeAgents.js';
+import { runScriptwriterAgent } from './server/scriptwriterAgent.js';
+import {
+  clampTargetDurationSec,
+  recommendSceneCountForDuration,
+} from './src/engine/beatMap.js';
 import type {
   AspectRatio,
   BgmAnalysis,
@@ -37,6 +44,7 @@ import type {
   NextActionChip,
   ResearchBrief,
   VibeScene,
+  VoiceoverScriptDraft,
 } from './src/types/vibe.js';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -176,7 +184,7 @@ async function startServer() {
     })();
   });
 
-  // 1B. Async Job-Based Stage 3 Production Build Pipeline
+  // 1B. Async Job-Based Stage 3 Production Build Pipeline (supports optional V4 lockedScriptDraft)
   app.post('/api/creative/jobs/build', (req, res) => {
     const {
       topic,
@@ -185,6 +193,7 @@ async function startServer() {
       aspectRatio = '9:16',
       targetDurationSec = 60,
       bgmAnalysis = null,
+      lockedScriptDraft = null,
     } = req.body as {
       topic: string;
       researchBrief?: ResearchBrief | null;
@@ -192,6 +201,7 @@ async function startServer() {
       aspectRatio?: AspectRatio;
       targetDurationSec?: number;
       bgmAnalysis?: BgmAnalysis | null;
+      lockedScriptDraft?: VoiceoverScriptDraft | null;
     };
 
     if (!topic || !selectedDirection) {
@@ -214,6 +224,7 @@ async function startServer() {
           aspectRatio,
           targetDurationSec,
           bgmAnalysis,
+          lockedScriptDraft,
           emit: (signal) => jobStore.pushSignal(job.id, signal),
         });
         jobStore.completeJob(job.id, result);
@@ -223,6 +234,48 @@ async function startServer() {
         jobStore.failJob(job.id, formatted.message, formatted.retryable);
       }
     })();
+  });
+
+  // 1B-bis. On-demand Stage 2.5 Standalone Scriptwriter (for Step 2 optional "先审口播稿再生成画面" flow)
+  app.post('/api/ai/generate-script', async (req, res) => {
+    try {
+      const {
+        topic,
+        researchBrief = null,
+        selectedDirection,
+        targetDurationSec = 30,
+      } = req.body as {
+        topic: string;
+        researchBrief?: ResearchBrief | null;
+        selectedDirection: CreativeDirection;
+        targetDurationSec?: number;
+      };
+
+      if (!topic || !selectedDirection) {
+        res.status(400).json({ error: '缺少选题或已选方案' });
+        return;
+      }
+
+      const ai = createGeminiClient();
+      const safeDur = clampTargetDurationSec(targetDurationSec);
+      const expectedBeatCount = recommendSceneCountForDuration(safeDur, 'classic-arc');
+      const draft = await runScriptwriterAgent({
+        ai,
+        topic: topic.trim(),
+        researchBrief,
+        selectedDirection,
+        targetDurationSec: safeDur,
+        expectedBeatCount,
+      });
+
+      if (!draft) {
+        res.status(502).json({ error: '口播稿生成超时，请点击重试或直接制作视频' });
+        return;
+      }
+      res.json({ draft });
+    } catch (err) {
+      handleApiError(res, err, '生成口播稿失败，请稍后重试');
+    }
   });
 
   // 1C. Poll Async Job Status & Live Agent Signals (<10ms response)
@@ -315,6 +368,7 @@ async function startServer() {
       aspectRatio = '9:16',
       targetDurationSec = 60,
       bgmAnalysis = null,
+      lockedScriptDraft = null,
     } = req.body as {
       topic: string;
       researchBrief?: ResearchBrief | null;
@@ -322,6 +376,7 @@ async function startServer() {
       aspectRatio?: AspectRatio;
       targetDurationSec?: number;
       bgmAnalysis?: BgmAnalysis | null;
+      lockedScriptDraft?: VoiceoverScriptDraft | null;
     };
 
     if (!topic || !selectedDirection) {
@@ -342,6 +397,7 @@ async function startServer() {
         aspectRatio,
         targetDurationSec,
         bgmAnalysis,
+        lockedScriptDraft,
         emit: (signal) => {
           if (!res.writableEnded) res.write(formatSseEvent('signal', signal));
         },
@@ -478,8 +534,9 @@ ${JSON.stringify(scene)}
           thinkingConfig: { thinkingLevel: tier.thinkingLevel },
           systemInstruction: skillRegistry.composeSystemPrompt(
             'patch-scene',
-            `你是精准的单镜精修引擎。请【仅修改这一个分镜】，严格保留其 id，根据创作者意见升级其文案、节奏，并重写精美的开放世界分层 SVG（\`svgCode\`）与和谐的动态叠层代码（\`drawCode\`），确保画面精致度与文案具象强匹配。
+            `你是精准的单镜精修引擎（支持 Remotion 2D 过程动画与 Three.js 真 3D 场景）。请【仅修改这一个分镜】，严格保留其 id，根据创作者意见升级其文案、节奏，并重写高水准、纯确定性的 \`renderMode\` (\`three-3d\` 或 \`remotion-2d\`) 与 \`remotionCode\`（若用户要求切换 3D 模型则使用 \`three-3d\`，若要求路径生长/数据对比则使用 \`remotion-2d\`）。
 回复 \`assistantNote\` 用 1~2 句清晰说明你改了什么，并给出 2~3 个顺理成章的下一步精修建议 \`nextActions\`。
+${REMOTION_AND_THREE_GUIDE}
 ${BESPOKE_SVG_ART_GUIDE}
 ${BESPOKE_DRAW_CODE_GUIDE}
 ${PROCEDURAL_DRAW_GUIDE}`
@@ -493,10 +550,23 @@ ${PROCEDURAL_DRAW_GUIDE}`
                 ...SCENE_SCHEMA,
                 properties: {
                   ...SCENE_SCHEMA.properties,
+                  renderMode: {
+                    type: Type.STRING,
+                    description: 'One of: three-3d, remotion-2d, svg-canvas',
+                  },
+                  transitionStyle: {
+                    type: Type.STRING,
+                    description: 'One of: fade, slide, wipe, none',
+                  },
+                  remotionCode: {
+                    type: Type.STRING,
+                    description:
+                      'Deterministic Remotion 2D or Three.js 3D React/TSX component (`export default function Scene({ theme, durationInFrames }) { ... }`)',
+                  },
                   svgCode: {
                     type: Type.STRING,
                     description:
-                      'Rich layered transparent-background SVG artwork (<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 640">...</svg>)',
+                      'Optional fallback transparent-background SVG artwork (<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 640">...</svg>)',
                   },
                 },
               },
@@ -526,12 +596,27 @@ ${PROCEDURAL_DRAW_GUIDE}`
       const candidateSvg = parsed.updatedScene.svgCode?.trim() || '';
       const svgCheck = candidateSvg ? sanitizeAndValidateSvg(candidateSvg) : { valid: false, sanitizedSvg: '' };
 
+      const candidateRenderMode = parsed.updatedScene.renderMode;
+      const candidateRemotion = parsed.updatedScene.remotionCode?.trim() || '';
+      const remotionCheck =
+        (candidateRenderMode === 'three-3d' || candidateRenderMode === 'remotion-2d') &&
+        candidateRemotion
+          ? validateRemotionCode(candidateRemotion, candidateRenderMode)
+          : { valid: false };
+
       res.json({
         assistantNote: parsed.assistantNote?.trim() || '已完成当前分镜的视觉与文案更新。',
         updatedScene: {
           ...scene,
           ...parsed.updatedScene,
           id: scene.id,
+          renderMode: remotionCheck.valid
+            ? candidateRenderMode
+            : scene.renderMode,
+          remotionCode: remotionCheck.valid
+            ? candidateRemotion
+            : scene.remotionCode || '',
+          transitionStyle: parsed.updatedScene.transitionStyle ?? scene.transitionStyle,
           svgCode: svgCheck.valid ? svgCheck.sanitizedSvg : scene.svgCode || '',
           drawCode: dryRun.ok ? candidateCode : scene.drawCode || '',
           backdropImageUrl: scene.backdropImageUrl,

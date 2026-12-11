@@ -394,6 +394,65 @@ const LIGHTCONE_SHOWCASE: VibeProject = {
       headline: '你是不是也觉得，现在正卡在最低谷？',
       highlightKeyword: '最低谷',
       visualType: 'procedural',
+      renderMode: 'three-3d',
+      transitionStyle: 'fade',
+      remotionCode: `export default function Scene({ theme, durationInFrames }) {
+  const frame = useCurrentFrame();
+  const { fps } = useVideoConfig();
+  const rise = spring({ frame, fps, config: { damping: 16, stiffness: 85 } });
+  const rotY = interpolate(frame, [0, durationInFrames], [-0.45, 0.85]);
+  const valleyDrop = interpolate(frame, [0, durationInFrames], [-0.45, 0.25], { easing: Easing.inOut(Easing.sin) });
+  const nodes = useMemo(() => Array.from({ length: 14 }, (_, i) => {
+    const t = i / 13;
+    const x = (t - 0.5) * 4.4;
+    const y = Math.pow((t - 0.42) * 2.1, 2) * 1.1 - 0.65;
+    const z = Math.sin(t * Math.PI * 2) * 0.55;
+    return { x, y, z, idx: i };
+  }), []);
+
+  return (
+    <group position={[0, 0.2, 0]} rotation={[0.12, rotY, 0]} scale={0.55 + rise * 0.45}>
+      {/* Brass Horizon Astrolabe Rings */}
+      <mesh rotation={[Math.PI / 2, 0, 0]} position={[0, -0.85, 0]} castShadow>
+        <torusGeometry args={[2.35, 0.045, 18, 84]} />
+        <meshStandardMaterial color={theme.accent} roughness={0.28} metalness={0.88} />
+      </mesh>
+      <mesh rotation={[Math.PI / 2.6, rotY * 0.4, 0]} castShadow>
+        <torusGeometry args={[1.9, 0.028, 16, 72]} />
+        <meshStandardMaterial color={theme.secondaryAccent} roughness={0.3} metalness={0.85} />
+      </mesh>
+      {/* Lowest Valley Core Beacon */}
+      <mesh position={[-0.35, -0.62 + valleyDrop * 0.15, 0.2]} castShadow>
+        <octahedronGeometry args={[0.34, 0]} />
+        <meshStandardMaterial color={theme.accent} emissive={theme.accent} emissiveIntensity={0.65} roughness={0.2} metalness={0.8} />
+      </mesh>
+      {/* Ascending 3D Trajectory Pillars & Nodes */}
+      {nodes.map((n) => (
+        <group key={n.idx} position={[n.x, n.y, n.z]}>
+          <mesh castShadow>
+            <sphereGeometry args={[n.idx === 5 ? 0.14 : 0.085, 16, 16]} />
+            <meshStandardMaterial
+              color={n.idx < 6 ? theme.secondaryAccent : theme.accent}
+              emissive={n.idx < 6 ? theme.secondaryAccent : theme.accent}
+              emissiveIntensity={0.45}
+              roughness={0.22}
+              metalness={0.82}
+            />
+          </mesh>
+          <mesh position={[0, -0.42, 0]}>
+            <cylinderGeometry args={[0.014, 0.014, 0.84, 8]} />
+            <meshStandardMaterial color="#334155" roughness={0.5} metalness={0.7} />
+          </mesh>
+        </group>
+      ))}
+      {/* Grounded Pedestal Disc */}
+      <mesh position={[0, -1.55, 0]} receiveShadow>
+        <cylinderGeometry args={[1.6, 1.85, 0.14, 36]} />
+        <meshStandardMaterial color="#111827" roughness={0.55} metalness={0.65} />
+      </mesh>
+    </group>
+  );
+}`,
       visualStage: 0.08,
       cameraScale: 'micro',
       tension: 0.42,
@@ -413,6 +472,56 @@ const LIGHTCONE_SHOWCASE: VibeProject = {
       headline: '感觉每一步都在往下掉，怎么都爬不出来',
       highlightKeyword: '往下掉',
       visualType: 'procedural',
+      renderMode: 'remotion-2d',
+      transitionStyle: 'slide',
+      remotionCode: `export default function Scene({ theme, durationInFrames }) {
+  const frame = useCurrentFrame();
+  const { fps } = useVideoConfig();
+  const markerSpring = spring({ frame: Math.max(0, frame - 12), fps, config: { damping: 14, stiffness: 100 } });
+  const pulse = 1 + Math.sin((frame / fps) * 6) * 0.14;
+  const dropProgress = interpolate(frame, [6, Math.max(20, durationInFrames - 10)], [0, 1], {
+    extrapolateLeft: 'clamp',
+    extrapolateRight: 'clamp',
+    easing: Easing.out(Easing.cubic),
+  });
+  const dotX = interpolate(dropProgress, [0, 0.55, 1], [120, 395, 675]);
+  const dotY = interpolate(dropProgress, [0, 0.55, 1], [115, 345, 165]);
+
+  return (
+    <svg viewBox="0 0 800 440" style={{ width: '100%', height: '100%', overflow: 'visible' }}>
+      <defs>
+        <linearGradient id="lc2CurveGrad" x1="0" y1="0" x2="1" y2="0">
+          <stop offset="0%" stopColor={theme.secondaryAccent} />
+          <stop offset="55%" stopColor="#F97316" />
+          <stop offset="100%" stopColor={theme.accent} />
+        </linearGradient>
+      </defs>
+      {/* Subtle Horizontal Scale Lines */}
+      {[100, 190, 280, 370].map((y, idx) => (
+        <line key={idx} x1="64" y1={y} x2="736" y2={y} stroke={theme.textMuted} strokeOpacity="0.16" strokeDasharray="5 8" />
+      ))}
+      {/* Live Path-Draw Trajectory */}
+      <AnimatedPath
+        d="M 90 105 C 210 115, 295 355, 405 350 C 515 345, 575 210, 710 135"
+        stroke="url(#lc2CurveGrad)"
+        strokeWidth={6}
+        length={980}
+        startFrame={2}
+        endFrame={Math.max(22, durationInFrames - 14)}
+      />
+      {/* Local Valley Magnifier Ring */}
+      <g transform="translate(405, 350)" opacity={markerSpring}>
+        <circle r={42 * pulse} fill="none" stroke="#F97316" strokeWidth="2" strokeOpacity="0.45" />
+        <circle r="11" fill="#F97316" />
+        <line x1="0" y1="-16" x2="0" y2="-66" stroke="#F97316" strokeWidth="2" strokeDasharray="4 4" />
+        <text x="0" y="-76" textAnchor="middle" fill={theme.textPrimary} fontSize="18" fontWeight="700">局部低谷 · 视角被锁死</text>
+      </g>
+      {/* Moving Glowing Point Along Curve */}
+      <circle cx={dotX} cy={dotY} r="10" fill={theme.accent} />
+      <circle cx={dotX} cy={dotY} r="22" fill={theme.accent} fillOpacity="0.22" />
+    </svg>
+  );
+}`,
       visualStage: 0.16,
       cameraScale: 'micro',
       tension: 0.56,
@@ -432,6 +541,7 @@ const LIGHTCONE_SHOWCASE: VibeProject = {
       headline: '其实，只是因为你离得太近了',
       highlightKeyword: '离得太近',
       visualType: 'procedural',
+      transitionStyle: 'wipe',
       visualStage: 0.28,
       cameraScale: 'meso',
       tension: 0.58,
@@ -450,6 +560,7 @@ const LIGHTCONE_SHOWCASE: VibeProject = {
       headline: '退后三年再看，那次崩溃只是个小小的拐点',
       highlightKeyword: '小小的拐点',
       visualType: 'procedural',
+      transitionStyle: 'fade',
       visualStage: 0.38,
       cameraScale: 'meso',
       tension: 0.64,
@@ -469,6 +580,47 @@ const LIGHTCONE_SHOWCASE: VibeProject = {
       headline: '再把镜头拉远——物理学里有个词叫「未来光锥」',
       highlightKeyword: '未来光锥',
       visualType: 'procedural',
+      renderMode: 'three-3d',
+      transitionStyle: 'fade',
+      remotionCode: `export default function Scene({ theme, durationInFrames }) {
+  const frame = useCurrentFrame();
+  const { fps } = useVideoConfig();
+  const open = spring({ frame, fps, config: { damping: 16, stiffness: 78 } });
+  const spin = interpolate(frame, [0, durationInFrames], [0, Math.PI * 1.1]);
+  const rings = [0.55, 1.05, 1.55];
+
+  return (
+    <group position={[0, 0.2, 0]} rotation={[0.14, spin * 0.5, 0]} scale={0.45 + open * 0.55}>
+      {/* Upper Future Lightcone */}
+      <mesh position={[0, 1.05, 0]} rotation={[Math.PI, 0, 0]}>
+        <coneGeometry args={[1.75, 2.05, 36, 1, true]} />
+        <meshStandardMaterial color={theme.accent} transparent opacity={0.28} roughness={0.18} metalness={0.75} side={THREE.DoubleSide} />
+      </mesh>
+      {/* Lower Past Lightcone */}
+      <mesh position={[0, -1.05, 0]}>
+        <coneGeometry args={[1.45, 1.85, 36, 1, true]} />
+        <meshStandardMaterial color={theme.secondaryAccent} transparent opacity={0.22} roughness={0.25} metalness={0.7} side={THREE.DoubleSide} />
+      </mesh>
+      {/* Present Moment Singularity Core */}
+      <mesh castShadow>
+        <sphereGeometry args={[0.24, 24, 24]} />
+        <meshStandardMaterial color="#FFFFFF" emissive={theme.accent} emissiveIntensity={1.1} roughness={0.1} metalness={0.5} />
+      </mesh>
+      {/* Concentric Future Horizon Rings */}
+      {rings.map((r, i) => (
+        <mesh key={i} position={[0, 0.52 + i * 0.55, 0]} rotation={[Math.PI / 2, 0, spin * (i % 2 === 0 ? 1 : -1)]}>
+          <torusGeometry args={[r, 0.024, 14, 72]} />
+          <meshStandardMaterial color={i === 2 ? theme.accent : theme.secondaryAccent} roughness={0.25} metalness={0.9} />
+        </mesh>
+      ))}
+      {/* Vertical Time Axis Spire */}
+      <mesh>
+        <cylinderGeometry args={[0.022, 0.022, 4.1, 12]} />
+        <meshStandardMaterial color={theme.accent} emissive={theme.accent} emissiveIntensity={0.4} />
+      </mesh>
+    </group>
+  );
+}`,
       visualStage: 0.52,
       cameraScale: 'macro',
       tension: 0.82,

@@ -4,26 +4,22 @@ import {
   Music,
   X,
   Clock,
-  Smartphone,
-  Monitor,
   Loader2,
   FolderOpen,
   Play,
 } from 'lucide-react';
-import type { AspectRatio, BgmAnalysis } from '../types/vibe';
+import type { BgmAnalysis } from '../types/vibe';
 import { STARTER_TOPICS } from '../engine/presets';
 
 interface IdeaBriefViewProps {
   topic: string;
   targetDurationSec: number;
-  aspectRatio: AspectRatio;
   bgmAnalysis: BgmAnalysis | null;
   isBusy: boolean;
   hasSavedDraft: boolean;
   savedDraftTitle?: string;
   onChangeTopic: (value: string) => void;
   onChangeDuration: (sec: number) => void;
-  onChangeAspectRatio: (ratio: AspectRatio) => void;
   onUploadBgm: (file: File) => void;
   onClearBgm: () => void;
   onStartPlan: () => void;
@@ -41,14 +37,12 @@ const DURATION_PRESETS: Array<{ sec: number; label: string }> = [
 export function IdeaBriefView({
   topic,
   targetDurationSec,
-  aspectRatio,
   bgmAnalysis,
   isBusy,
   hasSavedDraft,
   savedDraftTitle,
   onChangeTopic,
   onChangeDuration,
-  onChangeAspectRatio,
   onUploadBgm,
   onClearBgm,
   onStartPlan,
@@ -71,7 +65,7 @@ export function IdeaBriefView({
             把一个好想法，变成一条有穿透力的视频
           </h1>
           <p className="text-sm text-slate-400">
-            输入主题或核心观点，AI 将自动联网核查事实边界，为你构思专属视觉隐喻与分镜方案。
+            输入主题或核心观点，AI 自动查证事实、先写好口播与音乐节拍，再零遮挡绘制画面（输出比例在导出时自由选择）。
           </p>
         </div>
 
@@ -118,10 +112,10 @@ export function IdeaBriefView({
 
           <div className="h-px bg-white/[0.08]" />
 
-          {/* Concise 3-Item Spec Row (Duration, Aspect Ratio, Optional BGM) */}
+          {/* Focused 2-Column Spec Row: Duration + Music-First Custom BGM */}
           <div className="grid grid-cols-1 md:grid-cols-12 gap-4 items-start">
             {/* Target Duration */}
-            <div className="md:col-span-5 space-y-2">
+            <div className="md:col-span-7 space-y-2">
               <div className="flex items-center gap-1.5 text-xs font-medium text-slate-400">
                 <Clock className="w-3.5 h-3.5 text-slate-500" aria-hidden="true" />
                 <span>目标时长</span>
@@ -151,44 +145,11 @@ export function IdeaBriefView({
               </div>
             </div>
 
-            {/* Aspect Ratio */}
-            <div className="md:col-span-3 space-y-2">
-              <div className="text-xs font-medium text-slate-400">画面比例</div>
-              <div
-                role="group"
-                aria-label="画面比例"
-                className="grid grid-cols-2 gap-1 p-1 rounded-lg bg-[#0B0E16] border border-white/[0.08]"
-              >
-                <button
-                  type="button"
-                  onClick={() => onChangeAspectRatio('9:16')}
-                  className={`py-1.5 rounded-md text-xs inline-flex items-center justify-center gap-1 transition-colors ${
-                    aspectRatio === '9:16'
-                      ? 'bg-amber-500 text-slate-950 font-semibold'
-                      : 'text-slate-400 hover:text-slate-200'
-                  }`}
-                >
-                  <Smartphone className="w-3 h-3" aria-hidden="true" />
-                  <span>9:16</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onChangeAspectRatio('16:9')}
-                  className={`py-1.5 rounded-md text-xs inline-flex items-center justify-center gap-1 transition-colors ${
-                    aspectRatio === '16:9'
-                      ? 'bg-amber-500 text-slate-950 font-semibold'
-                      : 'text-slate-400 hover:text-slate-200'
-                  }`}
-                >
-                  <Monitor className="w-3 h-3" aria-hidden="true" />
-                  <span>16:9</span>
-                </button>
+            {/* Optional Custom BGM (Music-First upstream constraint) */}
+            <div className="md:col-span-5 space-y-2">
+              <div className="flex items-center justify-between text-xs font-medium text-slate-400">
+                <span>自带配乐（以乐定镜，可选）</span>
               </div>
-            </div>
-
-            {/* Optional Custom BGM with Instant Drop Detection */}
-            <div className="md:col-span-4 space-y-2">
-              <div className="text-xs font-medium text-slate-400">自带配乐（可选）</div>
               <input
                 ref={bgmInputRef}
                 type="file"
@@ -201,7 +162,7 @@ export function IdeaBriefView({
                 }}
               />
               {bgmAnalysis ? (
-                <div className="rounded-lg bg-[#0B0E16] border border-amber-400/35 px-2.5 py-1.5 space-y-1">
+                <div className="rounded-lg bg-[#0B0E16] border border-amber-400/35 px-3 py-1.5 space-y-1">
                   <div className="flex items-center justify-between gap-1.5">
                     <div className="flex items-center gap-1.5 min-w-0">
                       <Music className="w-3.5 h-3.5 text-amber-400 shrink-0" aria-hidden="true" />
@@ -219,8 +180,8 @@ export function IdeaBriefView({
                   <div className="text-[11px] font-mono-tabular text-amber-300/90 truncate">
                     {bgmAnalysis.estimatedBpm} BPM
                     {bgmAnalysis.dropTimeSec !== null
-                      ? ` · 高潮点 ${bgmAnalysis.dropTimeSec.toFixed(1)}s`
-                      : ''}
+                      ? ` · 分镜自动踩高潮点 ${bgmAnalysis.dropTimeSec.toFixed(1)}s`
+                      : ' · 分镜自动对齐节拍'}
                   </div>
                 </div>
               ) : (
@@ -230,7 +191,7 @@ export function IdeaBriefView({
                   className="w-full py-2 px-3 rounded-lg bg-[#0B0E16] hover:bg-white/[0.05] border border-dashed border-white/15 text-xs text-slate-300 inline-flex items-center justify-center gap-1.5 transition-colors"
                 >
                   <Music className="w-3.5 h-3.5 text-slate-400" aria-hidden="true" />
-                  <span>上传 BGM 自动踩高潮点</span>
+                  <span>上传 BGM，分镜按韵律卡点</span>
                 </button>
               )}
             </div>
@@ -239,7 +200,9 @@ export function IdeaBriefView({
           {/* Single Primary CTA */}
           <div className="pt-1 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <span className="text-xs text-slate-500">
-              默认自动联网查证并生成 2 套差异化概念方向 · ⌘/Ctrl + Enter 快速开始
+              {bgmAnalysis
+                ? '已启用「以乐定镜」：分镜节奏与高潮转折将自动贴合你的 BGM'
+                : '未上传 BGM 时，AI 将先定剧本再原创谱曲，最后卡点绘制画面'}
             </span>
             <button
               type="submit"

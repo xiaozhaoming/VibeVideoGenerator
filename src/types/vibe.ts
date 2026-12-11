@@ -23,7 +23,62 @@ export type VisualModuleType =
   | 'timeline-flow'
   | 'quote-outro';
 
-export type SceneRole = 'hook' | 'analogy' | 'core' | 'outro';
+export type SceneRole = 'hook' | 'analogy' | 'core' | 'interlude' | 'outro';
+
+export type SceneMoodShift =
+  | 'neutral'
+  | 'cold-tension'
+  | 'crimson-pressure'
+  | 'warm-sunrise'
+  | 'starlight-release'
+  | 'blackout-interlude'
+  | 'whiteout-dawn';
+
+export type SceneStudioTone = 'auto' | 'inherit' | 'obsidian' | 'parchment';
+
+export type SceneImpactEffect = 'none' | 'radial-burst' | 'flash-cut';
+
+export type SceneLayoutMode = 'cinema-bottom' | 'split-left' | 'hero-stamp' | 'interlude';
+
+export type ScriptBeatType =
+  | 'hook'
+  | 'turn'
+  | 'proof'
+  | 'climax'
+  | 'interlude'
+  | 'echo';
+
+export interface ScriptBeat {
+  index: number;
+  beatType: ScriptBeatType;
+  text: string;
+  highlightKeyword?: string;
+  concreteVisualSubject: string;
+  pauseAfterSec?: number;
+}
+
+export interface ScriptQualityReport {
+  passed: boolean;
+  totalChars: number;
+  targetCharRange: [number, number];
+  jargonHits: string[];
+  clicheHits: string[];
+  maxBeatChars: number;
+  missingVisualSubjectCount: number;
+  issues: string[];
+  revisionCount: number;
+  criticNotes?: string[];
+}
+
+export interface VoiceoverScriptDraft {
+  topic: string;
+  targetDurationSec: number;
+  overallHook?: string;
+  beats: ScriptBeat[];
+  sampleDomainUsed?: string;
+  quality: ScriptQualityReport;
+  lockedByUser?: boolean;
+}
 
 export type StudioStage = 'idea' | 'plan' | 'studio';
 
@@ -222,6 +277,7 @@ export interface ResearchBrief {
 export interface CreativeDirection {
   id: string;
   name: string;
+  styleTag?: string;
   themeId: StyleThemeId;
   visualWorld?: VisualWorldId;
   visualMotif?: VisualMotifId;
@@ -233,6 +289,7 @@ export interface CreativeDirection {
   crossDisciplinaryLens?: string;
   reversalHook: string;
   audioMood: string;
+  previewSvg?: string;
   sampleScene: VibeScene;
   sampleBeats?: VibeScene[]; // Optional 3-beat stills proofing progression (Hook / Turn / Finale)
   palettePreview: [string, string, string];
@@ -249,6 +306,7 @@ export interface PipelineSignalEvent {
   phase:
     | 'research'
     | 'director'
+    | 'scriptwriter'
     | 'cross_check'
     | 'world'
     | 'storyboard'
@@ -333,6 +391,10 @@ export interface VisionAuditReport {
   findings: VisionAuditFinding[];
 }
 
+export type SceneRenderMode = 'remotion-2d' | 'three-3d' | 'svg-canvas';
+
+export type SceneTransitionStyle = 'fade' | 'slide' | 'wipe' | 'none';
+
 export interface VisualBuildAuditSummary {
   totalScenes: number;
   codeVerifiedCount: number;
@@ -342,6 +404,11 @@ export interface VisualBuildAuditSummary {
   scoreTitle?: string;
   svgVerifiedCount?: number;
   svgRepairedCount?: number;
+  three3dCount?: number;
+  remotion2dCount?: number;
+  budgetExhausted?: boolean;
+  unverifiedSceneIndices?: number[];
+  scriptQuality?: ScriptQualityReport;
 }
 
 export interface VibeScene {
@@ -359,10 +426,20 @@ export interface VibeScene {
   hudMetricDecimals?: number;
   camera?: CameraMotion;
   visualType: VisualModuleType;
+  renderMode?: SceneRenderMode;
+  remotionCode?: string; // Deterministic Remotion 2D JSX or R3F 3D JSX compiled in-browser via Sucrase
+  transitionStyle?: SceneTransitionStyle;
   visualStage?: number; // 0..1 continuous macro progression across the film
   cameraScale?: CameraScale;
   tension?: number; // 0..1 emotional or physical tension intensity
   metaphorFocus?: string;
+  concreteVisualSubject?: string; // Mandatory concrete visual anchor bound from Stage 2.5 Scriptwriter
+  moodShift?: SceneMoodShift;
+  studioTone?: SceneStudioTone;
+  impactEffect?: SceneImpactEffect;
+  layoutMode?: SceneLayoutMode;
+  heroStampText?: string;
+  needsVisualReview?: boolean;
   visualEvent?: SceneVisualEvent; // Concrete visual event happening in this beat
   visualBrief?: string; // Concrete beat-specific imagery & label plan driving bespoke drawCode
   visualLayers?: ScenePrimitiveLayer[]; // Composable Scene Graph layers (backdrop/fallback)
@@ -402,6 +479,7 @@ export interface VibeProject {
   bgmAnalysis?: BgmAnalysis;
   researchBrief?: ResearchBrief;
   selectedDirection?: CreativeDirection;
+  scriptDraft?: VoiceoverScriptDraft;
   factsSummary: string[];
   scenes: VibeScene[];
   updatedAt: number;
