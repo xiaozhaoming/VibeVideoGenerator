@@ -413,10 +413,10 @@ export function renderSvgArtworkLayer(
 
   const isPortrait = h > w * 1.1;
   const isSplitLeft = layoutMode === 'split-left' && !isPortrait;
-  // Strictly isolated visual stage: right half on split-left landscape, restored 0.66 bottom otherwise (P0-3)
+  // Strictly isolated visual stage: right half on split-left landscape, clean upper stage (<=0.64) otherwise
   const stageTop = isSplitLeft ? h * 0.08 : h * (isPortrait ? 0.085 : 0.055);
-  const stageBottom = isSplitLeft ? h * 0.84 : h * 0.66;
-  const clipLimitY = isSplitLeft ? h * 0.88 : h * 0.68;
+  const stageBottom = isSplitLeft ? h * 0.84 : h * 0.62;
+  const clipLimitY = isSplitLeft ? h * 0.88 : h * 0.64;
   const stageH = stageBottom - stageTop;
   const stageW = isSplitLeft ? w * 0.5 : w * (isPortrait ? 0.88 : 0.78);
 

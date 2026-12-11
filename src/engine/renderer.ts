@@ -7,7 +7,7 @@ import {
   getTotalDuration,
 } from './layout';
 import { STYLE_THEMES } from './presets';
-import { compileSceneScript, createVibeHelpers, hexToRgba } from './sandbox';
+import { compileSceneScript, createSafeDrawCodeCtx, createVibeHelpers, hexToRgba } from './sandbox';
 import {
   renderBackdropImageLayer,
   renderSvgArtworkLayer,
@@ -519,7 +519,12 @@ export function renderProjectFrame(
     renderMoodShiftAtmosphere(ctx, state, width, height);
   }
 
-  // 3. CLEAN CONVERSATIONAL RELAY CINEMA TYPOGRAPHY
+  // 3. BEAT-SYNCED IMPACT POST-PROCESS (below typography so flash/speed lines never obscure captions)
+  if (scene && state.impactEffect !== 'none') {
+    renderImpactPostProcess(ctx, state, width, height);
+  }
+
+  // 4. CLEAN CONVERSATIONAL RELAY CINEMA TYPOGRAPHY
   if (scene && !options.hideCaption) {
     renderCinemaTypography(
       ctx,
@@ -529,11 +534,6 @@ export function renderProjectFrame(
       width,
       height
     );
-  }
-
-  // 4. BEAT-SYNCED IMPACT POST-PROCESS (Radial Speed Lines + RGB Shockwave / Flash-Cut)
-  if (scene && state.impactEffect !== 'none') {
-    renderImpactPostProcess(ctx, state, width, height);
   }
 
   // 5. ULTRA-LOW-FOOTPRINT CINEMA TIMELINE TRACK + 2PX PROGRESS HAIRLINE
@@ -792,11 +792,12 @@ function renderBespokeSceneCode(
   const unit = Math.min(w, h);
   const isPortrait = project.aspectRatio === '9:16' || project.aspectRatio === '3:4';
   const isSplitLeft = state.layoutMode === 'split-left' && !isPortrait;
-  const helpers = createVibeHelpers(ctx, {
+  const safeCtx = createSafeDrawCodeCtx(ctx, w, h);
+  const helpers = createVibeHelpers(safeCtx, {
     w,
     h,
     cx: isSplitLeft ? w * 0.69 : w * 0.5,
-    cy: isSplitLeft ? h * 0.45 : h * 0.40,
+    cy: isSplitLeft ? h * 0.45 : h * 0.38,
     u: isSplitLeft ? Math.min(w * 0.56, h * 0.78) : unit * 0.84,
     t: state.localTime,
     p: state.sceneProgress,
@@ -807,15 +808,17 @@ function renderBespokeSceneCode(
   });
 
   ctx.save();
-  // P0-3: Unclip bespoke drawCode full-height for cohesive atmosphere (keep right-half clip only for split-left)
+  // Hard-clip drawCode strictly to the visual stage so it never invades the subtitle zone
+  ctx.beginPath();
   if (isSplitLeft) {
-    ctx.beginPath();
-    ctx.rect(w * 0.41, 0, w * 0.59, h * 0.90);
-    ctx.clip();
+    ctx.rect(w * 0.41, 0, w * 0.59, h * 0.88);
+  } else {
+    ctx.rect(0, 0, w, h * 0.64);
   }
+  ctx.clip();
   ctx.globalAlpha = state.sceneAlpha;
   try {
-    compiledFn(ctx, helpers);
+    compiledFn(safeCtx, helpers);
   } catch {
     // Graceful fallback if custom code throws at an unexpected frame
     if (hasComposableSceneGraph(scene)) {
@@ -897,7 +900,7 @@ function renderCinemaTypography(
   const textMaxW = isSplitLeft
     ? Math.min(w * 0.36, safeBox.w * 0.42)
     : safeBox.w * (isInterludeCard ? 0.82 : 0.9);
-  const subtitleCeilingY = h * (isPortrait ? 0.655 : 0.675);
+  const subtitleCeilingY = h * (isPortrait ? 0.665 : 0.675);
   const bottomMargin = unit * 0.048;
   const maxSubtitleBlockH = Math.max(48, safeBox.y + safeBox.h - bottomMargin - subtitleCeilingY);
 
